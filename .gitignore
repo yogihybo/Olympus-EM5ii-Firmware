@@ -1,0 +1,26 @@
+# Firmware binaries — large, redistributable only from OM System; keep local
+firmware/
+*.BIN
+*.bin
+*.decoded.bin
+
+# Decoded / extracted output (derived from copyrighted firmware — keep local)
+em5ii_4.1/
+penf_3.1/
+*.decoded
+
+# Upstream checkouts (clone separately)
+em5ii-fw/
+oly_fw_analysis/
+om-emu/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS
+Thumbs.db
+desktop.ini
+.DS_Store

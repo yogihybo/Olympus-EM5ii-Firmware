@@ -1,0 +1,110 @@
+# 04 — Half-press hook investigation (2026-12-01)
+
+Goal: the SD-card loader's trigger — the half-press handler hook site + its task ID
+(Caduceus loads once, at first half-press, and checks it runs in the half-press task).
+
+## What the half-press actually is (identified)
+
+The shutter 1st-stage (half-press) event is **`EV_PRESS_1ST_RELEASE`**; the API is
+**`API_1ST_RELEASE`** / **`API_WUI_1ST_RELEASE`**. (Not `API_LEVER_SW_1`, which is the
+Fn/mode lever.) Symbol set is present and parallel on both bodies:
+
+| symbol | PEN-F addr | E-M5 II addr |
+|---|---|---|
+| EV_PRESS_1ST_RELEASE | 0x60959252 | (present, enum table) |
+| API_1ST_RELEASE | 0x6098b646 | 0x6099c... (parallel block) |
+| API_WUI_1ST_RELEASE | 0x6098b581 | (parallel) |
+
+## PEN-F handler-region leads (string xref)
+
+- Event-name **enum tables** (ignore for the handler): 0x6095ab6c.., 0x60702xxx.
+- **Real API-reference sites** (handler region): **0x606fc098**, **0x606fc17c**
+  (WUI 1st-release API), and **0x60ba242f**.
+
+These are the anchors to follow into the dispatch and then twin-match to E-M5 II.
+
+## RESOLVED (short-disasm / structured-table trace — 2026-12-02)
+
+> **Correction to an earlier draft of this note.** A first pass claimed the half-press
+> event id was `0x2d` and listed section-2 "handler candidates" (0x6063453c, 0x6063e9d8,
+> 0x60238838, …) found by window-matching. **Both were wrong.** Dumping those addresses
+> showed they are function-**name strings** (e.g. `rec_bracket_update_rawjpeg_exif`) in a
+> rodata `{id, name_ptr}` enum — the window method matched string bytes, not code. Those
+> candidates are retracted. The findings below are read directly from code/tables.
+
+### Event id (corrected)
+Event-name table E-M5 II @ **0x6096a834**, PEN-F @ **0x6095ab68** (both `{id, name_ptr}`):
+
+| id | event |
+|---|---|
+| 0x2b | (prev) |
+| **0x2c** | **EV_PRESS_1ST_RELEASE**  ← half-press DOWN (Caduceus trigger) |
+| 0x2d | EV_RELEASE_1ST_RELEASE  (half-press let-go) |
+| 0x2e | EV_LONG_PRESS_1ST_RELEASE |
+
+`0x2c` is identical on PEN-F and E-M5 II. (Earlier `0x2d` was off by one — that's the
+*release*.) Also: `API_1ST_RELEASE` = API #2, `API_WIFI_1ST_RELEASE` = #39 (from the
+numbered API name strings at 0x6099afxx).
+
+### Two code paths, both found and read
+
+**(A) Event POST (set-pending-bit) path** — table **T1 @ 0x60db3898**, post-dispatcher
+~**0x60b6ceb0** (loads T1 base 0x60db3894 via `fc dd`). Each id has an 18-byte veneer that
+ORs a per-event bit into pending-flag word **@0x6198334c**:
+`id 0x2a→bit0x01, 0x2b→0x02, 0x2c→0x04, 0x2d→0x08, 0x2e→0x10 …`. Hooking here only sets a
+flag — not the Caduceus target.
+
+**(B) Event HANDLER table (the Caduceus hook target)** — table **T2 @ 0x60df6304**, a
+`{handler_ptr:u32, id:u32}` registration list (ids not globally monotonic ⇒ linear-search
+dispatch). Phase proven by the handler bodies: the run 0x2c/0x2d/0x2e are a uniform family
+(same callee, immediate `85 01 / 85 02 / 85 03` = OLY press-code 1/2/3), and press=1 fits
+EV_PRESS. Therefore:
+
+> **EV_PRESS_1ST_RELEASE (id 0x2c) → handler `0x60be2dd7`** — 49-byte handler, emits OLY
+> press-code 1. **Hook = divert this T2 slot's pointer, chain to the original.** Handler
+> ptr is written into the table at 0x60df639c.
+
+Sibling handlers for cross-check: 0x2d→0x60be2e08 (code 2), 0x2e→0x60be2e39 (code 3).
+
+### Task table (structure resolved, owning task not yet pinned)
+Task table @ ~**0x6003a0fc**, 28-byte records `{id, 0, 0, entry, prio, stack, 0}`.
+Verified against the known SD-updater: task **95** (0x5f) entry **0x60b5e53d** sits at
+0x6003a128/0x6003a134 exactly. The handler's **owning task is NOT reliably read from code
+region** (task code is shared/libraried; nearest-entry heuristic is invalid here, and T2's
+base is reached via an event-group registry with no direct xref — a `0xfe0c` group marker
+precedes it).
+
+### Remaining — one item, and it is optional for the hook
+- **Owning task ID of the EV_PRESS_1ST_RELEASE handler.** Needed only as a *verification*
+  that the loader runs in the shooting context — **not** needed to place the pointer hook
+  (we divert the T2 slot, so the loader runs in whatever task pumps T2). To pin it: trace
+  the T2 consumer (reads flag 0x6198334c, linear-searches T2, calls 0x60be2dd7) back to its
+  task entry — needs real objdump, or the caduceus-ep7 note naming the PEN-family handler.
+- PEN-F EV_PRESS_1ST_RELEASE is also id 0x2c; PEN-F organizes its 0x2c handler tables
+  differently (13 tables carry id 0x2c), so the per-table twin match for caduceus-ep7 is
+  itself next-step work — not a clean 1:1 window match.
+- Loader file calls, scheap_alloc, section-load order: unchanged from notes 02/03.
+
+## (historical) Blocker (same disasm wall as the file-call entries)
+
+Pinning the exact handler function + task ID requires following the event-ID →
+handler dispatch through code (disassembly). String xref lands in name tables and
+API-reference sites, not the dispatcher. `penf_disasm.py` can do this but needs an
+MN103/AM33 cross-objdump (`mn10300-elf` binutils). **This machine has no build
+toolchain** (no gcc/make/WSL/objdump), so that binutils cannot be built here.
+em5ii-fw FINDINGS 9.3 already flags the half-press handler as unread ("None has been
+read here") — the roadmap's weeks-of-RE item.
+
+## Ways to land it (pick one)
+
+1. **Install a build toolchain** (WSL or MSYS2 + build `mn10300` binutils) → `penf_disasm.py`
+   disassembles 0x606fc0xx, follow the dispatch, pin handler + task, twin-match to E-M5 II.
+   Robust; one-time user setup.
+2. **Pure-Python MN103/AM33 tracer** — extend the repo's `refs()` (call/pointer finder) into
+   enough of a decoder to follow the dispatch from the anchor sites. No setup; real effort,
+   uncertain (AM33 is a dense variable-length ISA).
+3. **Caduceus EP7 notes** (`cakelesscoder/caduceus-ep7`, Apache-2.0) — E-P7 is MN103 and
+   PEN-family; its research notes likely name a half-press handler address we can use as a
+   byte-signature anchor and window-match to both PEN-F and E-M5 II. Lightest if documented.
+
+Recommendation: try 3 (cheap check of documented facts), fall back to 1 for confirmation.

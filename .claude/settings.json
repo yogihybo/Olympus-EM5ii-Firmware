@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python oly_fw_analysis/tools/oly_container.py *)"
+    ]
+  }
+}

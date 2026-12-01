@@ -7,6 +7,11 @@ need a disassembly pass (see "Blocked on" below). BASE = 0x60021020.
 
 ## Resolved — free space (where hook/loader/stub go)
 
+> **Correction (notes/06, em10-fw):** the section **tail padding** below is in the flash
+> image but is **NOT copied to RAM** — `c_start` skips padding between sections. It is usable
+> for a RAM-resident stub only after a **load-padding** descriptor edit, or hook dead-but-loaded
+> code instead. Verify the skip-padding behaviour on this build (section table 0x60026d24).
+
 `section_tails.py` on this exact build (all tails match recorded findings):
 
 | section | loaded range | free tail | free from |

@@ -74,7 +74,42 @@ region** (task code is shared/libraried; nearest-entry heuristic is invalid here
 base is reached via an event-group registry with no direct xref — a `0xfe0c` group marker
 precedes it).
 
-### Remaining — one item, and it is optional for the hook
+## caduceus-ep7 cross-reference (2026-12-02) — CORRECTS the hook model
+
+Cloned `cakelesscoder/caduceus-ep7` (Apache-2.0, E-P7 body) and read its proven loader
+recipe (`docs/FIRMWARE_GUIDE.md` §8, `docs/ATLAS.md`). **The real Caduceus loader hook is
+NOT the low-level `{handler,id}` dispatch slot (0x2c → T2). It is one layer up:**
+
+- EP7 hook @ **0x602c805f**, inside `api_event_check_release_notice` (aka `trig_tracker`,
+  0x602c818c), in the **HLS_EVENT task's** trigger tracker. It replays the overwritten
+  `call 0x602c818c,[d2,d3,a2,a3],36`.
+- Fires on **every half-press event `0x02000100`** ("HLS" event). Gate is cheap and checks
+  **the running task is HLS_EVENT** — EP7 reads the live tid from a .bss slot **0x622cbcc0**
+  (so the "task id" is a runtime value stored by the task, NOT a cre_tsk constant).
+- `a0` = event ptr; the event record is in the handler's frame.
+
+So the deliverable for the E-M5 II loader trigger is the **HLS_EVENT** equivalents, not a
+task-number constant.
+
+### E-M5 II HLS subsystem — present, same shape (resolved)
+- Strings: **`HLS_EVENT`** @0x609656e3, `HLS_ACTTSK` @0x609656ed/0x60964a9f,
+  `HLS_CALLBACK` @0x60964a92, `CHLS_API_EVENT` @0x6009d63c, `HLS_EVENT STOPDIG`.
+- **HLS task-create code @ 0x606cd12a** (loads name "HLS_EVENT" via `fc dc`; loads
+  0x606cd15e via `fc dd` — the **HLS_EVENT task entry ≈ 0x606cd15e**); HLS_ACTTSK create at
+  0x606cd14e. (The 7-record task-table slice at 0x6003a0f0 covers tasks 93–99 only; HLS is
+  created here, tid assigned dynamically like EP7.)
+- Raw dword `0x02000100` occurs 429× (also a common flag) — anchor on HLS_EVENT, not the
+  bare constant.
+
+### Remaining to finish the E-M5 II trigger port (next phase)
+1. E-M5 II **HLS_EVENT tid-storage .bss slot** (= EP7 0x622cbcc0 equivalent): find where the
+   HLS_EVENT task body (from ~0x606cd15e) stores its own tid for the gate.
+2. E-M5 II **`api_event_check_release_notice` / trigger-tracker** function and a
+   `call ...,[d2,d3,a2,a3],36`-style site within it to overwrite (EP7's 0x602c805f).
+3. The **`0x02000100` compare** inside that function (confirms the half-press path).
+Method: these are objdump/trace work, now with EP7 giving the exact byte-pattern to match.
+
+### Low-level dispatch finding (still valid, but NOT the loader hook)
 - **Owning task ID of the EV_PRESS_1ST_RELEASE handler.** Needed only as a *verification*
   that the loader runs in the shooting context — **not** needed to place the pointer hook
   (we divert the T2 slot, so the loader runs in whatever task pumps T2). To pin it: trace

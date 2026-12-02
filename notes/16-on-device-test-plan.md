@@ -186,11 +186,17 @@ Image production is bytes-on-disk only and still gated (notes/09).
   verifies each installs only its hook and **leaves the other site untouched**
   (both 27/27, color 21/21, relabel 13/13). Stage 4 installs the relabel-only build
   first, then color-only, then both.
-- Locate the `U_SHELL` command table for E-M5 II (currently unmapped) so Stage 2's
-  read/call commands are known going in.
-- Locate the I-cache invalidation routine in the disasm.
+- **DONE — `U_SHELL` command table mapped** (notes/17): top-level table at
+  `0x601b6368` with every command's handler (`buff`/`prm`/`sdk`/`file` useful;
+  **`flash` do-not-run**). Each group has its own subcommand table (e.g. `buff`'s at
+  `0x606126a0`) to dump before use.
+- **INVESTIGATED — I-cache invalidation** (notes/17): no CHCTR/cache routine or
+  mnemonic found; AM33-2 appears to reboot-on-flash rather than invalidate at
+  runtime. Boot-time loader install sidesteps the staleness; **only post-boot shell
+  injection needs it**. Resolve empirically in Stage 4 first (reversible), then trace
+  the flash/updater path only if staleness actually bites.
 - Draft the Stage-2/3 shell command sequences and the Stage-4 RAM-injection script
-  (write bytes → set `d0=Bt` → call `init` → invalidate I-cache → observe).
+  (write bytes → set `d0=Bt` → call `init` → [invalidate I-cache if needed] → observe).
 
 ## One-line summary
 

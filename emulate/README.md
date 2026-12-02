@@ -64,18 +64,28 @@ all-green run is not vacuous.
 That the stub's bitwise CRC-32 accepts the `PLUGIN.BIN` whose header CRC was
 written by `zlib.crc32` is an independent cross-check of the CRC routine.
 
-## Install-safety of the COLOR plugin (`color_install_test.py`)
+## Install-safety of the multi-profile COLOR plugin (`color_install_test.py`)
 ```
 plugin/color_build.sh            # -> plugin/build/COLOR_PLUGIN.BIN (+ color.elf)
 python -I emulate/color_install_test.py
 ```
 Same executor, one layer up: it runs the COLOR plugin's **`init`** against the
-real E-M5 II image + the real `COLOR_PLUGIN.BIN`, then checks the resident patch
-was installed correctly and, crucially, is **boot/liveview-safe** — a non-carrier
-picture mode replays the stock selector path to `RESUME_STOCK` untouched, and only
-the carrier mode reaches the PEN-F builder (with the 4 documented args). It
-re-decodes the plugin *from patched memory* after `init`, so the executed stub
-reflects init's self-modification. Passes `14/14`. This covers the brick-relevant
-install behaviour (hook bytes, relocation into B, stock passthrough); it does
-**not** check COLOR output correctness — that needs the image-pipeline model
-(om-emu), separately (notes/12).
+real E-M5 II image + the real `COLOR_PLUGIN.BIN` (code **plus the appended profile
+pack**), then checks that **both** resident hooks install correctly and are
+**boot/liveview-safe**:
+
+* **selector hook** (`0x604df2b6`) — a non-carrier picture mode replays the stock
+  path to `RESUME_STOCK` untouched; **each** carrier mode reaches the PEN-F builder
+  with *that profile's* saturation block (so the right look is dispatched per
+  profile, driven by the SD pack — notes/15);
+* **string-getter hook** (`0x60c012cb`) — a mapped label id returns that profile's
+  custom menu name; an unmapped id returns the **stock** string pointer; `id>=379`
+  returns 0 (the getter's own bound preserved). The relabel never corrupts other
+  UI strings.
+
+It re-decodes the plugin *from patched memory* after `init`, so the executed stubs
+reflect init's self-modification (the two pack-base immediates it rewrites).
+Passes `27/27`. This covers the brick-relevant install behaviour (hook bytes,
+relocation into B, pack dispatch, getter faithfulness); it does **not** check
+COLOR output correctness — that needs the image-pipeline model (om-emu),
+separately (notes/12).

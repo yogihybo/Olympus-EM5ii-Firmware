@@ -95,3 +95,9 @@ flash, no brick-tier exposure.
    they are <379 (this getter) or need the high-id accessor (find it the same way).
 2. Build `relabel_stub` + init install into the plugin; extend the install-safety
    harness. 3. Decide the carrier set + profile names with the owner.
+
+**DONE in v1 (notes/15):** step 2 is built — `relabel_stub` + the `0x60c012cb` hook
+ship in `plugin/color_plugin.s`, driven by the SD profile pack, verified `27/27` in
+`emulate/color_install_test.py`. The relabel maps each profile's `label_id` to its
+custom name and replicates the stock getter for every other id (incl. the `id>=379`
+→ 0 bound). All low-id carriers in the roster above are covered by this one hook.

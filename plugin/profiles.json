@@ -1,0 +1,21 @@
+{
+  "_about": "SD-editable COLOR profiles (notes/15). Edit this file, re-run plugin/color_build.sh (or just pack_color.py) to regenerate COLOR_PLUGIN.BIN. The plugin machine code is NOT reassembled. Each profile hijacks one picture-mode slot: 'label_id' is the menu-name slot it renames, 'carrier' is the picture-mode value the color hook matches to trigger this look.",
+  "_label_ids": "Known E-M5 II picture-mode label string ids (notes/14): Custom=95, e-Portrait=114, i-Enhance=145, Monotone=176, Muted=183, Portrait=242, Vivid=310, Natural=311.",
+  "_carrier_pinning": "The 'carrier' values below are UNVERIFIED placeholders. The color hook matches the request's picture-mode word (bytes 8..10). Pin the real value per slot on hardware: select the slot, take a shot, and read the request word via the U_SHELL buff/isp dump (see notes/11). A wrong carrier is cosmetic-only (the look simply never triggers); it cannot brick.",
+  "profiles": [
+    {
+      "name": "Sunset",
+      "_slot": "Custom (the only slot that costs no stock look)",
+      "label_id": 95,
+      "carrier": 11,
+      "saturation": [3, 3, 2, 1, 0, -1, -2, -2, -1, 0, 1, 2]
+    },
+    {
+      "name": "Faded",
+      "_slot": "Muted (mildest stock look to give up)",
+      "label_id": 183,
+      "carrier": 7,
+      "saturation": [-3, -3, -3, -3, -3, -3, -3, -3, -3, -3, -3, -3]
+    }
+  ]
+}

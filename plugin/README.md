@@ -45,3 +45,23 @@ accepted. Assemble/link exactly like `test_plugin.s`, then
 
 > ⚠️ Running a plugin still requires the patched firmware on the camera, which
 > is a separate, un-performed, bricking-risk step (see `../stub/README.md`).
+
+## COLOR plugin — multi-profile picture-mode looks (notes/12, notes/15)
+The real feature plugin: several named COLOR profiles selected from the native
+picture-mode menu, driven by an **SD-editable profile pack** (edit profiles, no
+firmware rebuild).
+
+| file | purpose |
+|---|---|
+| `color_plugin.s` | the plugin: selector hook (`0x604df2b6`) + string-getter hook (`0x60c012cb`); walks the pack |
+| `profiles.json` | **edit this** — the profiles (name, carrier mode, label id, 12 saturation values) |
+| `profile_pack.py` | the `PCPK` pack format (`build_pack`/`parse_pack`) |
+| `pack_color.py` | injects the PEN-F builder locally + appends the pack + writes the loader header |
+| `color_build.sh` | assemble → assert PIC → objcopy → pack (`-> build/COLOR_PLUGIN.BIN`) |
+
+```
+bash plugin/color_build.sh                 # needs your decoded PEN-F 3.1 main
+python -I emulate/color_install_test.py    # install-safety emulation (27/27)
+```
+PEN-F builder bytes are injected locally and never committed; `profiles.json`
+(names + saturation) is ordinary committed data. Still un-flashed.

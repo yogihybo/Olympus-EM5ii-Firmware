@@ -99,6 +99,13 @@ Mitigation: keep the carrier-mode gate tight, verify install in-emulator, valida
 colour in om-emu, and (owner step) prove Stage 1 statically-flashed on hardware
 before trusting the SD-delivered form.
 
+> **Superseded by v1 (notes/15, 2026-12-02):** the single-profile design below was
+> extended to **multiple profiles + menu relabel from an SD-editable pack**. The
+> `cmp CARRIER_MODE` stub became a pack table-walk, a second hook relabels the menu
+> (`0x60c012cb`), `look.json`/`--defsym` were dropped for `profiles.json`, and the
+> harness grew to `27/27`. The envelope and PEN-F handling are unchanged; the status
+> below is the v0 record.
+
 ## Status — IMPLEMENTED + install-safety VERIFIED (2026-12-02)
 1. **DONE** `plugin/color_plugin.s` — `init` (relocations + hook install) and the
    resident `stub`/`builder`/data reservations in one PIC object (the stub uses

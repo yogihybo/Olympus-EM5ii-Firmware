@@ -145,7 +145,9 @@ class CPU:
             disp, reg = inner.split(",")
             disp = disp.strip()
             base = self.r[reg.strip()]
-            return u32(base + s32(int(disp, 0)))
+            # (disp,reg): disp is an immediate, OR a register for indexed addressing
+            idx = self.r[disp] if disp in self.r else s32(int(disp, 0))
+            return u32(base + idx)
         if inner in self.r:
             return self.r[inner]
         inner = inner.split()[0]         # drop objdump's " <symbol>" annotation
@@ -233,9 +235,16 @@ class CPU:
             self.rd(d, self.r[d] >> self.val(s))
         elif mnem == "asl":
             s, d = ops.split(","); self.rd(d, self.r[d] << self.val(s))
+        elif mnem == "asl2":
+            self.rd(ops, self.r[ops] << 2)
+        elif mnem == "exthu":
+            self.rd(ops, self.r[ops] & 0xFFFF)
+        elif mnem == "exth":
+            v = self.r[ops] & 0xFFFF
+            self.rd(ops, v | 0xFFFF0000 if v & 0x8000 else v)
         elif mnem == "inc":
             self.rd(ops, self.r[ops] + 1)
-        elif mnem in ("beq", "bne", "blt", "bgt", "bcs", "bra"):
+        elif mnem in ("beq", "bne", "blt", "bgt", "bcs", "bcc", "bra"):
             self.r["pc"] = self._branch(mnem, ops, nxt); return
         elif mnem == "jmp":
             tok = ops.split()[0]
@@ -252,6 +261,9 @@ class CPU:
             self.do_ret(set(re.findall(r"[da][0-3]", m.group(1))), int(m.group(2))); return
         elif mnem == "rets":
             self.r["pc"] = self.pop(); return
+        elif mnem == "retf":
+            m = re.match(r"\[([^\]]*)\],(\d+)", ops)
+            self.do_ret(set(re.findall(r"[da][0-3]", m.group(1))), int(m.group(2))); return
         elif mnem == "movm":
             pass  # register-save prologue of a stubbed task; not on our executed paths
         else:
@@ -263,7 +275,8 @@ class CPU:
         d, s = self.cmp
         take = {
             "bra": True, "beq": d == s, "bne": d != s,
-            "blt": s32(d) < s32(s), "bgt": s32(d) > s32(s), "bcs": d < s,
+            "blt": s32(d) < s32(s), "bgt": s32(d) > s32(s),
+            "bcs": d < s, "bcc": d >= s,   # unsigned <, unsigned >=
         }[mnem]
         return tgt if take else nxt
 

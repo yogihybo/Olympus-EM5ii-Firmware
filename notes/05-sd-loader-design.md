@@ -65,21 +65,34 @@ loader is the *last* step of the half-press load sequence and inherits the same 
   B or a proven .bss pad (EP7: 0x622cbcc2) via the **cached** alias (shared cache lines!).
 - `init` entered with `calls`, returns with `rets`, d0=0 accept.
 
-## E-M5 II mapping — known vs. to-find
+## E-M5 II mapping — RESOLVED from the function DB (2026-12-02)
 
-| Loader primitive | EP7 address | E-M5 II status |
+| Loader primitive | EP7 address | **E-M5 II (pinned)** |
 |---|---|---|
-| Trigger (half-press hook) | 0x602c805f in HLS_EVENT | HLS_EVENT present; hook site + tid slot **to find** (notes/04) |
-| malloc (class-2, uncached) | sel 0x60022782 | `scheap_*` ~0x600233e7; class-2 selector **to pin** (notes/02) |
-| fopen | 0x60634fbc | `fileif_*` @0x6058d8xx / fopenS 0x60487cxx; **clean 5 to pin** |
-| fclose | 0x60634fc5 | to pin |
-| fread | 0x6063514b | to pin |
-| fseek (2=SET,0=CUR,1=END) | 0x60635243 | to pin |
-| ftell | 0x606351d9 | to pin |
+| Trigger (half-press hook) | 0x602c805f in HLS_EVENT | **0x606cd4a8** `call appevent::Wait_Event` in HLS-exclusive `sub_606cd49b`; **no tid gate** (notes/04) |
+| malloc (class-2, uncached) | sel 0x60022782 | **`scheap_alloc` 0x600233b6**, `d0=size→a0=ptr`; ≤0x4000→class-2 pool 0x600236b4 (notes/07) |
+| fopen(a0=path, a1=mode "rd")→handle | 0x60634fbc | **`fileif_fopen` sub_6058c531** |
+| fclose(a0=handle) | 0x60634fc5 | **`fileif_fclose` sub_6058c53a** |
+| fread → d0=bytes | 0x6063514b | **`fileif_fread` sub_6058c6c3** — **a0=handle, d0=size, d1=count, a1=buf** |
+| fseek (whence) | 0x60635243 | **`fileif_fseek` sub_6058c7bc** — **a0=handle, d0=offset, d1=whence** |
+| ftell / filesize | 0x606351d9 | **`fileif_filesize_get` sub_6058ce3b** (direct size — simpler than fseek-END/ftell) |
 | CRC-32 (zlib) | ep7_fm_crc | find or **supply our own** in the loader stub |
 | cached/uncached alias | ±0x40000000 | **confirmed** on E-M5 II (`0xa…` uncached) |
-| card path | `C:\EP7MOD\PLUGIN.BIN` | pick E-M5 II folder, e.g. `C:\E118MOD\PLUGIN.BIN` |
-| free flash for stub | — | ~5.8 KB (notes/02) — enough for hook+loader+api |
+| card path | `C:\EP7MOD\PLUGIN.BIN` | pick E-M5 II folder, e.g. `C:\E118MOD\PLUGIN.BIN` (model: `C:\SCTEST\1000TEST\SCTEST.BIN`, notes/07) |
+| free flash for stub | — | ~5.8 KB tail padding (notes/02) — **RAM-resident on this build**, see below |
+
+> **Arg-order note:** the E-M5 II `fileif_fread`/`fileif_fseek` convention is **handle-first**
+> (`a0=handle`), **not** EP7's buffer-first `fread(a0=buf,…,a1=handle)`. Use the E-M5 II order
+> in the stub. All five `fileif_*` wrappers dispatch by media type via `sub_605978e7` (SD=0).
+
+### Stub placement — RESOLVED: tail padding is RAM-resident (no load-padding edit)
+`c_start` (`sub_60041acf`) loads **all** of block-00 to RAM in **one contiguous DMA**,
+`0x60130000 → 0x61136000` (via `sub_60042276`), so interior section-tail padding is present in
+RAM. (The per-section descriptor table 0x60026d24 + end table `sub_600420ad` are used only by
+the **error re-read** path, and use padding-inclusive ends.) This is **opposite to em10-fw's
+E-M10** (notes/06). ⇒ **Place hook trampoline + loader + api table directly in tail padding**;
+best single runs: sec1 @0x603f8128 (1752 B), sec3 @0x60a5f3a0 (1120 B), sec0 @0x601d6c54 (940 B).
+Patch a tail byte at RAM `A` by writing flash offset `flash_src + (A − dst_start)` for its section.
 
 ## Next concrete hunts (objdump-trace work)
 1. HLS_EVENT **tid .bss slot** + **trigger-tracker** `call …,36` hook site (notes/04 items).

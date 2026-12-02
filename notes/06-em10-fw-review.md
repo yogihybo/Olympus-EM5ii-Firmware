@@ -66,6 +66,21 @@ For the E-M5 II loader stub, therefore, choose one:
 - (b) hook into **dead-but-loaded** code (EP7's approach: dead sdk/debug-shell handlers).
 Also re-confirmed: MN103 **faults on unaligned 32-bit loads** — `.balign` every word table.
 
+> **RESOLVED on the E-M5 II build (2026-12-02): neither (a) nor (b) is needed — the tail
+> padding is already RAM-resident.** em10-fw's "skip-padding" is an E-M10 property, NOT shared.
+> E-M5 II `c_start` = `sub_60041acf`; between its "m_5"/"m_7" boot markers it calls
+> `sub_60042276` **once**, which issues a **single whole-region flash DMA** of RAM
+> `0x60130000 → 0x61136000` (start = `*(0x60026d2c)` = sec0 dst; end = `sub_600420ad(8)` =
+> sec7 end 0x61136000). One contiguous destination span ⇒ every interior byte, tail padding
+> included, is loaded. The section descriptor table (`{dst, flash_src, dst}` triples @0x60026d24,
+> no size field) and the hardcoded padding-inclusive end table (`sub_600420ad`) are consumed
+> **only** by the per-section **error re-read** path (`sub_6004210f` ← `UserSub_FlashReadErr`),
+> not the normal boot copy. **Decision: put the stub in tail padding directly** (notes/05);
+> no `load-padding` patch, no dead-code hunt. em10 needed load-padding because its c_start
+> copied per-section by size; ours does not. (Flash sources are non-contiguous — flash span
+> 0xe8000 > RAM span 0xa7000 for sec0 — but the RAM destination is contiguous, which is what
+> governs stub residency; patch a tail via `flash_src + (ram_addr − dst_start)`.)
+
 ## Caveats
 - **License: GPL-3.0** (our em5ii-fw/caduceus refs are Apache-2.0). Fine to *use* the tools and
   read the notes for a personal port; do **not** copy GPL source into our project files or

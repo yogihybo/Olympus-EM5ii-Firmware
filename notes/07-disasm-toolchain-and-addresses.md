@@ -37,17 +37,35 @@ The disassembly wall (notes 02/04/05 "needs objdump") is gone. We now have a ful
 - Family: scheap_free 0x600233f5, scheap_phyalloc 0x60023452, scheap_phyfree 0x60023491,
   scheap_small_alloc 0x600235c9, small/middle/large_free 0x60023819.. .
 
-### File API (AVM_FILE_IF) — candidates located, convention TBC
-- **fileif wrappers** (used by `fileif_test_main`@0x6058d744, the `filetest::` harness):
-  **fileif_fopen = sub_6058c531**, **fileif_fseek = sub_6058c7bc** (frame [d2,d3,a2,a3],0x14),
-  **fileif_fread = sub_6058c6c3** (frame [d2,d3,a2,a3],0x18); logger sub_6058bf48.
-- **Lower open layer:** fopen dispatcher **sub_60487b19** (called from PreSwitch; modes
-  "rd"/"wd"/"w+d"/"r+d") → open primitive **sub_60486ef5** (both fopenS and fopenP paths) →
-  returns handle, frame [d2,d3,a2,a3],0x30. Low names `fopenS`@str0x605f6d44, `fopenP`@0x605f6d62.
-- Next: read sub_6058c531/6c3/7bc + sub_60486ef5 to fix the exact 5-call convention the loader
-  uses (EP7 shape: fopen(a0 path,a1 mode)→handle; fread(a0 buf,d0 sz,d1 cnt,a1 h)→d0;
-  fseek whence 2=SET/0=CUR/1=END; ftell→d0; fclose(a0 h)). ftell present ("ftell upper/lower"
-  @0x60658e30); fclose to pin.
+### File API (AVM_FILE_IF) — LOCKED (5-call set + arg order, 2026-12-02)
+The full loader file-call set, read from the `fileif_*` wrappers (used by `fileif_test_main`
+@0x6058d744 / the `filetest::` harness). **All media-aware** — each dispatches by media type via
+`sub_605978e7` (returns 0=SD / 1 / 2), so the SD path is automatic.
+
+| call | entry | convention |
+|---|---|---|
+| fopen | **sub_6058c531** | `a0=path, a1=mode "rd"` → handle (0=fail); SD primitive sub_6058d414→sub_60598ac8 |
+| fread | **sub_6058c6c3** | **a0=handle, d0=size, d1=count, a1=buf** → d0=bytes; SD core sub_60599cb9 |
+| fseek | **sub_6058c7bc** | **a0=handle, d0=offset, d1=whence**; SD core sub_60599fa9 |
+| filesize | **sub_6058ce3b** | direct size (use instead of fseek-END/ftell) |
+| fclose | **sub_6058c53a** | `a0=handle`; SD core sub_60599020 |
+
+- **Arg order is handle-first (a0=handle)**, unlike EP7's buffer-first `fread(a0=buf,…,a1=handle)`.
+  The stub must use the E-M5 II order. (ftell also present — "ftell upper/lower" @0x60658e30 —
+  but `fileif_filesize_get` is the cleaner size source.)
+- Lower open layer (for reference): dispatcher **sub_60487b19** (modes "rd"/"wd"/"w+d"/"r+d") →
+  primitive **sub_60486ef5**; names `fopenS`@0x605f6d44, `fopenP`@0x605f6d62.
+
+### Section loader / stub placement — LOCKED (2026-12-02)
+- `c_start` = **`sub_60041acf`**; it calls **`sub_60042276` once** (between "m_5"/"m_7" markers),
+  a **single whole-region flash DMA** of RAM **0x60130000 → 0x61136000** (start=`*(0x60026d2c)`,
+  end=`sub_600420ad(8)`). ⇒ **all section-tail padding is RAM-resident** on this build (opposite
+  of em10-fw's E-M10; notes/06). Stub goes directly in tail padding — no load-padding edit.
+- Section descriptor table @0x60026d24 = 8×`{dst_start, flash_src, dst_start}` (12 B, **no size
+  field**); hardcoded padding-inclusive section-end table = `sub_600420ad`; both used **only** by
+  the per-section error re-read `sub_6004210f` ← `UserSub_FlashReadErr@0x600421cd`, not boot copy.
+- Flash read primitive = **`sub_60081e59`** (flash controller reg 0x99700000); address normalizer
+  (cache alias) = **`sub_60080917`** (masks 0x80000000; bounds 0xa0000000/0xc0000000).
 
 ### HLS_EVENT task — create found, body/tid/trigger next
 - Task-create at **0x606cd12a**: `mov "HLS_EVENT",a0; mov 0x606cd15e,a1; call 0x60069cad,…,52`.
@@ -60,8 +78,16 @@ self-test path exists: `%c:\SCTEST\1000TEST\SCTEST.BIN` (0x60657863) — a ready
 loader's own `C:\<folder>\PLUGIN.BIN`.
 
 ## Remaining (now cheap with the DB)
-1. **HLS_EVENT trigger-tracker + tid .bss slot** (notes/04): read the HLS task body from
-   0x606cd15e / the event path for 0x02000100; find where it stores its tid.
-2. **Confirm the clean file-5 convention** + pin fclose/ftell entries (read the fileif/open fns).
-3. **load-padding vs dead-code stub** decision (notes/06): now checkable by reading `c_start`
-   (section table 0x60026d24) in the DB.
+1. ~~HLS_EVENT trigger-tracker + tid slot~~ — **DONE** (notes/04): hook @0x606cd4a8, HLS-exclusive,
+   **no tid gate needed** (cleaner than EP7).
+2. ~~Confirm the file-5 convention + fclose/ftell~~ — **DONE** (locked above / notes/05).
+3. ~~load-padding vs dead-code stub decision~~ — **DONE** (above / notes/06): tail padding is
+   RAM-resident; stub goes in padding, no edit.
+
+### Next (assembling the actual stub)
+- "**First half-press only**" latch: a spare .bss byte / heap-P flag (notes/05 step) — pick & pin.
+- Confirm `jmp`-stub **displaced-instruction replay** at 0x606cd4a8 (replay
+  `call 0x602d4211,[d2,d3,a2,a3],0x54` then return) — read the exact bytes/frame at the site.
+- Confirm **fseek whence codes** on E-M5 II (EP7: 2=SET/0=CUR/1=END) by reading `sub_6058c7bc`.
+- A **CRC-32/zlib** routine in the image, or carry our own in the stub.
+- Choose the card **folder/path** (`C:\E118MOD\PLUGIN.BIN`) and the **host API table** layout.

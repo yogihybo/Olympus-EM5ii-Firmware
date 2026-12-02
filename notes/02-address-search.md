@@ -7,10 +7,12 @@ need a disassembly pass (see "Blocked on" below). BASE = 0x60021020.
 
 ## Resolved — free space (where hook/loader/stub go)
 
-> **Correction (notes/06, em10-fw):** the section **tail padding** below is in the flash
-> image but is **NOT copied to RAM** — `c_start` skips padding between sections. It is usable
-> for a RAM-resident stub only after a **load-padding** descriptor edit, or hook dead-but-loaded
-> code instead. Verify the skip-padding behaviour on this build (section table 0x60026d24).
+> **Correction superseded — VERIFIED on this build (notes/05, notes/06):** the em10-fw
+> "skip-padding" warning does **NOT** apply to the E-M5 II. `c_start` (`sub_60041acf` →
+> `sub_60042276`) loads block-00 in **one contiguous DMA** `0x60130000 → 0x61136000`, so the
+> tail padding below **IS RAM-resident** as-is. The stub goes straight into tail padding — **no
+> load-padding edit, no dead-code hook needed.** (The 0x60026d24 descriptor table is used only
+> by the per-section error re-read path.) The free-tail figures below stand.
 
 `section_tails.py` on this exact build (all tails match recorded findings):
 

@@ -33,3 +33,4 @@ disasm/
 # Stub / plugin build artifacts (assembled/linked/patched outputs)
 stub/build/
 plugin/build/
+encode/build/

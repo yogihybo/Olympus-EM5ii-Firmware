@@ -81,10 +81,22 @@ Little-endian header, then PIC code:
 Plugin contract: PIC only (reach own data via `d0 = B`); ≤ 16 KB incl. header;
 no absolute stores into the loaded flash image; `init` returns with `rets`.
 
-### Host API table (ABI v1, minimal)
-`{u16 abi_ver=1, u16 count=1}, +4 = fw_ver string`. Append-only; a plugin must
-check `count` before reading later fields. **TODO:** add `prop_get` / `text_set`
-host callbacks once those E-M5 II entries are pinned.
+### Host API table (ABI v1) — `a0` passed to the plugin
+```
++0  u16 abi_ver = 1     +2  u16 count = 4
++4  fw_ver (string)
++8  api_fopen           a0=path, a1=mode   -> d0=handle
++12 api_fwrite          a0=h,d0=sz,d1=cnt,a1=buf -> d0=bytes
++16 api_fclose          a0=handle
++20 api_trace           a0=string -> debug trace buffer
+```
+`api_*` are **fixed-address helper thunks in the stub**. A PIC plugin cannot
+`call` a fixed firmware address PC-relatively, and bare `calls` can't set up the
+callee's reg-save/frame (`calls (Am),regs,imm` doesn't exist on AM33). Each
+thunk does the proper `call <fw>,regs,imm; rets`, so the plugin calls it by
+pointer with a plain `calls`. Append-only; a plugin checks `abi_ver`/`count`
+first. See `../plugin/` for a worked example. **TODO:** add `prop_get` /
+`text_set` property callbacks once those E-M5 II entries are pinned.
 
 ## Open items to confirm before a live test
 - **`EVENT_HALFPRESS = 0x02000100`** — derived from the appevent processor

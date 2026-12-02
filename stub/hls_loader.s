@@ -210,17 +210,45 @@ crc32:
 	ret	[d2,a2],0x8
 
 /* ==========================================================================
+ * API helper thunks — fixed-address trampolines the plugin calls by pointer.
+ * The plugin is PIC and cannot `call` a fixed firmware address PC-relatively,
+ * nor set up the callee's reg-save/frame via bare `calls`.  These thunks live
+ * at fixed addresses, so their PC-relative `call …,regs,imm` is correct, and
+ * they are entered from the plugin with a plain `calls`/`rets` (no frame), so
+ * the plugin never needs an absolute address of its own.  Args pass straight
+ * through (a0/a1/d0/d1); d0 returns.
+ * ========================================================================== */
+api_fopen:                                   /* a0=path, a1=mode -> d0=handle */
+	call	FILEIF_FOPEN,[],4
+	rets
+api_fwrite:                                  /* a0=h,d0=sz,d1=cnt,a1=buf -> d0=bytes */
+	call	FILEIF_FWRITE,[d2,d3,a2,a3],0x18
+	rets
+api_fclose:                                  /* a0=handle */
+	call	FILEIF_FCLOSE,[d2,a2,a3],0x10
+	rets
+api_trace:                                   /* a0=string -> debug trace buffer */
+	call	DBG_TRACE,[d2,a2,a3],0x10
+	rets
+
+/* ==========================================================================
  * data (fixed VMA; referenced absolutely — stub/loader are NOT PIC, the
  * PLUGIN is).  Keep word tables 4-aligned (MN103 faults on unaligned loads).
  * ========================================================================== */
 	.balign 4
-	/* Host API table handed to the plugin (ABI v1, minimal).
-	 * Extend with prop_get/text_set once those E-M5 II entries are pinned;
-	 * append only (plugins check count before reading new fields). */
+	/* Host API table handed to the plugin as a0.  ABI v1.
+	 *   +0 u16 abi_ver=1   +2 u16 count (fn-ptr entries after +4)
+	 *   +4  fw_ver (string)
+	 *   +8  api_fopen   +12 api_fwrite   +16 api_fclose   +20 api_trace
+	 * Append-only; a plugin checks abi_ver/count before reading new fields. */
 api_table:
-	.short	1                            /* abi_ver                  */
-	.short	1                            /* count (entries after +4) */
-	.long	fw_ver                       /* +4  wide/ascii version ptr */
+	.short	1                            /* abi_ver  */
+	.short	4                            /* count: 4 callable entries */
+	.long	fw_ver                       /* +4  */
+	.long	api_fopen                    /* +8  */
+	.long	api_fwrite                   /* +12 */
+	.long	api_fclose                   /* +16 */
+	.long	api_trace                    /* +20 */
 
 fw_ver:
 	.asciz	"E-M5II 4.1 / E118 loader v0"

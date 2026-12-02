@@ -46,6 +46,32 @@ padding, then wrote the patched block. Disassembling the patched image shows
 `0x606cd4a8: jmp 0x603f8128`, resume intact at `0x606cd4af`, and the stub at
 `0x603f8128` replaying `call 0x602d4211` → latch → `cmp 0x02000100,d0` → loader.
 
+## Test plugin + packager + API helpers (2026-12-02)
+Added `plugin/` (test plugin + `pack.py`) and extended the stub with API helper
+thunks. Key finding that shaped the ABI:
+- **`calls (Am),regs,imm` does not exist** on this AM33 (assembler rejects it) —
+  only bare `calls (a1)`. And the fileif wrappers rely on the caller's
+  `call …,regs,imm` to set up their frame (`fopen` ends `ret [],4` with no
+  self-allocation; `fwrite` writes to `(4,sp)` immediately). So a **PIC plugin
+  cannot call them directly**.
+- **Solution:** fixed-address **helper thunks in the stub** (`api_fopen`,
+  `api_fwrite`, `api_fclose`, `api_trace`), each `call <fw>,regs,imm; rets`.
+  The plugin calls them by pointer (from `a0`=api_table) with a plain `calls`
+  (thunk↔plugin uses frameless calls/rets; thunk↔fw uses the correct frame).
+- **api_table** (stub) now: `+0 abi_ver=1, +2 count=4, +4 fw_ver, +8 fopen,
+  +12 fwrite, +16 fclose, +20 trace`. Stub blob grew 380→**432 B** (fits 1752).
+- **`fileif_fwrite = sub_6058c5b7`** (SD core 0x6059961f), convention identical
+  to fread: `a0=h, d0=size, d1=count, a1=buf -> d0=bytes`; `[d2,d3,a2,a3],0x18`.
+  Write-open mode string `"wd"` @0x60658740.
+- **Plugin is pure PIC**: linked at 0x20 so `label == file offset` ⇒ runtime
+  addr `= B + label` (`d0` = uncached B); firmware only via api thunks; data
+  only via `B`. `build.sh` asserts **zero relocations**. 136 B code →
+  **168 B PLUGIN.BIN**; `pack.py` self-check (loader's own magic/fwid/size/CRC)
+  **PASS** (crc 0x1019ca48). Observable = `C:\E118MOD\RAN.TXT` on the card.
+- Debug print `sub_60023dfe` (api_trace) writes a trace ring buffer (gate 0x8050
+  picks which; buffer 0x617fe9c4 when gate=0) — readable via the Wi-Fi/U shell,
+  so it's a secondary proof that needs no card write.
+
 ## Still open (before any live test — and flashing is a separate, risky step)
 1. Confirm `EVENT_HALFPRESS = 0x02000100` live (one-line constant).
 2. Confirm the class-2 scheap block is usable for 16 KB (notes/07 thresholds).

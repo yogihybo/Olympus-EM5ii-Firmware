@@ -30,5 +30,6 @@ desktop.ini
 # Generated disassembly / function DB (large, derived)
 disasm/
 
-# Stub build artifacts (assembled/linked/patched outputs)
+# Stub / plugin build artifacts (assembled/linked/patched outputs)
 stub/build/
+plugin/build/

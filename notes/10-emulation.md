@@ -58,9 +58,9 @@ independent implementations agree.
 
 ## Scope / what this does NOT prove
 This is a mnemonic-level executor, not silicon, and not a full-system model. It
-establishes **control-flow and ABI safety** of the patch. It does **not** prove:
-- the live `EVENT_HALFPRESS` id is `0x02000100` at the hook (still a pre-flash
-  check — confirm against a live/sim event dump);
+establishes **control-flow and ABI safety** of the patch. (The trigger constant
+`EVENT_HALFPRESS = 0x02000100` is separately confirmed static — notes/04
+"CORROBORATED".) It does **not** prove:
 - the class-2 heap actually serves the 16 KiB `scheap_alloc`;
 - the updater's **erase scope** leaves the bootloader untouched (notes/09);
 - hardware timing, cache coherency of the self-modified region at runtime, or

@@ -133,10 +133,69 @@ then returns normally. Because `sub_606cd49b` is HLS-task-exclusive, the context
 because it hooked the shared checker `api_event_check_release_notice`; the E-M5 II analog of
 that shared path is `sub_602d483b`, usable as a fallback *with* a tid gate if ever needed.)
 
+## CORROBORATED — EVENT_HALFPRESS = 0x02000100 (2026-12-02, static, multi-site)
+
+The one remaining pre-flash unknown from notes/08/09/10 ("confirm the live half-press
+event id") is now pinned by **five independent sites** in the decoded main block
+(`disasm/em5ii.raw.s`). objdump prints the immediate in decimal: **33554688 = 0x02000100**.
+Only **11** instruction-level uses of the constant exist (the "429×" in the earlier note
+were raw data dwords); the meaningful ones all agree.
+
+**The live hook path, end to end (all on the HLS_EVENT task):**
+```
+sub_606cd1ac (HLS loop)
+  └─ sub_606cd49b  fetch:  0x606cd4a8  call 0x602d4211 (appevent::Wait_Event)  ← OUR HOOK
+                           0x606cd4af  mov d0,(a2)   ← RESUME: stores Wait_Event's
+                                                        return (d0) to the out-ptr (a2)
+  └─ 0x606cd20c    call 0x6093a794 (Com_EvSenderManager) with the fetched event
+```
+
+1. **Hook consumer proves the ABI** (`sub_606cd49b`): the displaced instruction at the
+   resume point is `mov d0,(a2)` — the firmware itself stores **Wait_Event's return value
+   from `d0`** into the caller's out-pointer **`a2`**. So our stub's `cmp 0x02000100,d0`
+   reads the right register, and the emulation invariants (notes/10: `d0`=event, `a2`
+   intact at `0x606cd4af`) are exactly what this instruction consumes — not arbitrary.
+
+2. **Upstream filter, inside Wait_Event** (`sub_602d483b`, called at `0x602d4225` — i.e.
+   the first thing `appevent::Wait_Event` does): at **`0x602d487e`** it compares the fetched
+   event against four contiguous siblings and routes them all to the release-notice handler
+   (`0x602d489e` → `call 0x602d4770`):
+   | immediate | bytes | event |
+   |---|---|---|
+   | **0x02000100** | `fc c8 00 01 00 02` | **1st-release PRESS (half-press)** |
+   | 0x02000101 | … | 1st-release release |
+   | 0x02010100 | … | WiFi 1st-release press |
+   | 0x02010101 | … | WiFi 1st-release release |
+   The `fc c8 00 01 00 02` bytes are **byte-identical** to our stub's compare (stub.dis).
+
+3. **Downstream consumer, on the same path** (`sub_6093a794`, the HLS dispatch target at
+   `0x606cd20c`): at **`0x6093a971`** `cmp 0x02000100,d0; bcc` uses `0x02000100` as the
+   **lower bound of an event-id range** — structural proof it is the base of the "press"
+   event group. (No `ret` between `0x6093a794` and this site ⇒ it is inside that function.)
+   So the firmware compares the *same* value (the `d0` Wait_Event returns) against
+   `0x02000100` both upstream and downstream of our hook.
+
+4. **Producer / registration** (`0x602458ae`): `mov 0x02000100,d0; mov 1,d1;
+   mov <descriptor>,a0; call 0x601888a0` — the id is explicitly registered in the event
+   system (not an incidental flag), with a sibling registration cluster at 0x601897a1 /
+   0x6018a13b / 0x6018a149.
+
+5. **Namespace structure**: the siblings exist as real instruction immediates
+   (0x02000101 ×8, 0x02010100 ×11, 0x02010101 ×6), confirming the `0x02_GG_SSSS` layout
+   where `0x02000100` = group 00 (shutter), press.
+
+**Verdict:** `EVENT_HALFPRESS = 0x02000100` is confirmed to high confidence by static
+analysis — the exact value our stub discriminates on is the value the firmware's own
+Wait_Event filter and HLS sender discriminate on, on the very task/path we hook. A live
+on-camera event dump would be the only stronger evidence, but is no longer required to
+proceed with confidence. (Note: a wrong id would have been **fail-safe** anyway — the hook
+would simply never fire; see notes/10 negative controls.)
+
 ### Still open for the trigger
 - The exact "first half-press only" latch location (a spare .bss byte or heap-P flag, per
   notes/05) and confirming `jmp`-stub displaced-instruction replay at 0x606cd4a8 — both are
-  now straightforward to read/verify in the DB.
+  now straightforward to read/verify in the DB. (Replay **is** confirmed above: the
+  displaced instruction is `mov d0,(a2)` at 0x606cd4af, which is the stub's RESUME target.)
 - (Historical items below are superseded by the above.)
 Method: these are objdump/trace work, now with EP7 giving the exact byte-pattern to match.
 

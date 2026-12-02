@@ -73,7 +73,10 @@ thunks. Key finding that shaped the ABI:
   so it's a secondary proof that needs no card write.
 
 ## Still open (before any live test — and flashing is a separate, risky step)
-1. Confirm `EVENT_HALFPRESS = 0x02000100` live (one-line constant).
+1. ~~Confirm `EVENT_HALFPRESS = 0x02000100` live~~ **DONE (notes/04 "CORROBORATED"):**
+   confirmed static from 5 independent sites — the Wait_Event filter (0x602d487e) and the
+   HLS sender (0x6093a971) both compare the value our hook tests against 0x02000100, and
+   the displaced resume instruction `mov d0,(a2)` proves the d0/a2 ABI.
 2. Confirm the class-2 scheap block is usable for 16 KB (notes/07 thresholds).
 3. Pin host-API `prop_get`/`text_set` entries if plugins need camera callbacks
    (current API table is minimal: abi_ver + fw_ver string).

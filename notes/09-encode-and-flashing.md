@@ -101,8 +101,11 @@ Therefore, for risk:
     patched image's own bytes, `23/23` — no fault, returns to RESUME with
     event/out-ptr intact and the stack balanced, loader runs ≤once, and every
     malformed card file is **rejected with the camera still booting** (fail-safe).
-    This clears the patch-correctness (control/ABI) class of brick risk. Still
-    open: live event id, heap class, and updater erase scope.
+    This clears the patch-correctness (control/ABI) class of brick risk.
+  - **DONE (notes/04):** the trigger id `EVENT_HALFPRESS = 0x02000100` is confirmed
+    static from 5 independent sites (Wait_Event filter + HLS sender both compare the
+    hooked `d0` against it). Still open: heap class (16 KiB scheap), and updater
+    erase scope.
 
 ## Still NOT done (deliberately)
 - No update image is written unless `repack.py --out-… --i-understand-brick-risk`.

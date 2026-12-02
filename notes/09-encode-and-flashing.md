@@ -64,6 +64,41 @@ the package — **not** that the result boots or that recovery works.
   stock `E118????.BIN` ready for re-flash; the stale-checksum reject (0x3211)
   means a mis-checksummed file is refused, not half-written.
 
+## Bootloader recovery — what we know and don't (2026-12-02)
+Question: does the bootloader have its own recovery, or is the OK-button path
+post-boot? **Answer: the documented OK/DCOLYMP path is post-boot; a separate
+bootloader recovery is NOT established — we cannot even see the bootloader.**
+
+Established:
+- The body-firmware SD update is **task 95, `sub_60b5e53d`** — a µITRON task in
+  the **main app (block 0)**. It mounts the card, scans `DCOLYMP`, reads
+  `E118????.BIN`, loads it to a RAM buffer (`0xa33e8c00`) and flashes. It needs
+  the **main app to boot**. (The other DCOLYMP refs are the lens/strobe accessory
+  updaters — also post-boot.) ⇒ the "hold OK, scan DCOLYMP" path is post-boot.
+- A **separate bootloader/IPL must exist**: block 0 runs from RAM (0x6002xxxx)
+  after `c_start` copies it from flash, so something loads block 0 at reset and
+  jumps in. That loader is **not in the update file** and we have **zero bytes**
+  of it (it lives in flash `0x40000000..0x40300000`, 3 MiB, or on-SoC mask ROM).
+- A normal/our-mod flash **cannot overwrite it**: all 4 update blocks target
+  `>= 0x40300000`, 128 KiB-aligned (erase blocks don't straddle below), so the
+  sub-0x40300000 region is never erased/written.
+- **No evidence** in block 0 of a bootloader-level DCOLYMP/recovery scanner
+  (searched boot/loader/IPL/recover/RCU/mask-ROM/erase strings; only main-app
+  FIRMUP tasks + NAND BML/STL erase layer appear).
+
+Therefore, for risk:
+- If the mod is **correct, the camera boots** (our mod runs nothing at boot — the
+  loader is lazy, validated, fail-safe), and the **normal DCOLYMP updater remains
+  available** to re-flash stock `E118????.BIN`. This is the expected case.
+- If a **bug breaks boot**, SD recovery may be **unavailable** (it's post-boot),
+  since we can't confirm a bootloader-level recovery. Treat "won't boot" as
+  **potentially unrecoverable by SD**; hardware recovery (UART/JTAG/NAND
+  reflash) is unverified and out of scope.
+- Net: the brick risk is concentrated in **the correctness of the patch itself**,
+  not in the bootloader being overwritten (it isn't). De-risk by **emulating the
+  patched image first** (om-emu / oly_fw_analysis update+boot probes) before any
+  flash, and keeping stock `E118????.BIN` ready.
+
 ## Still NOT done (deliberately)
 - No update image is written unless `repack.py --out-… --i-understand-brick-risk`.
 - No flashing. Before any flash: confirm the exact SD filename, the updater erase

@@ -56,10 +56,12 @@ the package — **not** that the result boots or that recovery works.
   **bootloader**, which is separate.
 - **Our update contains no bootloader block** (only kinds 0x100/0x101/0x106/
   0x102), so flashing it cannot overwrite the bootloader. ⇒ bootloader-level
-  recovery should survive a bad *main* flash. **Open:** confirm the updater's
-  **erase scope** (that it erases only the main component's region, not the boot
-  sector) and that E-M5 II recovery is bootloader-level (focus-LED-on-OK-boot
-  across bodies suggests yes, but unconfirmed for this body).
+  recovery should survive a bad *main* flash. **Erase scope now CONFIRMED
+  (notes/11):** the firmup partition table puts the main component at
+  `usr_addr = 0x40300000`; all our blocks target partitions ≥0x40300000, boot is a
+  separate lower partition (0x40000000..0x40060000) with its own `S118` update
+  path. Still unconfirmed (out of analysis scope): that E-M5 II recovery is
+  bootloader-level on *this* body (focus-LED-on-OK-boot across bodies suggests yes).
 - Mitigations: prefer the **main-only** package (touches only block 0); keep a
   stock `E118????.BIN` ready for re-flash; the stale-checksum reject (0x3211)
   means a mis-checksummed file is refused, not half-written.
@@ -107,8 +109,14 @@ Therefore, for risk:
     hooked `d0` against it).
   - **DONE (notes/07 "VERIFIED"):** `scheap_alloc(16384)` lands in class-2 (inclusive
     boundary), which hands out a 16384-payload slot (128 provisioned, ~2 MiB); if ever
-    exhausted it returns 0 and the loader no-ops (fail-safe). Only remaining pre-flash
-    item: the **updater erase scope** (bootloader untouched).
+    exhausted it returns 0 and the loader no-ops (fail-safe).
+  - **DONE (notes/11):** updater **erase scope** is partition-bounded. The firmup flash
+    partition table puts `usr_addr` (main) at exactly 0x40300000; all four E118 blocks
+    target partitions ≥0x40300000, while the bootloader (0x40000000..0x40060000) and
+    settings/calibration (0x40060000..0x40300000) are separate, lower partitions. Boot
+    has its own `S118`→0x80000000 update path we never invoke. ⇒ a main flash cannot
+    erase the bootloader. **All three analysis-level pre-flash items are now resolved;**
+    only operational checks remain (exact SD filename; tested stock-restore on-body).
 
 ## Still NOT done (deliberately)
 - No update image is written unless `repack.py --out-… --i-understand-brick-risk`.

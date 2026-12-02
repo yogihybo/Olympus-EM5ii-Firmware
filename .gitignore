@@ -35,3 +35,4 @@ stub/build/
 plugin/build/
 encode/build/
 emulate/build/
+cc_profiles/build/

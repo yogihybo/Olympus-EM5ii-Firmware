@@ -1,0 +1,36 @@
+{
+  "_about": "SD-editable Color Creator profiles for E-M5 II (color-creator-profiles branch). Edit this file and run `python cc_profiles/pack_profiles.py` to produce C:\\E118MOD\\PROFILES.BIN. No firmware rebuild, assembler, or PEN-F binary is needed to change profiles.",
+  "_slots": "Each entry maps to Color Creator hue dial position 0..29 (ucColorCreatorHue). Set active=false (or omit trailing slots) to keep stock Color Creator on that dial position. Saturation is 12 signed ints (-5..+5) in PEN-F 12-sector wheel order.",
+  "profiles": [
+    {
+      "slot": 0,
+      "name": "Stock Color Creator",
+      "active": false,
+      "saturation": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    },
+    {
+      "slot": 1,
+      "name": "Sunset Warm",
+      "active": true,
+      "saturation": [3, 3, 2, 1, 0, -1, -2, -2, -1, 0, 1, 2]
+    },
+    {
+      "slot": 2,
+      "name": "Faded Matte",
+      "active": true,
+      "saturation": [-3, -3, -3, -3, -3, -3, -3, -3, -3, -3, -3, -3]
+    },
+    {
+      "slot": 3,
+      "name": "Kodachrome Pop",
+      "active": true,
+      "saturation": [4, 2, 1, -1, -2, -1, 1, 2, 0, -1, 1, 3]
+    },
+    {
+      "slot": 4,
+      "name": "Teal & Orange",
+      "active": true,
+      "saturation": [4, 4, 2, -3, -4, -2, 3, 3, 1, -3, -3, 2]
+    }
+  ]
+}

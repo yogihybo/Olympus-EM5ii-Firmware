@@ -96,8 +96,13 @@ Therefore, for risk:
   reflash) is unverified and out of scope.
 - Net: the brick risk is concentrated in **the correctness of the patch itself**,
   not in the bootloader being overwritten (it isn't). De-risk by **emulating the
-  patched image first** (om-emu / oly_fw_analysis update+boot probes) before any
-  flash, and keeping stock `E118????.BIN` ready.
+  patched image first** and keeping stock `E118????.BIN` ready.
+  - **DONE (notes/10):** emulated the hook→loader→plugin→resume path on the
+    patched image's own bytes, `23/23` — no fault, returns to RESUME with
+    event/out-ptr intact and the stack balanced, loader runs ≤once, and every
+    malformed card file is **rejected with the camera still booting** (fail-safe).
+    This clears the patch-correctness (control/ABI) class of brick risk. Still
+    open: live event id, heap class, and updater erase scope.
 
 ## Still NOT done (deliberately)
 - No update image is written unless `repack.py --out-… --i-understand-brick-risk`.

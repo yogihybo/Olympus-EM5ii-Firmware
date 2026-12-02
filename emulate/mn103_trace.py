@@ -148,7 +148,8 @@ class CPU:
             return u32(base + s32(int(disp, 0)))
         if inner in self.r:
             return self.r[inner]
-        return u32(int(inner, 0))        # absolute
+        inner = inner.split()[0]         # drop objdump's " <symbol>" annotation
+        return u32(int(inner, 16 if not inner.startswith("0x") else 0))  # absolute
 
     # ---- call/return machinery ----
     def push(self, v):
@@ -185,7 +186,8 @@ class CPU:
         self.r["pc"] = self.pop()
 
     def parse_call_ops(self, ops):
-        m = re.match(r"(0x[0-9a-f]+),\[([^\]]*)\],(\d+)", ops)
+        # objdump prints the target as "0xADDR" or bare "ADDR <symbol>"
+        m = re.match(r"(?:0x)?([0-9a-f]+)(?:\s+<[^>]*>)?,\[([^\]]*)\],(\d+)", ops)
         target = int(m.group(1), 16)
         mask = set(re.findall(r"[da][0-3]", m.group(2)))
         frame = int(m.group(3))
@@ -213,9 +215,15 @@ class CPU:
         elif mnem == "add":
             s, d = ops.split(",")
             self.rd(d, self.r[d] + (self.val(s)))
+        elif mnem == "sub":
+            s, d = ops.split(",")
+            self.rd(d, self.r[d] - self.val(s))
         elif mnem == "cmp":
             s, d = ops.split(",")
             self.cmp = (self.val(d) if d in self.r else self.val(d), self.val(s))
+        elif mnem == "btst":
+            s, d = ops.split(",")
+            self.cmp = (self.r[d] & self.val(s), 0)   # Z set iff (d & imm)==0 -> beq/bne
         elif mnem in ("and", "or", "xor"):
             s, d = ops.split(",")
             a, b = self.r[d], self.val(s)
@@ -230,7 +238,9 @@ class CPU:
         elif mnem in ("beq", "bne", "blt", "bgt", "bcs", "bra"):
             self.r["pc"] = self._branch(mnem, ops, nxt); return
         elif mnem == "jmp":
-            self.r["pc"] = int(ops.split()[0], 16); return
+            tok = ops.split()[0]
+            self.r["pc"] = self.r[tok[1:-1]] if tok.startswith("(") else int(tok, 16)
+            return
         elif mnem == "call":
             target, mask, frame = self.parse_call_ops(ops)
             self.do_call(target, mask, frame, nxt); return

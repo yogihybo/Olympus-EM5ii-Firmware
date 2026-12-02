@@ -99,12 +99,31 @@ Mitigation: keep the carrier-mode gate tight, verify install in-emulator, valida
 colour in om-emu, and (owner step) prove Stage 1 statically-flashed on hardware
 before trusting the SD-delivered form.
 
-## Next steps
-1. `plugin/color_plugin.s` (init + relocations + hook install) and
-   `plugin/color_stub.s` (the em5ii-fw stub, adapted to abs-immediate+indirect for
-   firmware targets, B-relative data patched by init).
-2. `plugin/pack_color.py` — pull builder+gain from the owner's PEN-F file (hashed,
-   never committed), lay out the payload, set the loader header (magic/fwid/size/
-   CRC-32), like `pack.py` + `build_stage1.py` combined.
-3. Extend `emulate/` with an install-safety harness (above).
-4. Colour check via om-emu (separate).
+## Status — IMPLEMENTED + install-safety VERIFIED (2026-12-02)
+1. **DONE** `plugin/color_plugin.s` — `init` (relocations + hook install) and the
+   resident `stub`/`builder`/data reservations in one PIC object (the stub uses
+   abs-immediate + register-indirect `jmp` for firmware targets; all B-relative
+   data is patched by `init` at load). Assembles with **zero runtime relocations**
+   (`color_build.sh` asserts this).
+2. **DONE** `plugin/pack_color.py` (+ `look.json`, `color_build.sh`) — pulls the
+   PEN-F builder [0x604f7272,0x604f746a) + 12 gain pointers + 40 B gain data from
+   the owner's decoded PEN-F 3.1 main (sha256-gated, **never committed**), stores
+   gain pointers as *relative* offsets for `init` to relocate, fills the SAT look,
+   writes the loader header (E118/fwid 0x11800401/size/CRC-32). Builds a 944 B
+   `COLOR_PLUGIN.BIN`, loader self-check PASS.
+3. **DONE + VERIFIED** `emulate/color_install_test.py` — runs `init` against the
+   real E-M5 II image + the real `COLOR_PLUGIN.BIN`, then asserts, **14/14**:
+   - `init` runs with no fault (236 steps);
+   - the selector hook at `0x604df2b6` is `jmp <rel32> + 4×nop`, rel32 → `Bc+stub`;
+   - the builder's one absolute gain-ptr ref (builder+77) is relocated to
+     `Bc+gain_ptrs`; all 12 gain pointers relocated into B; stub SAT immediate →
+     `Bc+sat`;
+   - **non-carrier mode replays the stock path to RESUME_STOCK** and never calls
+     the builder (boot/liveview path unharmed);
+   - carrier mode calls the builder exactly once with `a0=COLOR_TABLE`,
+     `a1=Bc+sat`, `d1=(12,a2)`, and reaches a normal exit.
+   The harness re-decodes the plugin *from patched memory* after `init`, so the
+   executed stub reflects init's self-modification (not the link-time placeholder).
+4. **TODO (separate, owner):** colour-output correctness via om-emu +
+   em5ii-fw `tools/emu_color_check.mjs`; carrier-mode choice (2/Natural vs
+   5/i-Enhance); hardware proof of Stage-1 before trusting the SD-delivered form.

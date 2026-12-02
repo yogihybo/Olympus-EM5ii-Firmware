@@ -1,0 +1,5 @@
+{
+  "name": "test-look",
+  "comment": "Twelve saturation steps in wheel order (yellow..lime), a strong obvious test pattern so a first COLOR-mode photo shows at a glance whether the plugin is active. Same values as em5ii-fw's stage-1 test look.",
+  "saturation": [5, 5, 5, 0, 0, 0, -5, -5, -5, 0, 0, 0]
+}

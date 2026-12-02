@@ -37,6 +37,29 @@ The disassembly wall (notes 02/04/05 "needs objdump") is gone. We now have a ful
 - Family: scheap_free 0x600233f5, scheap_phyalloc 0x60023452, scheap_phyfree 0x60023491,
   scheap_small_alloc 0x600235c9, small/middle/large_free 0x60023819.. .
 
+### VERIFIED — class-2 serves a 16 KiB block (2026-12-02, static)
+The loader's `scheap_alloc(16384)` is confirmed to be served, with an exact-fit block:
+
+1. **Boundary is inclusive.** In `scheap_alloc` the class-2 gate is
+   `0x600233d2 cmp 16384,d0 ; bhi 0x600233e5` — `bhi` is *strictly greater* (unsigned), so
+   `d0 == 16384` does **not** take the "Size Over" branch; it falls through to the class-2
+   allocator at `0x600236b4`. (16385+ → "scheap_alloc: Size Over" → a0=0.)
+2. **The three "pools" are allocator functions, not descriptors** — `sub_60023596` does
+   `calls (a2)` (a2 = the selected function). Class-2 = the function at `0x600236b4`.
+3. **Class-2 is a 3-bank bitmap slot allocator.** A global at `(0x8050)` picks bank 0/1/2;
+   each calls the bitmap slot allocator `0x60023b21` (round-robin cursor at `0xa1c15a40`,
+   one bit per slot) with slot counts **64 / 32 / 32 = 128 slots**.
+4. **Block size = 0x4040 (16448 B) = 16384 payload + 64 header.** The index→pointer step is
+   `0x6002371d udf00 16448,d1 ; add <bank_base>,d1` (ptr = base + index·16448). So a
+   16384-byte request fits **one whole slot exactly** — the loader deliberately asks for the
+   class-2 max, no waste, no spill to a larger class. ~**2 MiB** of class-2 storage total.
+5. **Fail-safe if ever exhausted.** If the selected bank has no free slot, `0x60023b21`
+   returns −1 → the class-2 fn returns a0=0 → the loader's `cmp 0,a0 ; bne` early-exits
+   (no-op, camera boots). So even a full pool cannot brick; it only skips the load.
+
+Net: `scheap_alloc(16384)` lands in class-2, gets a 16 KiB-payload slot (128 provisioned),
+and the one failure mode is fail-safe. Pre-flash heap-class item is **resolved**.
+
 ### File API (AVM_FILE_IF) — LOCKED (5-call set + arg order, 2026-12-02)
 The full loader file-call set, read from the `fileif_*` wrappers (used by `fileif_test_main`
 @0x6058d744 / the `filetest::` harness). **All media-aware** — each dispatches by media type via

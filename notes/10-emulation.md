@@ -61,7 +61,8 @@ This is a mnemonic-level executor, not silicon, and not a full-system model. It
 establishes **control-flow and ABI safety** of the patch. (The trigger constant
 `EVENT_HALFPRESS = 0x02000100` is separately confirmed static — notes/04
 "CORROBORATED".) It does **not** prove:
-- the class-2 heap actually serves the 16 KiB `scheap_alloc`;
+- ~~the class-2 heap serves the 16 KiB `scheap_alloc`~~ **confirmed static** (notes/07
+  "VERIFIED": inclusive boundary, 16384-payload slot, 128 slots, fail-safe on exhaustion);
 - the updater's **erase scope** leaves the bootloader untouched (notes/09);
 - hardware timing, cache coherency of the self-modified region at runtime, or
   SD/media behavior.

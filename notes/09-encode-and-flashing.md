@@ -104,8 +104,11 @@ Therefore, for risk:
     This clears the patch-correctness (control/ABI) class of brick risk.
   - **DONE (notes/04):** the trigger id `EVENT_HALFPRESS = 0x02000100` is confirmed
     static from 5 independent sites (Wait_Event filter + HLS sender both compare the
-    hooked `d0` against it). Still open: heap class (16 KiB scheap), and updater
-    erase scope.
+    hooked `d0` against it).
+  - **DONE (notes/07 "VERIFIED"):** `scheap_alloc(16384)` lands in class-2 (inclusive
+    boundary), which hands out a 16384-payload slot (128 provisioned, ~2 MiB); if ever
+    exhausted it returns 0 and the loader no-ops (fail-safe). Only remaining pre-flash
+    item: the **updater erase scope** (bootloader untouched).
 
 ## Still NOT done (deliberately)
 - No update image is written unless `repack.py --out-… --i-understand-brick-risk`.

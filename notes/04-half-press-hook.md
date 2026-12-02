@@ -101,12 +101,43 @@ task-number constant.
 - Raw dword `0x02000100` occurs 429× (also a common flag) — anchor on HLS_EVENT, not the
   bare constant.
 
-### Remaining to finish the E-M5 II trigger port (next phase)
-1. E-M5 II **HLS_EVENT tid-storage .bss slot** (= EP7 0x622cbcc0 equivalent): find where the
-   HLS_EVENT task body (from ~0x606cd15e) stores its own tid for the gate.
-2. E-M5 II **`api_event_check_release_notice` / trigger-tracker** function and a
-   `call ...,[d2,d3,a2,a3],36`-style site within it to overwrite (EP7's 0x602c805f).
-3. The **`0x02000100` compare** inside that function (confirms the half-press path).
+## PINNED — E-M5 II HLS_EVENT trigger, from the function DB (2026-12-02)
+
+Resolved with the native objdump DB (notes/07). The HLS_EVENT task and its half-press path
+are fully traced; the hook is **cleaner than EP7's** (no tid gate needed).
+
+### HLS_EVENT task body (exclusive chain)
+- **Task entry 0x606cd15e** (registered at create site 0x606cd12a → cre_tsk `sub_60069cad`).
+  Entry → init `sub_606ccf98` (= `OlyHfwEventManager.cpp` singleton getter, obj @0x615dee1c)
+  and → **main loop `sub_606cd1ac`**.
+- **`sub_606cd1ac`** (caller `sub_606cd0fe` ← `sub_606c6969`): per iteration it fetches one
+  event via **`sub_606cd49b`**, which does **`call appevent::Wait_Event` (0x602d4211) @0x606cd4a8**
+  and returns the event into `(4,sp)`; then dispatches it (incl. `sub_6093a794`
+  = `Com_EvSenderManager.cpp` at call site 0x606cd20c).
+- **Exclusivity confirmed:** `sub_606cd49b` ← only `sub_606cd1ac` ← only `sub_606cd0fe`/entry.
+  This code runs **only in the HLS_EVENT task**.
+
+### Half-press event codes (appevent layer)
+`sub_602d483b` (the appevent processor inside `Wait_Event`, called by `appevent::Wait_Event`
+and `appevent::Wait_ExecuteEvent`) recognises the release-notice family at 0x602d487e:
+**0x02000100 = 1st-release PRESS**, 0x02000101 = release, 0x02010100/0x02010101 = WiFi
+variants — all dispatched via `sub_602d4770`. (This appevent code is the layer EP7/the loader
+hook; distinct from the low-level `0x2c` key-enum in the earlier section.)
+
+### Hook recommendation (no tid gate)
+Overwrite the **`call appevent::Wait_Event` at 0x606cd4a8** (in `sub_606cd49b`) with a `jmp`
+to the loader stub: the stub replays `call 0x602d4211,[d2,d3,a2,a3],0x54`, then on the first
+time the fetched event is a half-press (0x02000100) triggers the one-time SD load (notes/05),
+then returns normally. Because `sub_606cd49b` is HLS-task-exclusive, the context is guaranteed
+— **the EP7 tid gate (and its 0x622cbcc0 slot) is unnecessary here.** (EP7 needed it only
+because it hooked the shared checker `api_event_check_release_notice`; the E-M5 II analog of
+that shared path is `sub_602d483b`, usable as a fallback *with* a tid gate if ever needed.)
+
+### Still open for the trigger
+- The exact "first half-press only" latch location (a spare .bss byte or heap-P flag, per
+  notes/05) and confirming `jmp`-stub displaced-instruction replay at 0x606cd4a8 — both are
+  now straightforward to read/verify in the DB.
+- (Historical items below are superseded by the above.)
 Method: these are objdump/trace work, now with EP7 giving the exact byte-pattern to match.
 
 ### Low-level dispatch finding (still valid, but NOT the loader hook)

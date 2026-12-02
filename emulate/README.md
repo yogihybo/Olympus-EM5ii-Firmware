@@ -85,7 +85,10 @@ pack**), then checks that **both** resident hooks install correctly and are
 
 It re-decodes the plugin *from patched memory* after `init`, so the executed stubs
 reflect init's self-modification (the two pack-base immediates it rewrites).
-Passes `27/27`. This covers the brick-relevant install behaviour (hook bytes,
+Passes `27/27`. Single-hook builds (notes/16 Stage 4) are checked the same way:
+`COLOR_VARIANT=color|relabel python -I emulate/color_install_test.py` asserts only
+the intended hook installs and the other site is **untouched** (color `21/21`,
+relabel `13/13`); build them with `VARIANT=all bash plugin/color_build.sh`. This covers the brick-relevant install behaviour (hook bytes,
 relocation into B, pack dispatch, getter faithfulness); it does **not** check
 COLOR output correctness — that needs the image-pipeline model (om-emu),
 separately (notes/12).

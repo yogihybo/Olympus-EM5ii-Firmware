@@ -179,8 +179,13 @@ Image production is bytes-on-disk only and still gated (notes/09).
 
 ## Repo-side prep we can do now (no device)
 
-- Single-hook build variants (`relabel-only`, `color-only`) for staged Stage-4
-  installs.
+- **DONE — single-hook build variants.** `VARIANT=color|relabel|both|all bash
+  plugin/color_build.sh` (the `.ifndef NO_COLOR_HOOK` / `NO_RELABEL_HOOK` guards in
+  `init`) produce `COLOR_COLOR.BIN` / `COLOR_RELABEL.BIN` / `COLOR_PLUGIN.BIN`, each
+  with its own ELF. `COLOR_VARIANT=color|relabel|both python emulate/color_install_test.py`
+  verifies each installs only its hook and **leaves the other site untouched**
+  (both 27/27, color 21/21, relabel 13/13). Stage 4 installs the relabel-only build
+  first, then color-only, then both.
 - Locate the `U_SHELL` command table for E-M5 II (currently unmapped) so Stage 2's
   read/call commands are known going in.
 - Locate the I-cache invalidation routine in the disasm.

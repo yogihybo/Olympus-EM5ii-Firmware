@@ -122,16 +122,23 @@ reloc:
 	bne	reloc
 
 	# (D) install the picture-mode selector hook: HOOK_UNCACHED -> Bc + color_stub
+	#     (skipped when assembled --defsym NO_COLOR_HOOK=1, for a relabel-only test
+	#     build -- notes/16 Stage 4 installs one hook at a time)
+	.ifndef NO_COLOR_HOOK
 	mov	a2,d0
 	add	color_stub,d0
 	mov	HOOK_UNCACHED,a0
 	INSTALL_JMP HOOK
+	.endif
 
 	# (E) install the UI string-getter hook: RELABEL_HOOK_UNCACHED -> Bc + relabel_stub
+	#     (skipped when assembled --defsym NO_RELABEL_HOOK=1, for a color-only build)
+	.ifndef NO_RELABEL_HOOK
 	mov	a2,d0
 	add	relabel_stub,d0
 	mov	RELABEL_HOOK_UNCACHED,a0
 	INSTALL_JMP RELABEL_HOOK
+	.endif
 
 	clr	d0
 	rets

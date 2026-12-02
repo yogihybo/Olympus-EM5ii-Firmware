@@ -17,6 +17,7 @@ This checks the brick-relevant behaviour (hook bytes, relocation into B, pack
 dispatch, getter faithfulness). It does NOT check COLOR output correctness --
 that needs the image pipeline model (om-emu), separately.
 """
+import os
 import struct
 import subprocess
 import sys
@@ -29,9 +30,21 @@ from profile_pack import parse_pack, REC_SAT, REC_NAME, HDR_SIZE  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE = ROOT / "em5ii_4.1/00_0100_40300020.decoded.bin"
-ELF = ROOT / "plugin/build/color.elf"
-PLUGIN = ROOT / "plugin/build/COLOR_PLUGIN.BIN"
 PENF = ROOT / "penf_3.1/00_0100_403a0020.decoded.bin"
+
+# COLOR_VARIANT selects which single-hook / both build to test (notes/16 Stage 4).
+# Each variant has its own ELF because the .ifndef changes init's size.
+_VARIANTS = {   # variant: (PLUGIN.BIN, color.elf, install_color, install_relabel)
+    "both":    ("COLOR_PLUGIN.BIN",  "color_both.elf",    True,  True),
+    "color":   ("COLOR_COLOR.BIN",   "color_color.elf",   True,  False),
+    "relabel": ("COLOR_RELABEL.BIN", "color_relabel.elf", False, True),
+}
+VARIANT = os.environ.get("COLOR_VARIANT", "both")
+if VARIANT not in _VARIANTS:
+    raise SystemExit(f"COLOR_VARIANT must be one of {list(_VARIANTS)}")
+_bin, _elf, INSTALL_COLOR, INSTALL_RELABEL = _VARIANTS[VARIANT]
+ELF = ROOT / "plugin/build" / _elf
+PLUGIN = ROOT / "plugin/build" / _bin
 OBJDUMP = "C:/msys64/opt/mn10300/bin/mn10300-elf-objdump.exe"
 NM = "C:/msys64/opt/mn10300/bin/mn10300-elf-nm.exe"
 
@@ -113,8 +126,14 @@ def main():
     mem.add_region(0x61F00000, 0x61F20000)     # stack
     mem.put(B_UNC, plugin)                      # loader delivered PLUGIN.BIN into B
 
+    raw = IMAGE.read_bytes()
+
+    def orig9(site):
+        off = site - BASE
+        return list(raw[off:off + 9])
+
     # ---- run init() ----
-    print("Install  run init() (loader-delivered, d0=B)")
+    print(f"Install  variant={VARIANT}  run init() (loader-delivered, d0=B)")
     stubs = {canon(Bc + S["builder"]): {"fn": lambda c: None,
              "mask": set("d2 d3 a2 a3".split()), "frame": 96}}
     cpu = CPU(mem, code, stubs)
@@ -130,22 +149,30 @@ def main():
         return _summary()
 
     # ---- selector hook bytes ----
-    hook = [mem.read(canon(HOOK) + i, 1) for i in range(9)]
-    rel = struct.unpack("<i", bytes(hook[1:5]))[0]
-    check("selector hook opcode jmp (0xdc)", hook[0] == 0xDC, f"{hook[0]:#04x}")
-    check("selector hook -> Bc+color_stub",
-          (HOOK + rel) & 0xFFFFFFFF == (Bc + S["color_stub"]) & 0xFFFFFFFF,
-          f"-> {(HOOK+rel)&0xFFFFFFFF:#010x}")
-    check("selector hook padded with nops", hook[5:9] == [0xCB] * 4, str(hook[5:9]))
+    if INSTALL_COLOR:
+        hook = [mem.read(canon(HOOK) + i, 1) for i in range(9)]
+        rel = struct.unpack("<i", bytes(hook[1:5]))[0]
+        check("selector hook opcode jmp (0xdc)", hook[0] == 0xDC, f"{hook[0]:#04x}")
+        check("selector hook -> Bc+color_stub",
+              (HOOK + rel) & 0xFFFFFFFF == (Bc + S["color_stub"]) & 0xFFFFFFFF,
+              f"-> {(HOOK+rel)&0xFFFFFFFF:#010x}")
+        check("selector hook padded with nops", hook[5:9] == [0xCB] * 4, str(hook[5:9]))
+    else:
+        now = [mem.read(canon(HOOK) + i, 1) for i in range(9)]
+        check("selector site UNTOUCHED (color hook not installed)", now == orig9(HOOK), "")
 
     # ---- relabel hook bytes ----
-    rh = [mem.read(canon(RELABEL_HOOK) + i, 1) for i in range(9)]
-    rrel = struct.unpack("<i", bytes(rh[1:5]))[0]
-    check("relabel hook opcode jmp (0xdc)", rh[0] == 0xDC, f"{rh[0]:#04x}")
-    check("relabel hook -> Bc+relabel_stub",
-          (RELABEL_HOOK + rrel) & 0xFFFFFFFF == (Bc + S["relabel_stub"]) & 0xFFFFFFFF,
-          f"-> {(RELABEL_HOOK+rrel)&0xFFFFFFFF:#010x}")
-    check("relabel hook padded with nops", rh[5:9] == [0xCB] * 4, str(rh[5:9]))
+    if INSTALL_RELABEL:
+        rh = [mem.read(canon(RELABEL_HOOK) + i, 1) for i in range(9)]
+        rrel = struct.unpack("<i", bytes(rh[1:5]))[0]
+        check("relabel hook opcode jmp (0xdc)", rh[0] == 0xDC, f"{rh[0]:#04x}")
+        check("relabel hook -> Bc+relabel_stub",
+              (RELABEL_HOOK + rrel) & 0xFFFFFFFF == (Bc + S["relabel_stub"]) & 0xFFFFFFFF,
+              f"-> {(RELABEL_HOOK+rrel)&0xFFFFFFFF:#010x}")
+        check("relabel hook padded with nops", rh[5:9] == [0xCB] * 4, str(rh[5:9]))
+    else:
+        now = [mem.read(canon(RELABEL_HOOK) + i, 1) for i in range(9)]
+        check("relabel site UNTOUCHED (relabel hook not installed)", now == orig9(RELABEL_HOOK), "")
 
     # ---- relocations into B ----
     ref = mem.read(canon(B_UNC + S["builder"] + 77), 4)
@@ -163,47 +190,49 @@ def main():
     # re-decode from patched memory so the executed stubs reflect init's rewrites.
     code = _redecode(mem, len(plugin))
 
-    # ---- selector: non-carrier mode -> stock ----
-    noncarrier = 5
-    assert noncarrier not in {p["carrier"] for p in profs}
-    print(f"\nStock passthrough  non-carrier mode ({noncarrier}) -> stock path")
-    r = _run_color(mem, code, S, mode=noncarrier)
-    check("non-carrier reaches RESUME_STOCK (boot/liveview safe)", r["pc"] == RESUME_STOCK, f"pc={r['pc']:#010x}")
-    check("non-carrier did NOT call the builder", not r["builder"], "")
+    if INSTALL_COLOR:
+        # ---- selector: non-carrier mode -> stock ----
+        noncarrier = 5
+        assert noncarrier not in {p["carrier"] for p in profs}
+        print(f"\nStock passthrough  non-carrier mode ({noncarrier}) -> stock path")
+        r = _run_color(mem, code, S, mode=noncarrier)
+        check("non-carrier reaches RESUME_STOCK (boot/liveview safe)", r["pc"] == RESUME_STOCK, f"pc={r['pc']:#010x}")
+        check("non-carrier did NOT call the builder", not r["builder"], "")
 
-    # ---- selector: each carrier mode -> builder with THAT profile's sat ----
-    for p in profs:
-        print(f"\nCarrier  mode {p['carrier']} ({p['name']!r}) -> builder with profile sat")
-        r = _run_color(mem, code, S, mode=p["carrier"])
-        want_sat = pack_base_b + p["rec_off"] + REC_SAT
-        check(f"[{p['name']}] carrier reached an exit", r["pc"] in (EXIT_CACHE_TAG, EXIT_CLEAR_DIRTY), f"pc={r['pc']:#010x}")
-        check(f"[{p['name']}] builder called once", len(r["builder"]) == 1, str(len(r["builder"])))
-        if r["builder"]:
-            a0, a1, d0, d1 = r["builder"][0]
-            check(f"[{p['name']}] builder a0 == COLOR_TABLE", a0 == COLOR_TABLE, f"{a0:#010x}")
-            check(f"[{p['name']}] builder a1 == this profile's sat", a1 == want_sat,
-                  f"{a1:#010x} want {want_sat:#010x}")
-            check(f"[{p['name']}] builder d1 == (12,a2)", d1 == 0xABCD1234, f"{d1:#010x}")
+        # ---- selector: each carrier mode -> builder with THAT profile's sat ----
+        for p in profs:
+            print(f"\nCarrier  mode {p['carrier']} ({p['name']!r}) -> builder with profile sat")
+            r = _run_color(mem, code, S, mode=p["carrier"])
+            want_sat = pack_base_b + p["rec_off"] + REC_SAT
+            check(f"[{p['name']}] carrier reached an exit", r["pc"] in (EXIT_CACHE_TAG, EXIT_CLEAR_DIRTY), f"pc={r['pc']:#010x}")
+            check(f"[{p['name']}] builder called once", len(r["builder"]) == 1, str(len(r["builder"])))
+            if r["builder"]:
+                a0, a1, d0, d1 = r["builder"][0]
+                check(f"[{p['name']}] builder a0 == COLOR_TABLE", a0 == COLOR_TABLE, f"{a0:#010x}")
+                check(f"[{p['name']}] builder a1 == this profile's sat", a1 == want_sat,
+                      f"{a1:#010x} want {want_sat:#010x}")
+                check(f"[{p['name']}] builder d1 == (12,a2)", d1 == 0xABCD1234, f"{d1:#010x}")
 
-    # ---- relabel: mapped ids return the profile name pointer ----
-    print("\nRelabel  mapped label ids -> profile name pointers")
-    for p in profs:
-        a0 = _run_relabel(mem, code, S, idv=p["label_id"], table=STRTAB)
-        want = pack_base_b + p["rec_off"] + REC_NAME
-        check(f"id {p['label_id']} -> {p['name']!r} name ptr", a0 == want, f"{a0:#010x} want {want:#010x}")
+    if INSTALL_RELABEL:
+        # ---- relabel: mapped ids return the profile name pointer ----
+        print("\nRelabel  mapped label ids -> profile name pointers")
+        for p in profs:
+            a0 = _run_relabel(mem, code, S, idv=p["label_id"], table=STRTAB)
+            want = pack_base_b + p["rec_off"] + REC_NAME
+            check(f"id {p['label_id']} -> {p['name']!r} name ptr", a0 == want, f"{a0:#010x} want {want:#010x}")
 
-    # ---- relabel: an unmapped id returns the STOCK string pointer ----
-    print("\nRelabel  unmapped id -> stock getter result (no corruption)")
-    unmapped = 310  # Vivid, not a carrier here
-    assert unmapped not in {p["label_id"] for p in profs}
-    sentinel = 0x60ABCDEF
-    mem.write(STRTAB + GETTER_TBLOFF + 4 * unmapped, 4, sentinel)
-    a0 = _run_relabel(mem, code, S, idv=unmapped, table=STRTAB)
-    check(f"unmapped id {unmapped} -> stock *(table+792+4*id)", a0 == sentinel, f"{a0:#010x}")
+        # ---- relabel: an unmapped id returns the STOCK string pointer ----
+        print("\nRelabel  unmapped id -> stock getter result (no corruption)")
+        unmapped = 310  # Vivid, not a carrier here
+        assert unmapped not in {p["label_id"] for p in profs}
+        sentinel = 0x60ABCDEF
+        mem.write(STRTAB + GETTER_TBLOFF + 4 * unmapped, 4, sentinel)
+        a0 = _run_relabel(mem, code, S, idv=unmapped, table=STRTAB)
+        check(f"unmapped id {unmapped} -> stock *(table+792+4*id)", a0 == sentinel, f"{a0:#010x}")
 
-    # ---- relabel: out-of-range id -> 0 (the getter's own bound) ----
-    a0 = _run_relabel(mem, code, S, idv=500, table=STRTAB)
-    check("id>=379 -> 0 (getter bound preserved)", a0 == 0, f"{a0:#010x}")
+        # ---- relabel: out-of-range id -> 0 (the getter's own bound) ----
+        a0 = _run_relabel(mem, code, S, idv=500, table=STRTAB)
+        check("id>=379 -> 0 (getter bound preserved)", a0 == 0, f"{a0:#010x}")
 
     return _summary()
 

@@ -28,22 +28,35 @@ like the E-P7), but the leaf id→pointer accessor is a tiny, hookable function:
 Signature: `a0 = string_table, d0 = id  ->  a0 = UTF-16LE wchar*` (0 if id>=379).
 708 callers. **Confirmed on the label path:** func `0x60c01447` resolves a run of
 UI strings through it, and it returns the right text for **310→"Vivid", 311→"Natural",
-314→"Portrait", 145→"i-Enhance"** (verified against OSD resource 1, English).
+314→"Portrait", 145→"i-Enhance"** (verified against the English string table).
 
-## Picture-mode label string ids (English = OSD resource 1)
+## Carrier roster — picture-mode label string ids (English = OSD resource 8)
 
-| Mode | string id | served by 0x60c012cb (id<379)? |
-| --- | ---: | --- |
-| i-Enhance | 145 | yes |
-| Vivid | 310 | yes |
-| Natural | 311 | yes |
-| Portrait | 314 | yes |
-| Color Creator | 1270 | **no** (id>=379 -> different getter/table) |
+All standard (clean, no-art-effect) picture-mode labels are **low-id**, so the one
+getter `0x60c012cb` relabels every one of them — no second high-id getter needed.
 
-So the four main carriers (i-Enhance/Vivid/Natural/Portrait) are all served by this
-one getter. High-id modes (Color Creator 1270, possibly Muted/Monotone/e-Portrait —
-ids TBD) use the full 2699-string table via a *different* accessor; relabeling those
-needs a second hook. v1 uses the four low-id carriers.
+| Mode | string id | served by 0x60c012cb (id<379)? | note |
+| --- | ---: | --- | --- |
+| Custom | 95 | yes | user's own custom slot (repurposing removes it) |
+| e-Portrait | 114 | yes | skin-smoothing portrait |
+| i-Enhance | 145 | yes | |
+| Monotone | 176 | yes | **monochrome** — odd as a colour carrier; keep for a mono profile |
+| Muted | 183 | yes | most expendable colour look |
+| Portrait | 242 (also 314) | yes | |
+| Vivid | 310 | yes | |
+| Natural | 311 | yes | |
+| Color Creator | 1270 | **no** (id>=379 -> high-id table) | second hook if ever needed |
+
+**~6 expendable colour carriers** (Muted, Vivid, Natural, i-Enhance, Portrait,
+e-Portrait) with zero ART complexity, all covered by this one relabel hook. The 15
+ART slots (ART1..ART15) are a second tier — more slots, but each carries effect
+job-flags to suppress (notes: ART is not a separate engine; effects are job-flag
+bits on the shared develop pipeline), so prefer the standard modes first.
+
+So all standard carriers are served by this one getter. Only Color Creator (1270)
+and the duplicate high-id copies use the full 2699-string table via a *different*
+accessor; relabeling those would need a second hook. v1 uses the low-id carriers,
+which cover every standard picture mode.
 
 ## Relabel-hook design (second resident hook, from buffer B)
 

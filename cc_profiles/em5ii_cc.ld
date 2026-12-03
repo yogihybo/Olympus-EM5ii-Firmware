@@ -31,6 +31,16 @@ MONO_SELECTOR     = 0x604dc4f0;  /* 3x3 colour matrix stage   [d2,d3,a2,a3],84  
 MTX_PACK          = 0x604dc445;  /* 3x3 matrix stock packer   [d2,a2,a3],12      */
 MTX_RESUME        = 0x604e0309;  /* mov d3,a0 after call 0x604dc4f0              */
 
+GAMMA_SELECT      = 0x604ddad9;  /* gamma curve selector      [d2,d3,a2,a3],28   */
+GAMMA_RESUME      = 0x604de064;  /* movbu d0,(61,sp) after call 0x604ddad9       */
+GAMMA_ROWPICK     = 0x604dda8a;  /* gamma row selector        [d2,d3],8          */
+GAMMA_VARIANT     = 0x604e38c9;  /* gamma variant bit         [],0               */
+
+TONE_BUILDER      = 0x604df9f9;  /* luminance tone builder    [d2,d3,a2,a3],28   */
+TONE_RESUME       = 0x604e0372;  /* mov d3,a0 after call 0x604df9f9              */
+TONE_SPLINE_GEN   = 0x604a6018;  /* 5x s16 -> 8 knot deltas   [],16              */
+TONE_SPLINE_APPLY = 0x604a62d9;  /* bend 256x u16 LUT         [d2,d3,a2,a3],16   */
+
 COLOR_TABLE       = 0x60620f14;  /* 3,028-byte PEN-F-identical COLOR table       */
 SAT_GAIN_HALFWORD = 0x60621ae4;  /* COLOR_TABLE + 3024 (0xbd0) == 0x0fff         */
 RESUME_STOCK      = 0x604df2bf;  /* beq 0x604df2f5 after displaced btst          */
@@ -46,6 +56,7 @@ BSS_PACK_PTR      = 0xa1c18afc;
 
 BLOB_BASE         = 0x603f8128;  /* sec1 free tail: 0x603f8128..0x603f8800 (1752 B) */
 PENF_BASE         = 0x601d6c64;  /* sec0 free tail: 0x601d6c64..0x601d7000 ( 924 B) */
+TIER1_BASE        = 0x60a5f3b0;  /* sec3 free tail: 0x60a5f3b0..0x60a5f800 (1104 B) */
 
 ENTRY(hls_hook)
 SECTIONS
@@ -54,5 +65,7 @@ SECTIONS
   .text : { *(.text) *(.text.*) *(.rodata) *(.rodata.*) *(.data) *(.data.*) }
   . = PENF_BASE;
   .penf : { *(.penf) }
+  . = TIER1_BASE;
+  .tier1 : { *(.tier1) }
   /DISCARD/ : { *(.comment) *(.note*) *(.MMN10300*) }
 }

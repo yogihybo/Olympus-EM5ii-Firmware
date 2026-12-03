@@ -20,6 +20,8 @@ BLOB_BASE = 0x603F8128
 TAIL_END = 0x603F8800
 PENF_BASE = 0x601D6C64
 PENF_TAIL_END = 0x601D7000
+TIER1_BASE = 0x60A5F3B0
+TIER1_TAIL_END = 0x60A5F800
 
 # Hook 1: HLS_EVENT `call appevent::Wait_Event,[d2,d3,a2,a3],0x54` (7 B)
 HLS_HOOK = 0x606CD4A8
@@ -44,6 +46,14 @@ WB_ORIG = bytes.fromhex("bf09c805cca103")
 # Hook 5: 3x3 colour matrix stage `call 0x604dc4f0,[d2,d3,a2,a3],84` (5 B)
 MTX_HOOK = 0x604E0304
 MTX_ORIG = bytes.fromhex("cdecc1f054")
+
+# Hook 6: gamma_select call `call 0x604ddad9,[d2,d3,a2,a3],28` in sub_604de045 (5 B)
+GAMMA_HOOK = 0x604DE05F
+GAMMA_ORIG = bytes.fromhex("cd7afaf01c")
+
+# Hook 7: tone LUT builder call `call 0x604df9f9,[d2,d3,a2,a3],28` in sub_604e02c6 (5 B)
+TONE_HOOK = 0x604E036D
+TONE_ORIG = bytes.fromhex("cd8cf6f01c")
 
 # PEN-F 3.1 (decoded main block SHA-256 starts with a2eb1d1f)
 PENF_SHA_PREFIX = "a2eb1d1f"
@@ -119,20 +129,27 @@ def main() -> int:
     syms, secs = read_elf32_sections(a.elf)
     for need in ("hls_hook", "cc_chroma_hook", "cc_selector_hook",
                  "cc_wb_shift_hook", "cc_wb_hook", "cc_mtx_hook",
+                 "cc_gamma_hook", "cc_tone_hook",
+                 "cc_gamma_tier1", "cc_tone_tier1", "tier1_end",
                  "builder", "gain_ptrs", "gain_data", "blob_end", "penf_end"):
         if need not in syms:
             sys.exit(f"missing symbol {need} in {a.elf}")
 
     text_addr, text_bytes = secs[".text"]
     penf_addr, penf_bytes = secs[".penf"]
+    tier1_addr, tier1_bytes = secs[".tier1"]
     assert text_addr == BLOB_BASE and syms["hls_hook"] == BLOB_BASE
     assert penf_addr == PENF_BASE and syms["builder"] == PENF_BASE
+    assert tier1_addr == TIER1_BASE and syms["cc_gamma_tier1"] == TIER1_BASE
     blob = bytearray(text_bytes)
     penf_blob = bytearray(penf_bytes)
+    tier1_blob = bytearray(tier1_bytes)
     assert BLOB_BASE + len(blob) <= TAIL_END, (
         f"sec1 blob {len(blob)} B overruns sec1 tail ({BLOB_BASE+len(blob):#x} > {TAIL_END:#x})")
     assert PENF_BASE + len(penf_blob) <= PENF_TAIL_END, (
         f"sec0 penf {len(penf_blob)} B overruns sec0 tail ({PENF_BASE+len(penf_blob):#x} > {PENF_TAIL_END:#x})")
+    assert TIER1_BASE + len(tier1_blob) <= TIER1_TAIL_END, (
+        f"sec3 tier1 {len(tier1_blob)} B overruns sec3 tail ({TIER1_BASE+len(tier1_blob):#x} > {TIER1_TAIL_END:#x})")
     for aligned in ("builder", "gain_ptrs", "gain_data"):
         assert (syms[aligned] & 3) == 0, f"{aligned} not 4-byte aligned: {syms[aligned]:#x}"
 
@@ -168,18 +185,24 @@ def main() -> int:
     assert bytes(img[WB_SHIFT_HOOK - BASE:WB_SHIFT_HOOK - BASE + 6]) == WB_SHIFT_ORIG, "WB shift hook site mismatch"
     assert bytes(img[WB_HOOK - BASE:WB_HOOK - BASE + 7]) == WB_ORIG, "WB hook site mismatch"
     assert bytes(img[MTX_HOOK - BASE:MTX_HOOK - BASE + 5]) == MTX_ORIG, "matrix hook site mismatch"
+    assert bytes(img[GAMMA_HOOK - BASE:GAMMA_HOOK - BASE + 5]) == GAMMA_ORIG, "gamma hook site mismatch"
+    assert bytes(img[TONE_HOOK - BASE:TONE_HOOK - BASE + 5]) == TONE_ORIG, "tone hook site mismatch"
     assert set(img[BLOB_BASE - BASE:BLOB_BASE - BASE + len(blob)]) <= {0x00, 0xFF}, "sec1 tail not free"
     assert set(img[PENF_BASE - BASE:PENF_BASE - BASE + len(penf_blob)]) <= {0x00, 0xFF}, "sec0 tail not free"
+    assert set(img[TIER1_BASE - BASE:TIER1_BASE - BASE + len(tier1_blob)]) <= {0x00, 0xFF}, "sec3 tail not free"
 
-    # --- apply sec1 blob + sec0 penf blob + 6 static hook patches ---
+    # --- apply sec1 + sec0 + sec3 blobs and all 8 static hook patches ---
     img[BLOB_BASE - BASE:BLOB_BASE - BASE + len(blob)] = blob
     img[PENF_BASE - BASE:PENF_BASE - BASE + len(penf_blob)] = penf_blob
+    img[TIER1_BASE - BASE:TIER1_BASE - BASE + len(tier1_blob)] = tier1_blob
     img[HLS_HOOK - BASE:HLS_HOOK - BASE + 7] = jmp_d32(HLS_HOOK, syms["hls_hook"], 7)
     img[CC_JTAB_SLOT - BASE:CC_JTAB_SLOT - BASE + 4] = struct.pack("<I", syms["cc_chroma_hook"])
     img[SEL_HOOK - BASE:SEL_HOOK - BASE + 9] = jmp_d32(SEL_HOOK, syms["cc_selector_hook"], 9)
     img[WB_SHIFT_HOOK - BASE:WB_SHIFT_HOOK - BASE + 6] = jmp_d32(WB_SHIFT_HOOK, syms["cc_wb_shift_hook"], 6)
     img[WB_HOOK - BASE:WB_HOOK - BASE + 7] = jmp_d32(WB_HOOK, syms["cc_wb_hook"], 7)
     img[MTX_HOOK - BASE:MTX_HOOK - BASE + 5] = jmp_d32(MTX_HOOK, syms["cc_mtx_hook"], 5)
+    img[GAMMA_HOOK - BASE:GAMMA_HOOK - BASE + 5] = jmp_d32(GAMMA_HOOK, syms["cc_gamma_hook"], 5)
+    img[TONE_HOOK - BASE:TONE_HOOK - BASE + 5] = jmp_d32(TONE_HOOK, syms["cc_tone_hook"], 5)
 
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_bytes(img)
@@ -192,9 +215,14 @@ def main() -> int:
         "blob_base": hex(BLOB_BASE),
         "blob_bytes": len(blob),
         "tail_bytes_left": TAIL_END - (BLOB_BASE + len(blob)),
+        "tier1_base": hex(TIER1_BASE),
+        "tier1_bytes": len(tier1_blob),
+        "tier1_bytes_left": TIER1_TAIL_END - (TIER1_BASE + len(tier1_blob)),
         "symbols": {k: hex(syms[k]) for k in (
             "hls_hook", "cc_chroma_hook", "cc_selector_hook",
             "cc_wb_shift_hook", "cc_wb_hook", "cc_mtx_hook",
+            "cc_gamma_hook", "cc_tone_hook",
+            "cc_gamma_tier1", "cc_tone_tier1", "tier1_end",
             "builder", "gain_ptrs", "gain_data", "blob_end",
         )},
         "hooks": {
@@ -204,6 +232,8 @@ def main() -> int:
             "wb_shift_hook": hex(WB_SHIFT_HOOK),
             "wb_hook": hex(WB_HOOK),
             "mtx_hook": hex(MTX_HOOK),
+            "gamma_hook": hex(GAMMA_HOOK),
+            "tone_hook": hex(TONE_HOOK),
         },
         "bss": {
             "latch": "0xa1c18afb",
@@ -213,13 +243,12 @@ def main() -> int:
     if a.manifest:
         a.manifest.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     print(f"wrote {a.out} ({len(img):,} B)")
-    print(f"  blob: {len(blob)} B @ {BLOB_BASE:#x} ({report['tail_bytes_left']} B free in sec1 tail)")
-    print(f"  hooks: HLS {HLS_HOOK:#x} -> {syms['hls_hook']:#x} | "
-          f"CC_JTAB {CC_JTAB_SLOT:#x} -> {syms['cc_chroma_hook']:#x} | "
-          f"SEL {SEL_HOOK:#x} -> {syms['cc_selector_hook']:#x} | "
-          f"WBS {WB_SHIFT_HOOK:#x} -> {syms['cc_wb_shift_hook']:#x} | "
-          f"WB {WB_HOOK:#x} -> {syms['cc_wb_hook']:#x} | "
-          f"MTX {MTX_HOOK:#x} -> {syms['cc_mtx_hook']:#x}")
+    print(f"  sec1 blob : {len(blob)} B @ {BLOB_BASE:#x} ({report['tail_bytes_left']} B free)")
+    print(f"  sec0 penf : {len(penf_blob)} B @ {PENF_BASE:#x} ({PENF_TAIL_END - (PENF_BASE + len(penf_blob))} B free)")
+    print(f"  sec3 tier1: {len(tier1_blob)} B @ {TIER1_BASE:#x} ({report['tier1_bytes_left']} B free)")
+    print(f"  hooks: HLS {HLS_HOOK:#x} | JTAB {CC_JTAB_SLOT:#x} | SEL {SEL_HOOK:#x} | "
+          f"WBS {WB_SHIFT_HOOK:#x} | WB {WB_HOOK:#x} | MTX {MTX_HOOK:#x} | "
+          f"GAM {GAMMA_HOOK:#x} | TONE {TONE_HOOK:#x}")
     return 0
 
 

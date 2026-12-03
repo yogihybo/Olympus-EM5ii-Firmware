@@ -228,6 +228,10 @@ function runChroma(imgBytes, { mode, hue, sat, packBytes }) {
   const mem = setupMachine(imgBytes);
   if (packBytes) {
     mem.put(PHY_BUF_UNC, packBytes);
+    mem.w32(PHY_BUF_UNC + 3072, 0);
+    mem.w32(PHY_BUF_UNC + 3076, 0);
+    mem.w32(PHY_BUF_UNC + 3080, 0);
+    mem.w32(PHY_BUF_UNC + 3084, 0xffffffff);
     mem.w32(BSS_PACK_PTR, PHY_BUF_UNC);
   }
   const REQ = 0x61901000, SP0 = 0x61a00000, STOP = 0x61b00000;
@@ -310,6 +314,10 @@ function runStageListE118(imgBytes, { mode, hue = 0, sat = 0, packBytes = null }
   const mem = setupMachine(imgBytes);
   if (packBytes) {
     mem.put(PHY_BUF_UNC, packBytes);
+    mem.w32(PHY_BUF_UNC + 3072, 0);
+    mem.w32(PHY_BUF_UNC + 3076, 0);
+    mem.w32(PHY_BUF_UNC + 3080, 0);
+    mem.w32(PHY_BUF_UNC + 3084, 0xffffffff);
     mem.w32(BSS_PACK_PTR, PHY_BUF_UNC);
   }
   const CTX = 0x61900000, REQ = 0x61901000, G = 0x61902000, O = 0x61905000, SP0 = 0x61a00000, STOP = 0x61b00000;
@@ -338,12 +346,25 @@ function runStageListE118(imgBytes, { mode, hue = 0, sat = 0, packBytes = null }
   const out = mem.slice(O, 0x2000);
   const lutOffs = Array.from({ length: 10 }, (_, i) => out.readUInt32LE(5172 + 4 * i) - COLOR_TABLE_E118);
   const mtxWords = Array.from({ length: 5 }, (_, i) => out.readUInt32LE(88 + 4 * i));
+  const gammaPtrs = [out.readUInt32LE(4644), out.readUInt32LE(4648), out.readUInt32LE(4652)];
+  const tonePtr = out.readUInt32LE(4656);
+  const toneLut = Array.from({ length: 256 }, (_, i) => out.readUInt16LE(4660 + i * 2));
+  const readLut256 = (addr) => {
+    const arr = new Array(256);
+    for (let i = 0; i < 256; i++) arr[i] = M.ld16((addr + i * 2) >>> 0);
+    return arr;
+  };
   return {
     fault, steps,
     records: out.subarray(676, 676 + 288),
     control: out.subarray(964, 968).toString('hex'),
     dirty: mem.slice(CTX + 100, 4).toString('hex'),
     lutOffs, mtxWords,
+    gammaPtrs,
+    gammaRGB: gammaPtrs.map((p) => (p ? readLut256(p) : null)),
+    tonePtr,
+    toneActiveLut: tonePtr ? readLut256(tonePtr) : null,
+    toneLut,
     O: out.toString('hex'),
     G: mem.slice(G, 0x3000).toString('hex'),
   };
@@ -395,6 +416,10 @@ function runWbCalc(imgBytes, { mode, hue = 0, sat = 0, ab = 0, gm = 0, inGains =
   const mem = setupMachine(imgBytes);
   if (packBytes) {
     mem.put(PHY_BUF_UNC, packBytes);
+    mem.w32(PHY_BUF_UNC + 3072, 0);
+    mem.w32(PHY_BUF_UNC + 3076, 0);
+    mem.w32(PHY_BUF_UNC + 3080, 0);
+    mem.w32(PHY_BUF_UNC + 3084, 0xffffffff);
     mem.w32(BSS_PACK_PTR, PHY_BUF_UNC);
   }
   const OUT = 0x61900000, IN = 0x61900100, MODE = 0x61900200, SP0 = 0x61a00000, STOP = 0x61b00000;
@@ -445,7 +470,7 @@ let r = runHlsTest(patchedImg, looksV4);
 check('v4 LOOKS.BIN (v0.36.1, 2624 B): zero faults, regs/sp intact, published',
       r.fault === null && r.regsOk && r.latch === 1 && r.packPtr === PHY_BUF_UNC,
       r.fault || `${r.steps} steps, ptr=0x${r.packPtr.toString(16)}`);
-check('v4 LOOKS.BIN: exact call sequence FSIZE -> PHYALLOC(4096) -> FOPEN -> FREAD -> FCLOSE',
+check('v4 LOOKS.BIN: exact call sequence FSIZE -> PHYALLOC(8192) -> FOPEN -> FREAD -> FCLOSE',
       r.calls.map((c) => c.split('(')[0]).join(',') === 'WAIT_EVENT,FSIZE,PHYALLOC,FOPEN,FREAD,FCLOSE',
       r.calls.join(' -> '));
 
@@ -572,6 +597,274 @@ check('slot 14 (CineStill 800T, A-2/G0): applies look WB A-2/G0',
 check('slot 20 (Cuban Neg, A+3/G0): applies look WB A+3/G0',
       wbCuban.fault === null && wbCuban.regsOk && JSON.stringify(wbCuban.gains) === JSON.stringify(wbExpCuban.gains),
       `got=${wbCuban.gains} exp=${wbExpCuban.gains}`);
+
+// ===========================================================================
+// 5. Tier 1: Base Tone Curve, Split Toning (10-bit), Per-Look Tone (H/S/M + B/W)
+// ===========================================================================
+console.log('\n=== 5. Tier 1: Base Curve, Split Toning & Per-Look Tone (H/S/M + B/W) ===');
+
+const ST_K = [
+  [7, 7, -57], [26, -4, -47], [37, -12, -33], [43, -18, -18],
+  [39, -26, 29], [17, -19, 53], [-11, -5, 56], [-33, 9, 39],
+  [-43, 18, 18], [-45, 24, -5], [-36, 25, -36], [-13, 17, -55],
+];
+
+function readRomCurve256(img, vma) {
+  const off = vma - BASE;
+  return Array.from({ length: 256 }, (_, i) => img.readUInt16LE(off + i * 2));
+}
+
+function validSplitByte(b) {
+  if (!b) return 0;
+  const col = b & 0xf;
+  const str = (b << 24) >> 28;
+  if (col >= 12 || str === 0 || str < -5 || str > 5) return 0;
+  return b;
+}
+
+function refSplitTone10(srcCurve, shByte, hiByte) {
+  const sh = validSplitByte(shByte), hi = validSplitByte(hiByte);
+  const shCol = sh & 0xf, shStr = (sh << 24) >> 28;
+  const hiCol = hi & 0xf, hiStr = (hi << 24) >> 28;
+  return [0, 1, 2].map((ch) => {
+    const Ks = sh ? ST_K[shCol][ch] * shStr : 0;
+    const Kh = hi ? ST_K[hiCol][ch] * hiStr : 0;
+    const out = new Array(256);
+    let rmax = 0;
+    for (let i = 0; i < 256; i++) {
+      let t = srcCurve[i] > 1023 ? 1023 : srcCurve[i];
+      const s = 1023 - t;
+      const ws = ((((t * s) >>> 10) * s) >>> 10);
+      const wh = ((((t * t) >>> 10) * s) >>> 10);
+      const d = (Ks * ws + Kh * wh) >> 8;
+      let y = t + d;
+      if (y < 0) y = 0;
+      if (y > 1023) y = 1023;
+      if (y < rmax) y = rmax;
+      rmax = y;
+      out[i] = y;
+    }
+    return out;
+  });
+}
+
+function refBlacksWhites10(srcLut, B, W) {
+  const b = (B >= -5 && B <= 5) ? B : 0;
+  const w = (W >= -5 && W <= 5) ? W : 0;
+  if (b === 0 && w === 0) return srcLut.slice();
+  const lo = b > 0 ? 8 * b : 0;
+  const cB = b < 0 ? -12 * b : 0;
+  const hi = w < 0 ? 1023 + 10 * w : 1023;
+  const cW = w > 0 ? 12 * w : 0;
+  const K = (hi - lo) * 1025;
+  const out = new Array(256);
+  let rmax = 0;
+  for (let i = 0; i < 256; i++) {
+    let y = srcLut[i] > 1023 ? 1023 : srcLut[i];
+    const t = 1023 - y;
+    const toe = (cB * ((((t * t) >>> 10) * t) >>> 10)) >>> 10;
+    y = y - toe;
+    if (y < 0) y = 0;
+    const shd = (cW * ((((y * y) >>> 10) * y) >>> 10)) >>> 10;
+    y = y + shd;
+    if (y > 1023) y = 1023;
+    y = lo + (((y * K + 1048575) >>> 0) >>> 20);
+    if (y < rmax) y = rmax;
+    rmax = y;
+    out[i] = y;
+  }
+  return out;
+}
+
+function refStockHsmSpline(img, baseLut, hi, mid, sh) {
+  if (hi === 0 && mid === 0 && sh === 0) return baseLut.slice();
+  const mem = setupMachine(img);
+  const IN5 = 0x61910000, KNOTS = 0x61910100, LUT = 0x61910200, SP0 = 0x61a00000, STOP = 0x61b00000;
+  const vals5 = [0, 0, hi, mid, sh];
+  for (let i = 0; i < 5; i++) mem.w16(IN5 + i * 2, vals5[i] & 0xffff);
+  for (let i = 0; i < 256; i++) mem.w16(LUT + i * 2, baseLut[i] & 0xffff);
+  // 0x604a6018([], 16)
+  C.resetCpu(50000);
+  C.R[A0] = IN5 | 0; C.R[A1] = KNOTS | 0;
+  C.R[C.SP] = (SP0 - 16) | 0; mem.w32(SP0, STOP); C.R[C.PC] = 0x604a6018 | 0;
+  while ((C.R[C.PC] >>> 0) !== STOP) C.step();
+  // 0x604a62d9([d2,d3,a2,a3], 16)
+  C.resetCpu(100000);
+  C.R[A0] = LUT | 0; C.R[A1] = KNOTS | 0; C.R[D0] = 0;
+  C.R[C.SP] = (SP0 - 32) | 0; mem.w32(SP0, STOP); C.R[C.PC] = 0x604a62d9 | 0;
+  while ((C.R[C.PC] >>> 0) !== STOP) C.step();
+  return Array.from({ length: 256 }, (_, i) => mem.r16(LUT + i * 2));
+}
+
+const CURVE_VMA = {
+  0: 0x60601504, // stock default (standard)
+  1: 0x60601504, // standard (row 0)
+  2: 0x60601904, // auto (row 2)
+  3: 0x60601d04, // pale (row 3)
+  4: 0x60602104, // light (row 4)
+  5: 0x60603104, // pop (row 8)
+  6: 0x60607904, // flat (E-M5 II native Flat movie curve)
+  7: 0x60607904, // log (mapped to Flat movie curve on E-M5 II)
+};
+
+// 5a. Base Curve + Split Toning + Per-Look Tone on real Standard 1.3 looks
+const stockToneBase = stockM9.toneActiveLut;
+for (const [slot, name] of [
+  [1, 'Velvia'],
+  [2, 'Astia'],
+  [4, 'Classic Neg'],
+  [7, 'Eterna'],
+  [14, 'CineStill800'],
+  [15, 'Pro 400H'],
+  [17, 'Kodachrome25'],
+  [24, 'CineStill50D'],
+  [28, 'Cross Proc.'],
+]) {
+  const idx = slot - 1;
+  const recOff = 64 + idx * 64;
+  const extOff = 64 + 64 * looksV4.readUInt16LE(24) + idx * 16;
+  const curve = looksV4[extOff];
+  const shB = looksV4[recOff + 61], hiB = looksV4[recOff + 62];
+  const B = looksV4.readInt8(recOff + 33), W = looksV4.readInt8(recOff + 34);
+  const Hi = looksV4.readInt8(recOff + 35), Mid = looksV4.readInt8(recOff + 36), Sh = looksV4.readInt8(recOff + 37);
+
+  const r = runStageListE118(patchedImg, { mode: 9, hue: slot, sat: 0, packBytes: looksV4 });
+  const baseRom = readRomCurve256(stockImg, CURVE_VMA[curve]);
+  const hasST = validSplitByte(shB) !== 0 || validSplitByte(hiB) !== 0;
+  const expRGB = hasST ? refSplitTone10(baseRom, shB, hiB) : [baseRom, baseRom, baseRom];
+
+  const gammaMatch = r.fault === null &&
+    [0, 1, 2].every((ch) => JSON.stringify(r.gammaRGB[ch]) === JSON.stringify(expRGB[ch]));
+  check(`slot ${slot} (${name}): gamma curve=${curve} + split=(${shB.toString(16)},${hiB.toString(16)}) 3x256 bit-exact`,
+        gammaMatch,
+        hasST ? `R/G/B ptrs=${r.gammaPtrs.map(x => x.toString(16)).join(',')}` : `ptr=0x${r.gammaPtrs[0].toString(16)}`);
+
+  const expHsm = refStockHsmSpline(stockImg, stockToneBase, Hi, Mid, Sh);
+  const expTone = refBlacksWhites10(expHsm, B, W);
+  const toneMatch = r.fault === null && JSON.stringify(r.toneActiveLut) === JSON.stringify(expTone);
+  check(`slot ${slot} (${name}): tone (B=${B},W=${W},Hi=${Hi},Mid=${Mid},Sh=${Sh}) 256-u16 bit-exact`,
+        toneMatch,
+        `ptr=0x${r.tonePtr.toString(16)} [0,64,128,255]=[${r.toneActiveLut[0]},${r.toneActiveLut[64]},${r.toneActiveLut[128]},${r.toneActiveLut[255]}]`);
+}
+
+// 5b. Synthetic v4 LOOKS.BIN verifying all 7 base curves (1..7) + negative split strength + invalid split guards
+const synthLooks = Buffer.from(looksV4);
+const synthN = synthLooks.readUInt16LE(24);
+const synthExtBase = 64 + 64 * synthN;
+for (let c = 1; c <= 7; c++) {
+  const idx = c - 1;
+  synthLooks[64 + idx * 64 + 61] = 0; // clear split toning for pure base-curve test
+  synthLooks[64 + idx * 64 + 62] = 0;
+  synthLooks[synthExtBase + idx * 16] = c;
+}
+// Slot 8: negative split strength (-5 Blue = 0xb6, +5 Red = 0x53); Slot 9: invalid split bytes (col=13, str=-7)
+synthLooks[64 + 7 * 64 + 61] = 0xb6;
+synthLooks[64 + 7 * 64 + 62] = 0x53;
+synthLooks[synthExtBase + 7 * 16] = 5; // pop + negative split
+synthLooks[64 + 8 * 64 + 61] = 0x2d; // invalid col=13
+synthLooks[64 + 8 * 64 + 62] = 0x91; // invalid str=-7
+synthLooks[synthExtBase + 8 * 16] = 0;
+
+for (let c = 1; c <= 7; c++) {
+  const r = runStageListE118(patchedImg, { mode: 9, hue: c, sat: 0, packBytes: synthLooks });
+  const exp = readRomCurve256(stockImg, CURVE_VMA[c]);
+  check(`base curve ${c} (0x${CURVE_VMA[c].toString(16)}): selects exact E-M5 II ROM curve`,
+        r.fault === null && r.gammaPtrs[0] === CURVE_VMA[c] && JSON.stringify(r.gammaRGB[0]) === JSON.stringify(exp));
+}
+const rNegSt = runStageListE118(patchedImg, { mode: 9, hue: 8, sat: 0, packBytes: synthLooks });
+const expNegSt = refSplitTone10(readRomCurve256(stockImg, CURVE_VMA[5]), 0xb6, 0x53);
+check('split toning negative strength (-5 Blue / +5 Red on Pop curve): 3x256 bit-exact',
+      rNegSt.fault === null && [0, 1, 2].every((ch) => JSON.stringify(rNegSt.gammaRGB[ch]) === JSON.stringify(expNegSt[ch])));
+
+const rBadSt = runStageListE118(patchedImg, { mode: 9, hue: 9, sat: 0, packBytes: synthLooks });
+check('invalid split bytes (col=13 / str=-7): safely ignored (stock curve)',
+      rBadSt.fault === null && rBadSt.gammaPtrs[0] === 0x60601504 && rBadSt.gammaPtrs[1] === 0x60601504);
+
+// 5c. Multi-pass Live View test (persistent CTX/O/RAM):
+//   Pass 1: Slot 1 (Velvia) with dirty=0xffffffff -> builds tone & split slot 1
+//   Pass 2: Slot 1 (Velvia) with dirty=0 -> idempotent tone (no compounding!) & split cache hit
+//   Pass 3: Slot 7 (Eterna) with dirty=0 -> forces tone rebuild & alternates split RAM slot 1->0!
+//   Pass 4: Slot 0 (stock CC) with dirty=0 -> reverts O+4656 to stock ROM tone & reverts gamma to stock!
+{
+  const expVelviaTone = refBlacksWhites10(refStockHsmSpline(stockImg, stockToneBase, 1, 0, -4), -2, 1);
+  const expEternaTone = refBlacksWhites10(refStockHsmSpline(stockImg, stockToneBase, -2, 0, 4), 0, -1);
+
+  const mem = setupMachine(patchedImg);
+  mem.put(PHY_BUF_UNC, looksV4);
+  mem.w32(PHY_BUF_UNC + 3072, 0);
+  mem.w32(PHY_BUF_UNC + 3076, 0);
+  mem.w32(PHY_BUF_UNC + 3080, 0);
+  mem.w32(PHY_BUF_UNC + 3084, 0xffffffff);
+  mem.w32(BSS_PACK_PTR, PHY_BUF_UNC);
+
+  const CTX = 0x61900000, REQ = 0x61901000, G = 0x61902000, O = 0x61905000, SP0 = 0x61a00000, STOP = 0x61b00000;
+  mem.w32(CTX + 4, REQ); mem.w32(CTX + 8, G); mem.w32(CTX + 12, O);
+  mem.w32(CTX + 48, 9);
+  mem.w16(REQ + 10, 9);
+  mem.w16(REQ + 996, 5184); mem.w16(REQ + 998, 3888); mem.w16(REQ + 1000, 5184); mem.w16(REQ + 1002, 3888);
+  const seedM = [160, -24, -8, -16, 152, -8, -4, -20, 152];
+  for (let i = 0; i < 9; i++) mem.w16(REQ + 1020 + i * 2, seedM[i] & 0xffff);
+
+  const runPass = (hue, dirty) => {
+    mem.w32(CTX + 56, dirty >>> 0);
+    mem.w8(REQ + 1074, hue & 0xff);
+    C.resetCpu(500000);
+    C.R[A0] = CTX | 0;
+    C.R[C.SP] = (SP0 - 0x28) | 0;
+    mem.w32(SP0, STOP);
+    C.R[C.PC] = STAGE_LIST_E118 | 0;
+    let steps = 0, fault = null;
+    while ((C.R[C.PC] >>> 0) !== STOP && steps < 500000) {
+      try { C.step(); } catch (e) { fault = e.message; break; }
+      steps++;
+    }
+    const tp = mem.r32(O + 4656);
+    const tl = Array.from({ length: 256 }, (_, i) => M.ld16((tp + i * 2) >>> 0));
+    return {
+      fault,
+      dirtyAfter: mem.r32(CTX + 56),
+      gammaR: mem.r32(O + 4644),
+      tonePtr: tp,
+      toneLut: tl,
+    };
+  };
+
+  const p1 = runPass(1, 0xffffffff);
+  const p2 = runPass(1, 0);
+  const p3 = runPass(7, 0);
+  const p4 = runPass(0, 0);
+
+  check('Live View pass 2 (same look, dirty=0): tone idempotent (zero compounding) & split cache hit',
+        p1.fault === null && p2.fault === null &&
+        JSON.stringify(p2.toneLut) === JSON.stringify(expVelviaTone) &&
+        p2.gammaR === p1.gammaR,
+        `gammaR=0x${p2.gammaR.toString(16)}`);
+  check('Live View pass 3 (Velvia -> Eterna, dirty=0): tone rebuilt to Eterna, dirty restored to 0, split slot alternated',
+        p3.fault === null && p3.dirtyAfter === 0 &&
+        JSON.stringify(p3.toneLut) === JSON.stringify(expEternaTone) &&
+        p3.gammaR !== p1.gammaR &&
+        (p3.gammaR === PHY_BUF_UNC + 3088 || p3.gammaR === PHY_BUF_UNC + 4624),
+        `p1.R=0x${p1.gammaR.toString(16)} -> p3.R=0x${p3.gammaR.toString(16)}`);
+  check('Live View pass 4 (Eterna -> Slot 0 stock, dirty=0): tone & gamma revert cleanly to stock ROM',
+        p4.fault === null && p4.dirtyAfter === 0 &&
+        p4.tonePtr !== O + 4660 &&
+        JSON.stringify(p4.toneLut) === JSON.stringify(stockToneBase) &&
+        p4.gammaR === 0x60601504,
+        `tonePtr=0x${p4.tonePtr.toString(16)} gammaR=0x${p4.gammaR.toString(16)}`);
+}
+
+// 5d. v3 LOOKS.BIN (v0.33a): applies v3 tone + split toning bit-exact on stock base curve (no v4 ext)
+{
+  const v3RecOff = 64;
+  const v3ShB = looksV3[v3RecOff + 61], v3HiB = looksV3[v3RecOff + 62];
+  const v3B = looksV3.readInt8(v3RecOff + 33), v3W = looksV3.readInt8(v3RecOff + 34);
+  const v3Hi = looksV3.readInt8(v3RecOff + 35), v3Mid = looksV3.readInt8(v3RecOff + 36), v3Sh = looksV3.readInt8(v3RecOff + 37);
+  const expV3Gamma = refSplitTone10(readRomCurve256(stockImg, 0x60601504), v3ShB, v3HiB);
+  const expV3Tone = refBlacksWhites10(refStockHsmSpline(stockImg, stockToneBase, v3Hi, v3Mid, v3Sh), v3B, v3W);
+  check('v3 LOOKS.BIN (v0.33a) slot 1: applies v3 split + tone on stock base curve bit-exact',
+        [0, 1, 2].every((ch) => JSON.stringify(em5V3.gammaRGB[ch]) === JSON.stringify(expV3Gamma[ch])) &&
+        JSON.stringify(em5V3.toneActiveLut) === JSON.stringify(expV3Tone));
+}
 
 const pass = results.filter(Boolean).length;
 const allOk = pass === results.length;

@@ -61,3 +61,20 @@ firmware flashing was performed.
   RAM on the real E-M5 II (`9/9 status = 0x0000`, incl. stock `P`/`M` dumps)
   with official `E118MOD/LOOKS.BIN` on the SD card — confirmed working live on
   the camera across the 29 Caduceus looks with zero crashes.
+
+### Stage 3f — Tier 1 (Base Tone Curve, Split Toning & Per-Look Tone Curve) Live Run
+- Added the remaining Tier 1 Caduceus `LOOKS.BIN` colour/tone features in sec3
+  free tail (`0x60a5f3b0..0x60a5f800`, 1,060 B, gated behind `BSS_PACK_PTR != 0`)
+  and upgraded `scheap_phyalloc` to `8192 B` (holding alternating `3 × 512 B`
+  10-bit RGB split-toning slots at `P+3088` / `P+4624`):
+  - **Hook 6 (`0x604de05f`, `gamma_stage`):** v4 Base Tone Curve (`ext[0]` = `1..7`)
+    + 10-bit RGB Split Toning (`rec[61..62]`, exact Caduceus `st_k` table).
+  - **Hook 7 (`0x604e036d`, `sub_604e02c6`):** Per-Look `Highlights`/`Midtones`/`Shadows`
+    (`-7..+7` via stock `0x604a6018` + `0x604a62d9`, `[0, 0, Hi, Mid, Sh]`) +
+    `Blacks`/`Whites` (`-5..+5` cubic toe/shoulder/endpoint remap on `O+4660`),
+    with Live View idempotence and clean Slot 0 revert.
+- Verified **77/77 PASS** in real-ISA `om-emu` (firmware mapped `K_ROM`).
+- Dumped stock baselines `T` (`0xa0a5f200`, 1,536 B) and `G` (`0xa04de000`, 512 B)
+  and loaded all 9 volatile RAM slices (`RP`, `RB`, `RT`, `RH`, `RJ`, `RS`, `RW`,
+  `RM`, `RG`) in one `U_SHELL` session (`11/11 status = 0x0000`) — confirmed
+  working live on the real E-M5 II across the Caduceus Standard 1.3 looks.

@@ -11,13 +11,15 @@
  *   - Color Creator Slots 1..29 : Caduceus looks 0..28 (all 29 colour looks!)
  *   - Mono looks (class != 0) or out-of-range slots : stock Color Creator
  *
- * Five static hooks (ZERO runtime writes to code RAM):
+ * Seven static hooks (ZERO runtime writes to code RAM):
  *   1.  0x606cd4a8 (HLS_EVENT Wait_Event call) -> jmp hls_hook + 2*nop
  *   2.  0x6062cbe0 (Color Creator chroma jtab slot) -> cc_chroma_hook
  *   3.  0x604df2b6 (12-sector selector hook) -> jmp cc_selector_hook + 4*nop
  *   4a. 0x604e3a5d (WB A-B/G-M entry in sub_604e3a24) -> jmp cc_wb_shift_hook + nop
  *   4b. 0x604e3bd6 (CC WB tint branch in sub_604e3a24) -> jmp cc_wb_hook + 2*nop
  *   5.  0x604e0304 (3x3 colour matrix stage call) -> jmp cc_mtx_hook
+ *   6.  0x604de05f (gamma_select call in gamma_stage) -> jmp cc_gamma_hook
+ *   7.  0x604e036d (tone LUT builder call in stage list) -> jmp cc_tone_hook
  *
  * Caduceus LOOKS.BIN layout (LE, v3 = 64+64*n, v4 = 64+80*n, max 2624 B):
  *   Header (64 B):
@@ -54,15 +56,24 @@
 	.equ	LOOKS_MAX_N,     32
 	.equ	LOOKS_MIN_SZ,    128         /* 64 + 64*1                         */
 	.equ	LOOKS_MAX_SZ,    2624        /* 64 + 80*32                        */
-	.equ	LOOKS_BUF_SZ,    4096        /* scheap_phyalloc large tier        */
+	.equ	LOOKS_BUF_SZ,    8192        /* scheap_phyalloc large tier (LOOKS + ST) */
+	.equ	ST_STATE_OFF,    3072        /* P+3072: st_src, st_word, st_slot, hue   */
+	.equ	ST_SLOT0_OFF,    3088        /* P+3088: 3x512 B RGB split-tone slot 0   */
+	.equ	ST_SLOT_STRIDE,  1536        /* P+4624: 3x512 B RGB split-tone slot 1   */
+	.equ	GAMMA_FLAT_LUT,  0x60607904  /* E-M5 II native Flat movie gamma curve   */
+	.equ	TONE_DIRTY_MASK, 0x02e8063e  /* sub_604df9f9 dirty mask                 */
+	.equ	TONE_LUT_PTR,    4656        /* O+4656: active 256x u16 luma LUT ptr    */
+	.equ	TONE_LUT_BUF,    4660        /* O+4660: inline 512 B luma LUT buffer    */
 	.equ	CRC_POLY,        0xedb88320
-	.equ	OUT_HUE_OFF,     694         /* 676 (records) + 18 (rec hue)      */
-	.equ	OUT_MTX_OFF,     88          /* O+0x58: 5 packed matrix words     */
+	.equ	OUT_HUE_OFF,     694         /* 676 (records) + 18 (rec hue)            */
+	.equ	OUT_MTX_OFF,     88          /* O+0x58: 5 packed matrix words           */
 
 	.text
 	.balign	4
 	.global	hls_hook, cc_chroma_hook, cc_selector_hook
 	.global	cc_wb_shift_hook, cc_wb_hook, cc_mtx_hook
+	.global	cc_gamma_hook, cc_tone_hook
+	.global	cc_gamma_tier1, cc_tone_tier1, tier1_end
 	.global	builder, gain_ptrs, gain_data, blob_end, penf_end
 
 /* ==========================================================================
@@ -219,6 +230,15 @@ loader:
 	bne	.LfreeB
 
 .Lpublish:
+	/* Initialize Tier 1 split-tone / tone cache header at B+3072..B+3087 */
+	mov	a2,a0
+	add	ST_STATE_OFF,a0
+	clr	d0
+	mov	d0,(a0)                      /* st_src = 0 */
+	mov	d0,(4,a0)                    /* st_word = 0 */
+	mov	d0,(8,a0)                    /* st_slot = 0 */
+	mov	0xffffffff,d0
+	mov	d0,(12,a0)                   /* last_tone_hue = -1 */
 	mov	a2,(BSS_PACK_PTR)
 	ret	[d2,d3,a2,a3],0x20
 
@@ -695,6 +715,37 @@ cc_mtx_hook:
 	jmp	MTX_RESUME
 
 /* ==========================================================================
+ * 6. cc_gamma_hook — entered via jmp from 0x604de05f inside sub_604de045
+ *    (gamma_stage). Tiny sec1 trampoline gated by BSS_PACK_PTR != 0 (which
+ *    guarantees sec3 is resident since hls_hook runs in sec3).
+ * ========================================================================== */
+	.balign	2
+cc_gamma_hook:
+	call	GAMMA_SELECT,[d2,d3,a2,a3],28
+	cmp	1,d0
+	bne	.Lgam_tramp_ret
+	mov	(BSS_PACK_PTR),a0
+	cmp	0,a0
+	beq	.Lgam_tramp_ret
+	jmp	cc_gamma_tier1
+.Lgam_tramp_ret:
+	jmp	GAMMA_RESUME
+
+/* ==========================================================================
+ * 7. cc_tone_hook — entered via jmp from 0x604e036d inside sub_604e02c6
+ *    (stage list). Tiny sec1 trampoline gated by BSS_PACK_PTR != 0.
+ * ========================================================================== */
+	.balign	2
+cc_tone_hook:
+	mov	(BSS_PACK_PTR),a1
+	cmp	0,a1
+	beq	.Ltone_tramp_stock
+	jmp	cc_tone_tier1
+.Ltone_tramp_stock:
+	call	TONE_BUILDER,[d2,d3,a2,a3],28
+	jmp	TONE_RESUME
+
+/* ==========================================================================
  * Read-only tables + reserved PEN-F builder/gain slots
  * ========================================================================== */
 	.balign	4
@@ -728,6 +779,94 @@ mtx_spec:
 	.byte	24, 12, 18, 5, 6, 44
 	.byte	26, 14, 20, 5, 6, 46
 
+	.balign	2
+/* st_valid: validate split-tone byte d0 -> valid byte or 0. Leaf ([],4). */
+st_valid:
+	cmp	0,d0
+	beq	.Lsv_zero
+	mov	d0,d1
+	and	15,d1                        /* colour 0..11 */
+	cmp	12,d1
+	bcc	.Lsv_zero
+	mov	d0,d1
+	asl	24,d1
+	asr	28,d1                        /* strength s4 (-8..+7) */
+	cmp	0,d1
+	beq	.Lsv_zero
+	add	5,d1                         /* 0..10 for -5..+5 */
+	cmp	11,d1
+	bcs	.Lsv_ok
+.Lsv_zero:
+	clr	d0
+.Lsv_ok:
+	ret	[],4
+
+/* st_kv: d0 = ch (0..2), d1 = valid split byte -> d1 = st_k[col][ch] * str.
+ * Preserves a2, a3, d3. Leaf ([],4). */
+	.balign	2
+st_kv:
+	mov	d1,d2
+	and	15,d1
+	mov	d1,a0
+	add	d1,a0
+	add	d1,a0                        /* 3 * col */
+	add	d0,a0                        /* 3 * col + ch */
+	add	st_k,a0
+	movbu	(a0),d1
+	extb	d1
+	asl	24,d2
+	asr	28,d2                        /* strength */
+	mul	d2,d1
+	ret	[],4
+
+/* tn_clamp7 / tn_clamp5: sign-extend u8 d0; if out of range -> 0. Leaf ([],4). */
+	.balign	2
+tn_clamp7:
+	extb	d0
+	add	7,d0
+	cmp	15,d0
+	bcs	1f
+	mov	7,d0
+1:
+	add	-7,d0
+	ret	[],4
+
+	.balign	2
+tn_clamp5:
+	extb	d0
+	add	5,d0
+	cmp	11,d0
+	bcs	1f
+	mov	5,d0
+1:
+	add	-5,d0
+	ret	[],4
+
+	.balign	4
+/* E-M5 II 4.1 row 0 & row 2 stock default/Auto base gamma curves (6 unique) */
+gm_base:
+	.long	0x60601504, 0x60601704, 0x60607504
+	.long	0x60601904, 0x60601b04, 0x60607704
+
+/* Base curve rows 1..5: standard (0), auto (2), pale (3), light (4), pop (8) */
+gm_rows:
+	.long	0x6062d328, 0x6062d368, 0x6062d388, 0x6062d3a8, 0x6062d428
+
+/* Caduceus st_k: K per strength step, R G B, for the 12 wheel colours */
+st_k:
+	.byte	  7,   7, -57                /* 0: Yellow       */
+	.byte	 26,  -4, -47                /* 1: Orange       */
+	.byte	 37, -12, -33                /* 2: Orange-red   */
+	.byte	 43, -18, -18                /* 3: Red          */
+	.byte	 39, -26,  29                /* 4: Magenta      */
+	.byte	 17, -19,  53                /* 5: Violet       */
+	.byte	-11,  -5,  56                /* 6: Blue         */
+	.byte	-33,   9,  39                /* 7: Blue-cyan    */
+	.byte	-43,  18,  18                /* 8: Cyan         */
+	.byte	-45,  24,  -5                /* 9: Green-cyan   */
+	.byte	-36,  25, -36                /* 10: Green       */
+	.byte	-13,  17, -55                /* 11: Yellow-green */
+
 	.balign	4
 blob_end:
 
@@ -744,3 +883,508 @@ gain_data:
 	.space	40                           /* PEN-F gain records             */
 	.balign	4
 penf_end:
+
+/* ==========================================================================
+ * Tier 1 engines — placed in verified zero-ref sec3 free tail
+ * (0x60a5f3b0..0x60a5f800, 1,104 B). Only entered when BSS_PACK_PTR != 0
+ * (which proves sec3 is already loaded, because hls_hook runs from sec3).
+ *   - cc_gamma_tier1 : Caduceus v4 Base Tone Curve (ext[0]) + Split Toning
+ *                      (rec[61..62], 10-bit 0..1023 alternating RAM slots)
+ *   - cc_tone_tier1  : Caduceus Per-Look Tone Curve (H/S/M spline via stock
+ *                      0x604a6018+0x604a62d9 + Blacks/Whites cubic remap)
+ * ========================================================================== */
+	.section .tier1,"ax"
+	.balign	2
+cc_gamma_tier1:
+	mov	sp,a1                        /* capture gamma_stage sp before movm */
+	movm	[d2,d3,a2,a3,other],(sp)
+	add	-48,sp
+	mov	a1,(4,sp)                    /* (4,sp) = gamma_sp */
+
+	/* Stock default/Auto path sets R == G == B to one of the 6 gm_base curves */
+	mov	(64,a1),d1
+	mov	(68,a1),d2
+	cmp	d1,d2
+	bne	.Lgam_out
+	mov	(72,a1),d2
+	cmp	d1,d2
+	bne	.Lgam_out
+	mov	gm_base,a0
+	mov	6,d2
+.Lgam_chk:
+	mov	(a0),d3
+	cmp	d3,d1
+	beq	.Lgam_isbase
+	add	4,a0
+	add	-1,d2
+	bne	.Lgam_chk
+	bra	.Lgam_out
+
+.Lgam_isbase:
+	mov	d1,(16,sp)                   /* (16,sp) = active base curve ptr */
+	mov	(52,a1),a3                   /* a3 = REQ */
+	movbu	(8,a3),d1
+	asl	24,d1
+	movbu	(9,a3),d0
+	asl	16,d0
+	or	d0,d1
+	movhu	(10,a3),d0
+	or	d0,d1
+	cmp	MODE_CC,d1
+	bne	.Lgam_out
+
+	movbu	(REQ_CC_HUE,a3),d0
+	call	find_look,[],4
+	cmp	0,a1
+	beq	.Lgam_out
+	mov	a1,(8,sp)                    /* (8,sp) = rec */
+
+	/* --- Part A: Base Tone Curve (LOOKS.BIN v4 ext[0] in 1..7) --- */
+	movhu	(4,a0),d1
+	cmp	4,d1
+	bne	.Lgam_st
+	movhu	(24,a0),d1                   /* n */
+	asl	6,d1                         /* 64 * n */
+	add	LOOKS_HDR,a0
+	add	d1,a0
+	asl	4,d0                         /* 16 * idx */
+	add	d0,a0                        /* a0 = ext */
+	movbu	(a0),d2
+	add	-1,d2                        /* curve - 1: 0..6 */
+	cmp	7,d2
+	bcc	.Lgam_st
+	cmp	5,d2
+	bcc	.Lgam_flat
+	mov	gm_rows,a0
+	asl2	d2
+	add	d2,a0
+	mov	(a0),a2                      /* row table ptr */
+	mov	a3,a0                        /* REQ */
+	call	GAMMA_VARIANT,[],0           /* d0 = variant u8 */
+	movhu	(14,a3),d1                   /* type */
+	extbu	d0
+	mov	a2,a0
+	call	GAMMA_ROWPICK,[d2,d3],8      /* -> a0 = curve ptr */
+	mov	a0,d1
+	bra	.Lgam_setbase
+.Lgam_flat:
+	mov	GAMMA_FLAT_LUT,d1
+.Lgam_setbase:
+	mov	d1,(16,sp)
+	mov	(4,sp),a3
+	mov	d1,(64,a3)
+	mov	d1,(68,a3)
+	mov	d1,(72,a3)
+
+	/* --- Part B: Split Toning (rec[61] Shadows, rec[62] Highlights) --- */
+.Lgam_st:
+	mov	(8,sp),a2                    /* rec */
+	movbu	(61,a2),d0
+	call	st_valid,[],4
+	mov	d0,d2
+	movbu	(62,a2),d0
+	call	st_valid,[],4
+	asl	8,d0
+	or	d2,d0                        /* d0 = sh | (hi << 8) */
+	cmp	0,d0
+	beq	.Lgam_out
+	mov	d0,(20,sp)                   /* (20,sp) = st_word */
+
+	mov	(BSS_PACK_PTR),a2
+	add	ST_STATE_OFF,a2              /* a2 = P + 3072 */
+	mov	(a2),d1                      /* cached st_src */
+	mov	(16,sp),d2                   /* current base curve */
+	cmp	d2,d1
+	bne	.Lgam_build
+	mov	(4,a2),d1                    /* cached st_word */
+	cmp	d0,d1
+	bne	.Lgam_build
+	/* Cache hit: reuse active slot */
+	mov	(8,a2),d0
+	mov	a2,d1
+	add	16,d1                        /* P + 3088 (slot 0) */
+	cmp	0,d0
+	beq	.Lgam_hit0
+	add	ST_SLOT_STRIDE,d1            /* P + 4624 (slot 1) */
+.Lgam_hit0:
+	mov	d1,(24,sp)
+	bra	.Lgam_pub
+
+.Lgam_build:
+	/* Alternate slot 0 <-> 1 so gamma_stage pointer cache always triggers */
+	mov	(8,a2),d0
+	xor	1,d0
+	mov	d0,(8,a2)
+	mov	a2,d1
+	add	16,d1
+	cmp	0,d0
+	beq	.Lgam_bld0
+	add	ST_SLOT_STRIDE,d1
+.Lgam_bld0:
+	mov	d1,(24,sp)                   /* (24,sp) = slot_base */
+	clr	d0
+	mov	d0,(28,sp)                   /* (28,sp) = ch (0=R, 1=G, 2=B) */
+
+.Lgam_ch:
+	mov	(28,sp),d0
+	movbu	(20,sp),d1                   /* Shadows byte */
+	call	st_kv,[],4
+	mov	d1,(32,sp)                   /* Ks */
+	mov	(28,sp),d0
+	movbu	(21,sp),d1                   /* Highlights byte */
+	call	st_kv,[],4
+	mov	d1,(36,sp)                   /* Kh */
+	mov	(16,sp),a0                   /* src base curve */
+	mov	(28,sp),d0
+	asl	9,d0                         /* ch * 512 */
+	mov	(24,sp),a1
+	add	d0,a1                        /* dst channel buffer */
+	mov	a1,d0
+	add	512,d0
+	mov	d0,(44,sp)                   /* dst end */
+	clr	d0
+	mov	d0,(40,sp)                   /* running max */
+
+.Lgam_px:
+	movhu	(a0),d0                      /* t (10-bit 0..1023) */
+	cmp	1023,d0
+	bls	1f
+	mov	1023,d0
+1:
+	mov	1023,d1
+	sub	d0,d1                        /* s = 1023 - t */
+	mov	d0,d2
+	mul	d1,d2
+	lsr	10,d2
+	mul	d1,d2
+	lsr	10,d2                        /* ws = ((t*s >> 10) * s) >> 10 */
+	mov	(32,sp),d3
+	mul	d3,d2                        /* Ks * ws */
+	mov	d0,d3
+	mul	d0,d3
+	lsr	10,d3
+	mul	d1,d3
+	lsr	10,d3                        /* wh = ((t*t >> 10) * s) >> 10 */
+	mov	(36,sp),d1
+	mul	d1,d3                        /* Kh * wh */
+	add	d3,d2
+	asr	8,d2
+	add	d2,d0
+	bge	2f
+	clr	d0
+2:
+	cmp	1023,d0
+	ble	3f
+	mov	1023,d0
+3:
+	mov	(40,sp),d1
+	cmp	d1,d0
+	bge	4f
+	mov	d1,d0                        /* keep monotonic rising */
+4:
+	mov	d0,(40,sp)
+	movhu	d0,(a1)
+	add	2,a0
+	add	2,a1
+	mov	(44,sp),d1
+	cmp	d1,a1
+	bne	.Lgam_px
+
+	mov	(28,sp),d0
+	inc	d0
+	mov	d0,(28,sp)
+	cmp	3,d0
+	bne	.Lgam_ch
+
+	mov	(16,sp),d0
+	mov	d0,(a2)                      /* commit cached st_src */
+	mov	(20,sp),d0
+	mov	d0,(4,a2)                    /* commit cached st_word */
+
+.Lgam_pub:
+	mov	(4,sp),a3                    /* gamma_sp */
+	mov	(24,sp),d0                   /* slot_base */
+	mov	d0,(64,a3)                   /* R */
+	add	512,d0
+	mov	d0,(68,a3)                   /* G */
+	add	512,d0
+	mov	d0,(72,a3)                   /* B */
+
+.Lgam_out:
+	add	48,sp
+	movm	(sp),[d2,d3,a2,a3,other]
+	jmp	GAMMA_RESUME
+
+/* ==========================================================================
+ * cc_tone_tier1 — Per-look H/S/M spline + Blacks/Whites cubic remap on
+ * O+4660 (10-bit 0..1023 luminance tone LUT), Live View idempotent.
+ * Entered from cc_tone_hook with a0 = stage_ctx, a1 = pack_ptr != 0.
+ * ========================================================================== */
+	.balign	2
+cc_tone_tier1:
+	movm	[d2,d3,a2,a3,other],(sp)
+	add	-68,sp
+	mov	a0,(4,sp)                    /* (4,sp) = stage_ctx */
+	mov	a0,a2
+	mov	(4,a2),a3                    /* a3 = REQ */
+	clr	d0
+	mov	d0,(12,sp)                   /* forced_flag = 0 */
+	mov	d0,(64,sp)                   /* rebuilt_flag = 0 */
+
+	/* Check picture mode == MODE_CC (9) */
+	movbu	(8,a3),d1
+	asl	24,d1
+	movbu	(9,a3),d0
+	asl	16,d0
+	or	d0,d1
+	movhu	(10,a3),d0
+	or	d0,d1
+	cmp	MODE_CC,d1
+	beq	.Ltn_iscc
+
+	/* Not CC: reset last_tone_hue = -1, run stock TONE_BUILDER, exit */
+	mov	(BSS_PACK_PTR),a0
+	mov	0xffffffff,d0
+	mov	d0,(ST_STATE_OFF+12,a0)
+	mov	a2,a0
+	call	TONE_BUILDER,[d2,d3,a2,a3],28
+	bra	.Ltn_out
+
+.Ltn_iscc:
+	mov	(56,a2),d2                   /* saved_dirty */
+	mov	d2,(8,sp)
+	movbu	(REQ_CC_HUE,a3),d0           /* current cc_hue */
+	mov	(BSS_PACK_PTR),a0
+	mov	(ST_STATE_OFF+12,a0),d1      /* last_tone_hue */
+	mov	d0,(ST_STATE_OFF+12,a0)      /* update last_tone_hue */
+
+	/* Does stock already plan to rebuild this pass? */
+	mov	(960,a3),d3
+	cmp	0,d3
+	bne	.Ltn_willreb
+	mov	d2,d3
+	and	TONE_DIRTY_MASK,d3
+	bne	.Ltn_willreb
+	/* No stock dirty bit: if cc_hue changed while O+4656 == O+4660,
+	 * temporarily set bit 1 on (56,a2) so TONE_BUILDER rebuilds stock LUT. */
+	cmp	d1,d0
+	beq	.Ltn_call
+	mov	(12,a2),a1                   /* O */
+	mov	(TONE_LUT_PTR,a1),d3
+	add	TONE_LUT_BUF,a1
+	cmp	a1,d3
+	bne	.Ltn_call
+	mov	d2,d3
+	or	2,d3
+	mov	d3,(56,a2)
+	mov	1,d3
+	mov	d3,(12,sp)                   /* forced_flag = 1 */
+.Ltn_willreb:
+	mov	1,d3
+	mov	d3,(64,sp)                   /* rebuilt_flag = 1 */
+
+.Ltn_call:
+	mov	a2,a0
+	call	TONE_BUILDER,[d2,d3,a2,a3],28
+	mov	(12,sp),d0
+	cmp	0,d0
+	beq	.Ltn_norestore
+	mov	(8,sp),d0
+	mov	d0,(56,a2)                   /* restore original dirty flags */
+.Ltn_norestore:
+
+	/* Verify active LUT pointer O+4656 != 0 and check Live View idempotence */
+	mov	(12,a2),a3                   /* a3 = O */
+	mov	(TONE_LUT_PTR,a3),d0
+	cmp	0,d0
+	beq	.Ltn_out
+	mov	a3,d1
+	add	TONE_LUT_BUF,d1              /* O+4660 */
+	cmp	d1,d0
+	bne	.Ltn_fresh
+	mov	(64,sp),d1
+	cmp	0,d1
+	beq	.Ltn_out                     /* already bent on previous LV pass */
+
+.Ltn_fresh:
+	mov	(4,a2),a0                    /* REQ */
+	movbu	(REQ_CC_HUE,a0),d0
+	call	find_look,[],4
+	cmp	0,a1
+	beq	.Ltn_out
+	movbu	(32,a1),d0                   /* tone_flag == 1? */
+	cmp	1,d0
+	bne	.Ltn_out
+	mov	a1,(16,sp)                   /* (16,sp) = rec */
+
+	/* Validate Hi/Mid/Sh (rec[35..37] in -7..+7) into in5[5] at (36,sp) */
+	clr	d0
+	movhu	d0,(36,sp)                   /* in5[0] = 0 */
+	movhu	d0,(38,sp)                   /* in5[1] = 0 */
+	movbu	(35,a1),d0
+	call	tn_clamp7,[],4
+	movhu	d0,(40,sp)                   /* in5[2] = Highlights */
+	mov	d0,d2
+	movbu	(36,a1),d0
+	call	tn_clamp7,[],4
+	movhu	d0,(42,sp)                   /* in5[3] = Midtones */
+	or	d0,d2
+	movbu	(37,a1),d0
+	call	tn_clamp7,[],4
+	movhu	d0,(44,sp)                   /* in5[4] = Shadows */
+	or	d0,d2                        /* d2 = Hi | Mid | Sh */
+
+	/* Validate Blacks/Whites (rec[33..34] in -5..+5) */
+	movbu	(33,a1),d0
+	call	tn_clamp5,[],4
+	mov	d0,d3                        /* d3 = B */
+	movbu	(34,a1),d0
+	call	tn_clamp5,[],4               /* d0 = W */
+	mov	d0,d1
+	or	d3,d1
+	or	d2,d1
+	beq	.Ltn_out                     /* all 5 zero -> no copy, no write */
+
+	/* Copy active LUT *(O+4656) into O+4660 if not already there */
+	mov	a3,a0
+	add	TONE_LUT_BUF,a0              /* a0 = O+4660 */
+	mov	(TONE_LUT_PTR,a3),a1
+	cmp	a0,a1
+	beq	.Ltn_copied
+	clr	d1
+.Ltn_cp:
+	movhu	(d1,a1),d0
+	movhu	d0,(d1,a0)
+	add	2,d1
+	cmp	512,d1
+	bne	.Ltn_cp
+	mov	a0,(TONE_LUT_PTR,a3)
+.Ltn_copied:
+
+	/* Step 1: Apply H/S/M spline via stock 0x604a6018 + 0x604a62d9 */
+	cmp	0,d2
+	beq	.Ltn_bw
+	mov	sp,a0
+	add	36,a0                        /* in5[5] */
+	mov	sp,a1
+	add	48,a1                        /* knots[8] */
+	call	TONE_SPLINE_GEN,[],16
+	mov	(4,a2),a0                    /* REQ */
+	movbu	(1065,a0),d0
+	lsr	7,d0
+	and	1,d0                         /* (REQ[1065] & 0x80) ? 1 : 0 */
+	mov	a3,a0
+	add	TONE_LUT_BUF,a0              /* O+4660 */
+	mov	sp,a1
+	add	48,a1                        /* knots[8] */
+	call	TONE_SPLINE_APPLY,[d2,d3,a2,a3],16
+
+	/* Step 2: Apply Blacks/Whites cubic remap (Caduceus tone.s.in exact) */
+.Ltn_bw:
+	mov	(16,sp),a1                   /* rec */
+	movbu	(33,a1),d0
+	call	tn_clamp5,[],4
+	mov	d0,d2                        /* B */
+	movbu	(34,a1),d0
+	call	tn_clamp5,[],4
+	mov	d0,d1                        /* W */
+	mov	d2,d0
+	or	d1,d0
+	beq	.Ltn_out
+
+	/* d2 = B (-5..+5), d1 = W (-5..+5) */
+	mov	d2,d0                        /* d0 = B */
+	clr	d2                           /* lo = 8*B (B > 0) */
+	clr	d3                           /* cB = -12*B (B < 0) */
+	cmp	0,d0
+	blt	.Ltn_bneg
+	mov	d0,d2
+	asl	3,d2
+	bra	.Ltn_bdone
+.Ltn_bneg:
+	mov	-12,d3
+	mul	d0,d3
+.Ltn_bdone:
+	mov	d2,(20,sp)                   /* lo */
+	mov	d3,(24,sp)                   /* cB */
+
+	mov	1023,d3                      /* hi = 1023 + 10*W (W < 0) */
+	clr	d2                           /* cW = 12*W (W > 0) */
+	cmp	0,d1
+	blt	.Ltn_wneg
+	mov	12,d2
+	mul	d1,d2
+	bra	.Ltn_wdone
+.Ltn_wneg:
+	mov	10,d0
+	mul	d1,d0
+	add	d0,d3
+.Ltn_wdone:
+	mov	d2,(28,sp)                   /* cW */
+	mov	(20,sp),d0
+	sub	d0,d3                        /* span = hi - lo */
+	mov	1025,d0
+	mul	d0,d3
+	mov	d3,(32,sp)                   /* K = span * 1025 */
+
+	mov	a3,a0
+	add	TONE_LUT_BUF,a0              /* a0 = O+4660 */
+	mov	a0,a1
+	add	512,a1                       /* end */
+	clr	d3                           /* running max */
+.Ltn_loop:
+	movhu	(a0),d0
+	cmp	1023,d0
+	bls	1f
+	mov	1023,d0
+1:
+	mov	1023,d1                      /* toe crush */
+	sub	d0,d1
+	mov	d1,d2
+	mul	d1,d2
+	lsr	10,d2
+	mul	d1,d2
+	lsr	10,d2
+	mov	(24,sp),d1
+	mul	d1,d2
+	lsr	10,d2
+	sub	d2,d0
+	bge	2f
+	clr	d0
+2:
+	mov	d0,d2                        /* shoulder push */
+	mul	d0,d2
+	lsr	10,d2
+	mul	d0,d2
+	lsr	10,d2
+	mov	(28,sp),d1
+	mul	d1,d2
+	lsr	10,d2
+	add	d2,d0
+	cmp	1023,d0
+	bls	3f
+	mov	1023,d0
+3:
+	mov	(32,sp),d1                   /* endpoint scale + lo */
+	mul	d1,d0
+	add	1048575,d0
+	lsr	20,d0
+	mov	(20,sp),d1
+	add	d1,d0
+	cmp	d3,d0                        /* running max */
+	bcc	4f
+	mov	d3,d0
+4:
+	mov	d0,d3
+	movhu	d0,(a0)
+	add	2,a0
+	cmp	a1,a0
+	bne	.Ltn_loop
+
+.Ltn_out:
+	add	68,sp
+	movm	(sp),[d2,d3,a2,a3,other]
+	jmp	TONE_RESUME
+
+	.balign	4
+tier1_end:

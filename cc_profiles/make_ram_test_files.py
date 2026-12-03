@@ -25,11 +25,13 @@ BASE = 0x60021020
 SLICES = [
     ("R_BLOB.BIN", "RB", "D_BLOB.BIN", "B", 0x603F8000, 2048, (1, 1752)),  # sec1 tail @ +0x128
     ("R_PENF.BIN", "RP", "D_PENF.BIN", "P", 0x601D6C00, 1024, (1,  924)),  # sec0 tail @ +0x64 (592 B PEN-F builder)
+    ("R_T1.BIN",   "RT", "D_T1.BIN",   "T", 0x60A5F200, 1536, (1, 1104)),  # sec3 tail @ +0x1b0 (Tier 1 gamma/tone/split)
     ("R_HLS.BIN",  "RH", "D_HLS.BIN",  "H", 0x606CD400,  512, (1,    7)),  # HLS Wait_Event hook @ +0xa8 (7 B)
     ("R_JTAB.BIN", "RJ", "D_JTAB.BIN", "J", 0x6062CA00,  512, (1,    4)),  # CC chroma jtab slot @ +0x1e0 (4 B)
     ("R_SEL.BIN",  "RS", "D_SEL.BIN",  "S", 0x604DF200,  512, (1,    9)),  # 12-sector selector hook @ +0xb6 (9 B)
     ("R_WB.BIN",   "RW", "D_WB.BIN",   "W", 0x604E3A00,  512, (1,   13)),  # WB A-B/G-M (+0x5d, 6 B) + CC WB bypass (+0x1d6, 7 B)
-    ("R_MTX.BIN",  "RM", "D_MTX.BIN",  "M", 0x604E0200,  512, (1,    5)),  # 3x3 colour matrix hook @ +0x104 (5 B)
+    ("R_MTX.BIN",  "RM", "D_MTX.BIN",  "M", 0x604E0200,  512, (1,   10)),  # 3x3 matrix (+0x104, 5 B) + tone LUT (+0x16d, 5 B)
+    ("R_GAM.BIN",  "RG", "D_GAM.BIN",  "G", 0x604DE000,  512, (1,    5)),  # gamma_select hook @ +0x5f (5 B)
 ]
 
 

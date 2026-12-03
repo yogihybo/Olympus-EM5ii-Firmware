@@ -22,6 +22,10 @@ PENF_BASE = 0x601D6C64
 PENF_TAIL_END = 0x601D7000
 TIER1_BASE = 0x60A5F3B0
 TIER1_TAIL_END = 0x60A5F800
+TIER2_BASE = 0x60FE2200
+TIER2_TAIL_END = 0x60FE2800
+TIER2B_BASE = 0x61123EA0
+TIER2B_TAIL_END = 0x61124000
 
 # Hook 1: HLS_EVENT `call appevent::Wait_Event,[d2,d3,a2,a3],0x54` (7 B)
 HLS_HOOK = 0x606CD4A8
@@ -54,6 +58,46 @@ GAMMA_ORIG = bytes.fromhex("cd7afaf01c")
 # Hook 7: tone LUT builder call `call 0x604df9f9,[d2,d3,a2,a3],28` in sub_604e02c6 (5 B)
 TONE_HOOK = 0x604E036D
 TONE_ORIG = bytes.fromhex("cd8cf6f01c")
+
+# Hook 8: EXIF writer `call 0x60076bc6,[d2,d3],12` (7 B)
+EXIF_HOOK = 0x60537DE4
+EXIF_ORIG = bytes.fromhex("dde2edb3ffc00c")
+
+# Hook 9: global OSD GetString `mov d0,d2; call 0x60bc57f7,[],0` (6 B)
+OSD_HOOK = 0x60BC57E0
+OSD_ORIG = bytes.fromhex("82cd16000000")
+
+# Hook 9b: Screen 129 Color Creator wheel label `mov 1259,d0; movhu d0,(4,a3)` (6 B)
+WHEEL_HOOK = 0x60C77556
+WHEEL_ORIG = bytes.fromhex("2ceb04f87304")
+
+# Hook 10: Grain 0x8001 tile alloc `cmp 0x01010068,d0; beq +0x15` (8 B)
+GR_ALLOC_HOOK = 0x604AE733
+GR_ALLOC_ORIG = bytes.fromhex("fcc868000101c815")
+
+# Hook 11: Grain worklist builder `cmp 0x01010068,d1; bcc +5` (8 B)
+GR_WL_HOOK = 0x604AD605
+GR_WL_ORIG = bytes.fromhex("fcc968000101c605")
+
+# Hook 12: Grain combiner selector `cmp 0x01010068,d0; beq +0x38` (8 B)
+GR_SEL_HOOK = 0x604E35D3
+GR_SEL_ORIG = bytes.fromhex("fcc868000101c838")
+
+# Hook 13: Combiner dispatcher `extbu d0; cmp 1,d0; bge +5; jmp 0x604d2b33` (8 B)
+GR_COMB_HOOK = 0x604D2406
+GR_COMB_ORIG = bytes.fromhex("14a001c205cc2807")
+
+# Hook 14: Job ctor Hue/Vivid pre-cache & Soft Focus flag 0x80 `cmp 0x01010065,d2; bcc +5` (8 B)
+JOB_INIT_HOOK = 0x604AA016
+JOB_INIT_ORIG = bytes.fromhex("fcca65000101c605")
+
+# Hook 15: Block 2 composable Grain+SoftFocus worklist `cmp 0x01010068,d1; bcc +5` (8 B)
+GR_WL2_HOOK = 0x604AD9B7
+GR_WL2_ORIG = bytes.fromhex("fcc968000101c605")
+
+# Hook 16: Grain-aware Noise Filter override `call 0x60076bc6,[d2,d3],12` (7 B)
+NR_GET_HOOK = 0x6023FB30
+NR_GET_ORIG = bytes.fromhex("dd9670e3ffc00c")
 
 # PEN-F 3.1 (decoded main block SHA-256 starts with a2eb1d1f)
 PENF_SHA_PREFIX = "a2eb1d1f"
@@ -131,6 +175,9 @@ def main() -> int:
                  "cc_wb_shift_hook", "cc_wb_hook", "cc_mtx_hook",
                  "cc_gamma_hook", "cc_tone_hook",
                  "cc_gamma_tier1", "cc_tone_tier1", "tier1_end",
+                 "exif_hook", "osd_name_hook", "cc_wheel_hook", "gr_alloc_hook",
+                 "gr_wl_hook", "gr_wl2_hook", "gr_sel_hook", "gr_comb_hook",
+                 "job_init_hook", "nr_get_hook", "bw_expand", "tier2_end",
                  "builder", "gain_ptrs", "gain_data", "blob_end", "penf_end"):
         if need not in syms:
             sys.exit(f"missing symbol {need} in {a.elf}")
@@ -138,18 +185,28 @@ def main() -> int:
     text_addr, text_bytes = secs[".text"]
     penf_addr, penf_bytes = secs[".penf"]
     tier1_addr, tier1_bytes = secs[".tier1"]
+    tier2_addr, tier2_bytes = secs[".tier2"]
+    tier2b_addr, tier2b_bytes = secs[".tier2b"]
     assert text_addr == BLOB_BASE and syms["hls_hook"] == BLOB_BASE
     assert penf_addr == PENF_BASE and syms["builder"] == PENF_BASE
     assert tier1_addr == TIER1_BASE and syms["cc_gamma_tier1"] == TIER1_BASE
+    assert tier2_addr == TIER2_BASE
+    assert tier2b_addr == TIER2B_BASE
     blob = bytearray(text_bytes)
     penf_blob = bytearray(penf_bytes)
     tier1_blob = bytearray(tier1_bytes)
+    tier2_blob = bytearray(tier2_bytes)
+    tier2b_blob = bytearray(tier2b_bytes)
     assert BLOB_BASE + len(blob) <= TAIL_END, (
         f"sec1 blob {len(blob)} B overruns sec1 tail ({BLOB_BASE+len(blob):#x} > {TAIL_END:#x})")
     assert PENF_BASE + len(penf_blob) <= PENF_TAIL_END, (
         f"sec0 penf {len(penf_blob)} B overruns sec0 tail ({PENF_BASE+len(penf_blob):#x} > {PENF_TAIL_END:#x})")
     assert TIER1_BASE + len(tier1_blob) <= TIER1_TAIL_END, (
         f"sec3 tier1 {len(tier1_blob)} B overruns sec3 tail ({TIER1_BASE+len(tier1_blob):#x} > {TIER1_TAIL_END:#x})")
+    assert TIER2_BASE + len(tier2_blob) <= TIER2_TAIL_END, (
+        f"sec4 tier2 {len(tier2_blob)} B overruns sec4 tail ({TIER2_BASE+len(tier2_blob):#x} > {TIER2_TAIL_END:#x})")
+    assert TIER2B_BASE + len(tier2b_blob) <= TIER2B_TAIL_END, (
+        f"sec5 tier2b {len(tier2b_blob)} B overruns sec5 tail ({TIER2B_BASE+len(tier2b_blob):#x} > {TIER2B_TAIL_END:#x})")
     for aligned in ("builder", "gain_ptrs", "gain_data"):
         assert (syms[aligned] & 3) == 0, f"{aligned} not 4-byte aligned: {syms[aligned]:#x}"
 
@@ -187,14 +244,28 @@ def main() -> int:
     assert bytes(img[MTX_HOOK - BASE:MTX_HOOK - BASE + 5]) == MTX_ORIG, "matrix hook site mismatch"
     assert bytes(img[GAMMA_HOOK - BASE:GAMMA_HOOK - BASE + 5]) == GAMMA_ORIG, "gamma hook site mismatch"
     assert bytes(img[TONE_HOOK - BASE:TONE_HOOK - BASE + 5]) == TONE_ORIG, "tone hook site mismatch"
+    assert bytes(img[EXIF_HOOK - BASE:EXIF_HOOK - BASE + 7]) == EXIF_ORIG, "EXIF hook site mismatch"
+    assert bytes(img[OSD_HOOK - BASE:OSD_HOOK - BASE + 6]) == OSD_ORIG, "OSD hook site mismatch"
+    assert bytes(img[WHEEL_HOOK - BASE:WHEEL_HOOK - BASE + 6]) == WHEEL_ORIG, "wheel hook site mismatch"
+    assert bytes(img[GR_ALLOC_HOOK - BASE:GR_ALLOC_HOOK - BASE + 8]) == GR_ALLOC_ORIG, "grain alloc hook mismatch"
+    assert bytes(img[GR_WL_HOOK - BASE:GR_WL_HOOK - BASE + 8]) == GR_WL_ORIG, "grain worklist hook mismatch"
+    assert bytes(img[GR_SEL_HOOK - BASE:GR_SEL_HOOK - BASE + 8]) == GR_SEL_ORIG, "grain selector hook mismatch"
+    assert bytes(img[GR_COMB_HOOK - BASE:GR_COMB_HOOK - BASE + 8]) == GR_COMB_ORIG, "grain combiner hook mismatch"
+    assert bytes(img[JOB_INIT_HOOK - BASE:JOB_INIT_HOOK - BASE + 8]) == JOB_INIT_ORIG, "job init hook mismatch"
+    assert bytes(img[GR_WL2_HOOK - BASE:GR_WL2_HOOK - BASE + 8]) == GR_WL2_ORIG, "grain wl2 hook mismatch"
+    assert bytes(img[NR_GET_HOOK - BASE:NR_GET_HOOK - BASE + 7]) == NR_GET_ORIG, "NR get hook mismatch"
     assert set(img[BLOB_BASE - BASE:BLOB_BASE - BASE + len(blob)]) <= {0x00, 0xFF}, "sec1 tail not free"
     assert set(img[PENF_BASE - BASE:PENF_BASE - BASE + len(penf_blob)]) <= {0x00, 0xFF}, "sec0 tail not free"
     assert set(img[TIER1_BASE - BASE:TIER1_BASE - BASE + len(tier1_blob)]) <= {0x00, 0xFF}, "sec3 tail not free"
+    assert set(img[TIER2_BASE - BASE:TIER2_BASE - BASE + len(tier2_blob)]) <= {0x00, 0xFF}, "sec4 tail not free"
+    assert set(img[TIER2B_BASE - BASE:TIER2B_BASE - BASE + len(tier2b_blob)]) <= {0x00, 0xFF}, "sec5 tail not free"
 
-    # --- apply sec1 + sec0 + sec3 blobs and all 8 static hook patches ---
+    # --- apply sec1 + sec0 + sec3 + sec4 + sec5 blobs and all 18 static hook patches ---
     img[BLOB_BASE - BASE:BLOB_BASE - BASE + len(blob)] = blob
     img[PENF_BASE - BASE:PENF_BASE - BASE + len(penf_blob)] = penf_blob
     img[TIER1_BASE - BASE:TIER1_BASE - BASE + len(tier1_blob)] = tier1_blob
+    img[TIER2_BASE - BASE:TIER2_BASE - BASE + len(tier2_blob)] = tier2_blob
+    img[TIER2B_BASE - BASE:TIER2B_BASE - BASE + len(tier2b_blob)] = tier2b_blob
     img[HLS_HOOK - BASE:HLS_HOOK - BASE + 7] = jmp_d32(HLS_HOOK, syms["hls_hook"], 7)
     img[CC_JTAB_SLOT - BASE:CC_JTAB_SLOT - BASE + 4] = struct.pack("<I", syms["cc_chroma_hook"])
     img[SEL_HOOK - BASE:SEL_HOOK - BASE + 9] = jmp_d32(SEL_HOOK, syms["cc_selector_hook"], 9)
@@ -203,6 +274,16 @@ def main() -> int:
     img[MTX_HOOK - BASE:MTX_HOOK - BASE + 5] = jmp_d32(MTX_HOOK, syms["cc_mtx_hook"], 5)
     img[GAMMA_HOOK - BASE:GAMMA_HOOK - BASE + 5] = jmp_d32(GAMMA_HOOK, syms["cc_gamma_hook"], 5)
     img[TONE_HOOK - BASE:TONE_HOOK - BASE + 5] = jmp_d32(TONE_HOOK, syms["cc_tone_hook"], 5)
+    img[EXIF_HOOK - BASE:EXIF_HOOK - BASE + 7] = jmp_d32(EXIF_HOOK, syms["exif_hook"], 7)
+    img[OSD_HOOK - BASE:OSD_HOOK - BASE + 6] = jmp_d32(OSD_HOOK, syms["osd_name_hook"], 6)
+    img[WHEEL_HOOK - BASE:WHEEL_HOOK - BASE + 6] = jmp_d32(WHEEL_HOOK, syms["cc_wheel_hook"], 6)
+    img[GR_ALLOC_HOOK - BASE:GR_ALLOC_HOOK - BASE + 8] = jmp_d32(GR_ALLOC_HOOK, syms["gr_alloc_hook"], 8)
+    img[GR_WL_HOOK - BASE:GR_WL_HOOK - BASE + 8] = jmp_d32(GR_WL_HOOK, syms["gr_wl_hook"], 8)
+    img[GR_SEL_HOOK - BASE:GR_SEL_HOOK - BASE + 8] = jmp_d32(GR_SEL_HOOK, syms["gr_sel_hook"], 8)
+    img[GR_COMB_HOOK - BASE:GR_COMB_HOOK - BASE + 8] = jmp_d32(GR_COMB_HOOK, syms["gr_comb_hook"], 8)
+    img[JOB_INIT_HOOK - BASE:JOB_INIT_HOOK - BASE + 8] = jmp_d32(JOB_INIT_HOOK, syms["job_init_hook"], 8)
+    img[GR_WL2_HOOK - BASE:GR_WL2_HOOK - BASE + 8] = jmp_d32(GR_WL2_HOOK, syms["gr_wl2_hook"], 8)
+    img[NR_GET_HOOK - BASE:NR_GET_HOOK - BASE + 7] = jmp_d32(NR_GET_HOOK, syms["nr_get_hook"], 7)
 
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_bytes(img)
@@ -218,11 +299,17 @@ def main() -> int:
         "tier1_base": hex(TIER1_BASE),
         "tier1_bytes": len(tier1_blob),
         "tier1_bytes_left": TIER1_TAIL_END - (TIER1_BASE + len(tier1_blob)),
+        "tier2_base": hex(TIER2_BASE),
+        "tier2_bytes": len(tier2_blob),
+        "tier2_bytes_left": TIER2_TAIL_END - (TIER2_BASE + len(tier2_blob)),
         "symbols": {k: hex(syms[k]) for k in (
             "hls_hook", "cc_chroma_hook", "cc_selector_hook",
             "cc_wb_shift_hook", "cc_wb_hook", "cc_mtx_hook",
             "cc_gamma_hook", "cc_tone_hook",
             "cc_gamma_tier1", "cc_tone_tier1", "tier1_end",
+            "exif_hook", "osd_name_hook", "cc_wheel_hook", "gr_alloc_hook",
+            "gr_wl_hook", "gr_wl2_hook", "gr_sel_hook", "gr_comb_hook",
+            "job_init_hook", "nr_get_hook", "bw_expand", "tier2_end",
             "builder", "gain_ptrs", "gain_data", "blob_end",
         )},
         "hooks": {
@@ -234,6 +321,16 @@ def main() -> int:
             "mtx_hook": hex(MTX_HOOK),
             "gamma_hook": hex(GAMMA_HOOK),
             "tone_hook": hex(TONE_HOOK),
+            "exif_hook": hex(EXIF_HOOK),
+            "osd_hook": hex(OSD_HOOK),
+            "wheel_hook": hex(WHEEL_HOOK),
+            "gr_alloc_hook": hex(GR_ALLOC_HOOK),
+            "gr_wl_hook": hex(GR_WL_HOOK),
+            "gr_sel_hook": hex(GR_SEL_HOOK),
+            "gr_comb_hook": hex(GR_COMB_HOOK),
+            "job_init_hook": hex(JOB_INIT_HOOK),
+            "gr_wl2_hook": hex(GR_WL2_HOOK),
+            "nr_get_hook": hex(NR_GET_HOOK),
         },
         "bss": {
             "latch": "0xa1c18afb",
@@ -246,9 +343,12 @@ def main() -> int:
     print(f"  sec1 blob : {len(blob)} B @ {BLOB_BASE:#x} ({report['tail_bytes_left']} B free)")
     print(f"  sec0 penf : {len(penf_blob)} B @ {PENF_BASE:#x} ({PENF_TAIL_END - (PENF_BASE + len(penf_blob))} B free)")
     print(f"  sec3 tier1: {len(tier1_blob)} B @ {TIER1_BASE:#x} ({report['tier1_bytes_left']} B free)")
+    print(f"  sec4 tier2: {len(tier2_blob)} B @ {TIER2_BASE:#x} ({report['tier2_bytes_left']} B free)")
+    print(f"  sec5 t2b  : {len(tier2b_blob)} B @ {TIER2B_BASE:#x} ({TIER2B_TAIL_END - (TIER2B_BASE + len(tier2b_blob))} B free)")
     print(f"  hooks: HLS {HLS_HOOK:#x} | JTAB {CC_JTAB_SLOT:#x} | SEL {SEL_HOOK:#x} | "
           f"WBS {WB_SHIFT_HOOK:#x} | WB {WB_HOOK:#x} | MTX {MTX_HOOK:#x} | "
-          f"GAM {GAMMA_HOOK:#x} | TONE {TONE_HOOK:#x}")
+          f"GAM {GAMMA_HOOK:#x} | TONE {TONE_HOOK:#x} | EXIF {EXIF_HOOK:#x} | "
+          f"OSD {OSD_HOOK:#x} | GRAIN {GR_ALLOC_HOOK:#x}/{GR_WL_HOOK:#x}/{GR_SEL_HOOK:#x}/{GR_COMB_HOOK:#x}")
     return 0
 
 

@@ -1,5 +1,5 @@
-Olympus OM-D E-M5 Mark II (fw 4.1) Caduceus-compatible LOOKS.BIN Color Creator Port
-Licensed under the Apache License, Version 2.0.
+Caduceus Film Looks for the Olympus OM-D E-M5 Mark II (fw 4.1)
+Licensed under the Apache License, Version 2.0 (see LICENSE).
 
 Based on Caduceus for the Olympus PEN E-P7 by cakelesscoder
 (https://github.com/cakelesscoder/caduceus-ep7, Apache-2.0, Copyright 2026 cakelesscoder).
@@ -7,14 +7,24 @@ Based on Caduceus for the Olympus PEN E-P7 by cakelesscoder
 This repository contains no Olympus / OM Digital Solutions firmware binaries.
 Users supply their own official E-M5 II 4.1 and PEN-F 3.1 firmware files locally.
 
-Upstream research and tools credited:
-- cakelesscoder/caduceus-ep7 (Apache-2.0): LOOKS.BIN v3/v4 format, Caduceus
-  Control Panel, 12-sector H/S/L tables (incl. v0.36 #63 hue direction),
-  per-profile WB fine-tune design, and v4 3x3 colour matrix pipeline.
-- fishcu/oly_fw_analysis (Apache-2.0): PEN-F HSL discovery, OE container tools,
-  and MN103 firmware research.
-- harshmandan/em5ii-fw (Apache-2.0): E-M5 II 4.1 COLOR_TABLE / stage-list research.
+Upstream research, inspiration, and tools credited:
+- Caduceus for the Olympus PEN E-P7 (https://github.com/cakelesscoder/caduceus-ep7,
+  Apache-2.0, Copyright 2026 cakelesscoder): LOOKS.BIN v3/v4 format, Caduceus Control
+  Panel, 12-sector H/S/L tables (including v0.36 #63 hue direction), per-look WB shift,
+  v4 3x3 colour matrix & base curve design, split toning, tone ends, bloom/halation/clarity
+  weights, grain-aware Noise Filter design, and B&W film preset recipes.
+- Original inspiration: u/fischgurke (https://www.reddit.com/user/fischgurke/) and the
+  PEN-F HSL firmware mod that started this family of Olympus mods.
+- fishcu/oly_fw_analysis (https://github.com/fishcu/oly_fw_analysis, Apache-2.0):
+  PEN-F firmware research, OE container format tools, and MN103 firmware research.
+- harshmandan/em5ii-fw (https://github.com/harshmandan/em5ii-fw, Apache-2.0):
+  E-M5 II 4.1 COLOR_TABLE and ISP stage-list research.
+- Earlier Olympus firmware researchers: LightSnowDev, Altsoph/mx3 (CHDK forum),
+  DVXuser / Personal View Olympus threads, and iKenndac.
+- Community film look inspirations & recipes (via Caduceus docs/LIBRARY_V1.md):
+  [Gx]Ace (Casey Cavanaugh, gxace.com — Atrophy), Osan (Classic Cuban Neg),
+  GarethB (Kodachrome 25, mu-43.com), and om-recipes.com contributors.
 - om-emu: real-ISA MN103/AM33 CPU emulator core used for offline verification.
 
-"Olympus", "OM-D", "PEN" and "OM SYSTEM" are trademarks of their respective owners.
-Not affiliated with OM Digital Solutions.
+"Olympus", "OM-D", "PEN", "OM SYSTEM", and film stock names are trademarks of their
+respective owners. Not affiliated with OM Digital Solutions, Fujifilm, or Kodak.

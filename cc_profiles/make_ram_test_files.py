@@ -32,6 +32,19 @@ SLICES = [
     ("R_WB.BIN",   "RW", "D_WB.BIN",   "W", 0x604E3A00,  512, (1,   13)),  # WB A-B/G-M (+0x5d, 6 B) + CC WB bypass (+0x1d6, 7 B)
     ("R_MTX.BIN",  "RM", "D_MTX.BIN",  "M", 0x604E0200,  512, (1,   10)),  # 3x3 matrix (+0x104, 5 B) + tone LUT (+0x16d, 5 B)
     ("R_GAM.BIN",  "RG", "D_GAM.BIN",  "G", 0x604DE000,  512, (1,    5)),  # gamma_select hook @ +0x5f (5 B)
+    # Tier 2: EXIF look name, OSD GetString look name, Hardware Film Grain
+    ("R_T2.BIN",   "R2", "D_T2.BIN",   "D2", 0x60FE2200, 1536, (1, 1536)), # sec4 tail @ +0x000 (Tier 2 EXIF/OSD/Wheel/Grain/Bloom)
+    ("R_T5.BIN",   "R5", "D_T5.BIN",   "D5", 0x61123E00,  512, (1,  352)), # sec5 tail @ +0x0a0 (Tier 2b B&W Mono mixer + Grain NR)
+    ("R_EX.BIN",   "RX", "D_EX.BIN",   "DX", 0x60537C00,  512, (1,    7)), # EXIF ImageDescription/UserComment hook @ +0x1e4 (7 B)
+    ("R_OS.BIN",   "RO", "D_OS.BIN",   "DO", 0x60BC5600,  512, (1,    6)), # OSD GetString look-name hook @ +0x1e0 (6 B)
+    ("R_WH.BIN",   "RK", "D_WH.BIN",   "DK", 0x60C77400,  512, (1,    6)), # Screen 129 Color Creator wheel label hook @ +0x156 (6 B)
+    ("R_GA.BIN",   "RA", "D_GA.BIN",   "DA", 0x604AE600,  512, (1,    8)), # Grain 0x8001 tile alloc hook @ +0x133 (8 B)
+    ("R_GW.BIN",   "RL", "D_GW.BIN",   "DL", 0x604AD600,  512, (1,    8)), # Grain worklist hook @ +0x005 (8 B)
+    ("R_GS.BIN",   "RE", "D_GS.BIN",   "DE", 0x604E3400,  512, (1,    8)), # Grain combiner selector hook @ +0x1d3 (8 B)
+    ("R_GC.BIN",   "RC", "D_GC.BIN",   "DC", 0x604D2400,  512, (1,    8)), # Combiner 36 Film gain + 11/12 Bloom/Halation/Clarity hook @ +0x006 (8 B)
+    ("R_JI.BIN",   "RI", "D_JI.BIN",   "DI", 0x604AA000,  512, (1,    8)), # Job ctor Hue/Vivid pre-cache & Soft Focus 0x80 hook @ +0x016 (8 B)
+    ("R_W2.BIN",   "R4", "D_W2.BIN",   "D4", 0x604AD800,  512, (1,    8)), # Block 2 composable Grain+SoftFocus worklist hook @ +0x1b7 (8 B)
+    ("R_NR.BIN",   "RN", "D_NR.BIN",   "DN", 0x6023FA00,  512, (1,    7)), # Grain-aware Noise Filter override hook @ +0x130 (7 B)
 ]
 
 

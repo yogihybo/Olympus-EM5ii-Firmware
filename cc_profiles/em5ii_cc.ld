@@ -41,6 +41,30 @@ TONE_RESUME       = 0x604e0372;  /* mov d3,a0 after call 0x604df9f9             
 TONE_SPLINE_GEN   = 0x604a6018;  /* 5x s16 -> 8 knot deltas   [],16              */
 TONE_SPLINE_APPLY = 0x604a62d9;  /* bend 256x u16 LUT         [d2,d3,a2,a3],16   */
 
+/* Tier 2: EXIF look name, OSD GetString look name, Hardware Film Grain */
+PROP_GET          = 0x60076bc6;  /* global prop getter        [d2,d3],12         */
+EXIF_RESUME       = 0x60537deb;  /* cmp 0,d0 after call 0x60076bc6(24305,0,0)    */
+OSD_STR_RESUME    = 0x60bc57e6;  /* extbu d0 inside 0x60bc57e0 GetString         */
+OSD_LANG_ADDR     = 0x615e9b08;  /* u8 current UI language index                 */
+GR_ALLOC_HIT      = 0x604ae74e;  /* Grainy Film tile filter + 0x604c0b2a alloc   */
+GR_ALLOC_NEXT     = 0x604ae73b;  /* cmp 0x01020068,d0 in tile alloc              */
+GR_WL_HIT         = 0x604ad651;  /* Grainy Film worklist builder                 */
+GR_WL_HASH        = 0x604ad610;  /* cmp 0x0102007b,d1 in worklist builder        */
+GR_WL_DEFAULT     = 0x604ad9a5;  /* default worklist exit                        */
+GR_SEL_STOCK      = 0x604e3611;  /* Grainy Film branch in combiner selector      */
+GR_SEL_NEXT       = 0x604e35db;  /* cmp 0x01020068,d0 in combiner selector       */
+GR_SEL_ZERO       = 0x604e3776;  /* clr d0; ret [a2],8 in combiner selector      */
+GR_COMB_INIT      = 0x604d20e2;  /* signed YCbCr combiner bank init [d2,d3],8    */
+GR_COMB_TAIL      = 0x604d2b2d;  /* clr d0; mov d0,(116,a2); bra 0x604d2b62      */
+GR_COMB_RANGE     = 0x604d240e;  /* cmp 156,d0 in combiner dispatcher            */
+GR_COMB_DEFAULT   = 0x604d2b33;  /* default pass-through combiner                */
+JOB_INIT_ART      = 0x604aa021;  /* art-filter range check in job ctor           */
+JOB_INIT_DONE     = 0x604aa116;  /* thumbnail flag guard in job ctor             */
+GR_WL2_HIT        = 0x604ada02;  /* Block 2 composable Grainy Film worklist      */
+GR_WL2_HASH       = 0x604ad9c2;  /* Block 2 art hash check                       */
+GR_WL2_DEFAULT    = 0x604addd3;  /* Block 2 normal develop -> Soft Focus         */
+NR_GET_RESUME     = 0x6023fb37;  /* mov d2,a0; movbu d0,(18518,a0)               */
+
 COLOR_TABLE       = 0x60620f14;  /* 3,028-byte PEN-F-identical COLOR table       */
 SAT_GAIN_HALFWORD = 0x60621ae4;  /* COLOR_TABLE + 3024 (0xbd0) == 0x0fff         */
 RESUME_STOCK      = 0x604df2bf;  /* beq 0x604df2f5 after displaced btst          */
@@ -57,6 +81,8 @@ BSS_PACK_PTR      = 0xa1c18afc;
 BLOB_BASE         = 0x603f8128;  /* sec1 free tail: 0x603f8128..0x603f8800 (1752 B) */
 PENF_BASE         = 0x601d6c64;  /* sec0 free tail: 0x601d6c64..0x601d7000 ( 924 B) */
 TIER1_BASE        = 0x60a5f3b0;  /* sec3 free tail: 0x60a5f3b0..0x60a5f800 (1104 B) */
+TIER2_BASE        = 0x60fe2200;  /* sec4 free tail: 0x60fe2200..0x60fe2800 (1536 B) */
+TIER2B_BASE       = 0x61123ea0;  /* sec5 free tail: 0x61123ea0..0x61124000 ( 352 B) */
 
 ENTRY(hls_hook)
 SECTIONS
@@ -67,5 +93,9 @@ SECTIONS
   .penf : { *(.penf) }
   . = TIER1_BASE;
   .tier1 : { *(.tier1) }
+  . = TIER2_BASE;
+  .tier2 : { *(.tier2) }
+  . = TIER2B_BASE;
+  .tier2b : { *(.tier2b) }
   /DISCARD/ : { *(.comment) *(.note*) *(.MMN10300*) }
 }

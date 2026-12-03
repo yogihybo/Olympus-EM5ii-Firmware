@@ -49,6 +49,7 @@
 	.equ	EVENT_HALFPRESS, 0x02000100
 	.equ	MODE_CC,         9           /* IMGPRO_PICTURE_MODE Color Creator */
 	.equ	REQ_CC_HUE,      0x432       /* ucColorCreatorHue (1074)          */
+	.equ	REQ_CC_VIVID,    0x433       /* chColorCreatorVivid (1075, -4..3) */
 	.equ	LOOKS_MAGIC,     0x42375045  /* "EP7B" LE                         */
 	.equ	LOOKS_HDR,       64
 	.equ	LOOKS_REC,       64
@@ -68,12 +69,46 @@
 	.equ	OUT_HUE_OFF,     694         /* 676 (records) + 18 (rec hue)            */
 	.equ	OUT_MTX_OFF,     88          /* O+0x58: 5 packed matrix words           */
 
+	/* Tier 2: EXIF look name, OSD GetString/Wheel look name, B&W Mono,
+	 *         Hardware Film Grain, Bloom/Halation/Clarity, Grain-aware NR */
+	.equ	CAP_PIC_MODE,    18531       /* cap+0x4863: u8 PictureMode (9 = CC)     */
+	.equ	CAP_CC_HUE,      18534       /* cap+0x4866: u8 ColorCreatorHue (0..29)  */
+	.equ	CAP_CC_VIVID,    18535       /* cap+0x4867: s8 ColorCreatorVivid (-4..3)*/
+	.equ	CAP_IMG_DESC,    1448        /* cap+0x05a8: 32 B ImageDescription       */
+	.equ	CAP_USR_CMT,     2196        /* cap+0x0894: 117 B UserComment ASCII     */
+	.equ	PROP_COPYRIGHT,  24305       /* 0x5ef1: Copyright enabled flag          */
+	.equ	PROP_PIC_MODE,   38017       /* 0x9481: live PictureMode                */
+	.equ	PROP_PIC_MODE2,  40209       /* 0x9d11: Art/Scene sub-mode when 6       */
+	.equ	PROP_NOISE_FILT, 38681       /* 0x9719: Noise Filter (-2 Off,-1 Low,0)  */
+	.equ	PROP_CC_HUE,     59633       /* 0xe8f1: live ColorCreatorHue (0..29)    */
+	.equ	PROP_CC_VIVID,   59657       /* 0xe909: live ColorCreatorVivid (-4..+3) */
+	.equ	OSD_ID_CC,       1270        /* "Color Creator"                         */
+	.equ	OSD_ID_ICON_CC,  2323        /* "@A07D@Color Creator"                   */
+	.equ	OSD_BUF_CC,      6160        /* P+6160: 48 B UTF-16LE buffer (1270)     */
+	.equ	OSD_BUF_ICON,    6256        /* P+6256: 48 B UTF-16LE buffer (2323)     */
+	.equ	BW_RECS_OFF,     6400        /* P+6400: 10x64 B immutable B&W presets   */
+	.equ	BW_PRESET_N,     10          /* 10 Caduceus B&W film stocks (Slots 1-10)*/
+	.equ	BW_VIVID_KEY,    -4          /* Color Creator Vivid == -4 -> B&W mode   */
+	.equ	WHEEL_STOCK_ID,  1259        /* Screen 129 stock label: "Quit @A025@"   */
+	.equ	MODE_SOFT_FOCUS, 0x01010065  /* stock Soft Focus art filter key         */
+	.equ	MODE_GRAIN1,     0x01010068  /* stock Grainy Film I mode key            */
+	.equ	JOB_CC_HUE,      5718        /* job+36+5682: u8 ColorCreatorHue         */
+	.equ	JOB_CC_VIVID,    5719        /* job+36+5683: s8 ColorCreatorVivid       */
+	.equ	JOB_GRAIN_TILE,  13732       /* job+13732: cached 0x8001 grain tile ptr */
+	.equ	REQ_IN_JOB,      12228       /* embedded kind-3 REQ offset in job       */
+	.equ	REQ_JOB_PTR_OFF, 572         /* REQ+572 == job+12060 == REQ - 168       */
+	.equ	GRAIN_FILM_GAIN, 512         /* Combiner 36 Film Y gain (2x Fine 256)   */
+
 	.text
 	.balign	4
 	.global	hls_hook, cc_chroma_hook, cc_selector_hook
 	.global	cc_wb_shift_hook, cc_wb_hook, cc_mtx_hook
 	.global	cc_gamma_hook, cc_tone_hook
 	.global	cc_gamma_tier1, cc_tone_tier1, tier1_end
+	.global	exif_hook, osd_name_hook, cc_wheel_hook
+	.global	gr_alloc_hook, gr_wl_hook, gr_wl2_hook
+	.global	gr_sel_hook, gr_comb_hook, job_init_hook, nr_get_hook
+	.global	bw_expand, tier2_end
 	.global	builder, gain_ptrs, gain_data, blob_end, penf_end
 
 /* ==========================================================================
@@ -239,6 +274,8 @@ loader:
 	mov	d0,(8,a0)                    /* st_slot = 0 */
 	mov	0xffffffff,d0
 	mov	d0,(12,a0)                   /* last_tone_hue = -1 */
+	mov	a2,a0                        /* a0 = B (heap base) */
+	call	bw_expand,[d2,d3,a2,a3],16   /* populate 10 B&W records at B+6400 */
 	mov	a2,(BSS_PACK_PTR)
 	ret	[d2,d3,a2,a3],0x20
 
@@ -283,9 +320,11 @@ crc32_upd:
 
 /* ==========================================================================
  * find_look — shared slot lookup (leaf: [],4).
- *   In:  d0 = ucColorCreatorHue (0..29)
- *   Out: a1 = &rec[idx] (0 if inactive/Slot 0/mono/out-of-range/no file)
- *        a0 = LOOKS.BIN header base (when a1 != 0)
+ *   In:  d0 = ucColorCreatorHue (0..29), d1 = chColorCreatorVivid (-4..+3)
+ *   Out: a1 = &rec[idx] (0 if inactive/Slot 0/out-of-range/no file)
+ *             When vivid == -4 & hue in 1..10: immutable B&W rec at P+6400.
+ *             Else: LOOKS.BIN rec[hue-1] (both class 0 colour & class 1 mono).
+ *        a0 = LOOKS.BIN header base P (when a1 != 0)
  *        d0 = look index idx = hue - 1 (when a1 != 0)
  *   Preserves: d2, d3, a2, a3.
  * ========================================================================== */
@@ -294,9 +333,13 @@ find_look:
 	mov	(BSS_PACK_PTR),a0
 	cmp	0,a0
 	beq	.Lfl_none
+	extbu	d0
 	cmp	0,d0                         /* Slot 0 = stock Color Creator */
 	beq	.Lfl_none
 	add	-1,d0                        /* idx = hue - 1 (0..28) */
+	extb	d1
+	cmp	BW_VIVID_KEY,d1              /* Vivid == -4 -> B&W Film Mode */
+	beq	.Lfl_bw
 	movhu	(24,a0),d1                   /* n (1..32) */
 	cmp	d1,d0
 	bcc	.Lfl_none                    /* idx >= n -> stock */
@@ -305,9 +348,15 @@ find_look:
 	mov	a0,a1
 	add	LOOKS_HDR,a1
 	add	d1,a1                        /* a1 = &rec[idx] */
-	movbu	(45,a1),d1                   /* class: 0 = colour, 1 = mono */
-	cmp	0,d1
-	bne	.Lfl_none                    /* mono look -> stock */
+	ret	[],4
+.Lfl_bw:
+	cmp	BW_PRESET_N,d0               /* Slots 1..10 (idx 0..9) */
+	bcc	.Lfl_none
+	mov	d0,d1
+	asl	6,d1
+	mov	a0,a1
+	add	BW_RECS_OFF,a1               /* P + 6400 + 64*idx */
+	add	d1,a1
 	ret	[],4
 .Lfl_none:
 	mov	0,a1
@@ -320,6 +369,7 @@ find_look:
 	.balign	2
 cc_chroma_hook:
 	movbu	(REQ_CC_HUE,a3),d0
+	movbu	(REQ_CC_VIVID,a3),d1
 	add	-4,sp
 	call	find_look,[],4
 	add	4,sp
@@ -348,6 +398,7 @@ cc_selector_hook:
 	bne	.Lsel_stock
 
 	movbu	(REQ_CC_HUE,a3),d0
+	movbu	(REQ_CC_VIVID,a3),d1
 	add	-32,sp                       /* (0)ret (4..15)sat[12] (16)rec (20)d2 (24)d3 (28)a3 */
 	call	find_look,[],4
 	cmp	0,a1
@@ -502,6 +553,7 @@ cc_wb_shift_hook:
 	cmp	MODE_CC,a3
 	bne	.Lwbs_stock
 	movbu	(100,sp),d0
+	movbu	(104,sp),d1
 	add	-4,sp
 	call	find_look,[],4
 	add	4,sp
@@ -541,6 +593,7 @@ cc_wb_hook:
 	cmp	MODE_CC,a3
 	bne	.Lwb_skip
 	movbu	(100,sp),d0
+	movbu	(104,sp),d1
 	add	-4,sp
 	call	find_look,[],4
 	add	4,sp
@@ -577,9 +630,15 @@ cc_mtx_hook:
 	bne	.Lmtx_out
 
 	movbu	(REQ_CC_HUE,a3),d0
+	movbu	(REQ_CC_VIVID,a3),d1
 	call	find_look,[],4
 	cmp	0,a1
 	beq	.Lmtx_out
+	movbu	(45,a1),d1                   /* class: 0 = colour, 1 = mono */
+	cmp	0,d1
+	beq	.Lmtx_col
+	jmp	cc_mtx_mono                  /* mono look -> linear RGB mixer */
+.Lmtx_col:
 	/* Require LOOKS.BIN version == 4 */
 	movhu	(4,a0),d1
 	cmp	4,d1
@@ -685,6 +744,7 @@ cc_mtx_hook:
 	bne	.Lmtx_mul
 
 	/* Pack N -> packed via stock packer 0x604dc445 (enforces row sum=0x80) */
+cc_mtx_pack:
 	mov	sp,a0
 	add	52,a0
 	mov	sp,a1
@@ -867,6 +927,31 @@ st_k:
 	.byte	-36,  25, -36                /* 10: Green       */
 	.byte	-13,  17, -55                /* 11: Yellow-green */
 
+/* Shared Tier 2 leaf helpers placed in sec1 tail */
+	.balign	2
+t2_prop0:
+	clr	d1
+	mov	0,a0
+	call	PROP_GET,[d2,d3],12
+	ret	[],4
+
+	.balign	2
+t2_job_grain:
+	movbu	(JOB_CC_HUE,a0),d0
+	movbu	(JOB_CC_VIVID,a0),d1
+	call	find_look,[],4
+	cmp	0,a1
+	beq	.Ljg_no
+	movbu	(24,a1),d0
+	add	-1,d0
+	cmp	2,d0
+	bcc	.Ljg_no
+	mov	1,d0
+	ret	[],4
+.Ljg_no:
+	clr	d0
+	ret	[],4
+
 	.balign	4
 blob_end:
 
@@ -881,6 +966,97 @@ gain_ptrs:
 	.balign	4
 gain_data:
 	.space	40                           /* PEN-F gain records             */
+
+/* --------------------------------------------------------------------------
+ * bw_expand — populate 10 immutable 64-byte Caduceus B&W film preset records
+ *             at B+6400..B+7039 once at LOOKS.BIN load (before BSS publish).
+ *   In:  a0 = B (8192-B uncached heap block).
+ *   Frame: [d2,d3,a2,a3],16 (called from hls_hook).
+ * -------------------------------------------------------------------------- */
+	.balign	2
+bw_expand:
+	add	BW_RECS_OFF,a0
+	mov	a0,a2                        /* a2 = dst = B + 6400 */
+	/* Zero 640 B (160 u32s) */
+	mov	160,d1
+	clr	d0
+.Lbwe_z:
+	mov	d0,(a0)
+	add	4,a0
+	add	-1,d1
+	bne	.Lbwe_z
+
+	mov	bw_table,a1                  /* a1 = src (10 x 21 B) */
+	mov	BW_PRESET_N,d2
+.Lbwe_rec:
+	/* rec[0..2] = wR, wG, wB */
+	movbu	(a1),d0
+	movbu	d0,(a2)
+	movbu	(1,a1),d0
+	movbu	d0,(1,a2)
+	movbu	(2,a1),d0
+	movbu	d0,(2,a2)
+	/* rec[24] = grain */
+	movbu	(3,a1),d0
+	movbu	d0,(24,a2)
+	/* rec[32] = 1 (tone_flag), rec[35..37] = Hi, Mid, Sh */
+	mov	1,d0
+	movbu	d0,(32,a2)
+	movbu	(4,a1),d0
+	movbu	d0,(35,a2)
+	movbu	(5,a1),d0
+	movbu	d0,(36,a2)
+	movbu	(6,a1),d0
+	movbu	d0,(37,a2)
+	/* rec[45] = 1 (class = MONO) */
+	mov	1,d0
+	movbu	d0,(45,a2)
+	/* rec[61..62] = Split Toning (st_sh, st_hi) */
+	movbu	(7,a1),d0
+	movbu	d0,(61,a2)
+	movbu	(8,a1),d0
+	movbu	d0,(62,a2)
+	/* rec[48..59] = 12-byte ASCII name */
+	mov	a2,a0
+	add	48,a0
+	add	9,a1
+	mov	12,d1
+.Lbwe_nm:
+	movbu	(a1),d0
+	movbu	d0,(a0)
+	add	1,a1
+	add	1,a0
+	add	-1,d1
+	bne	.Lbwe_nm
+
+	add	64,a2
+	add	-1,d2
+	bne	.Lbwe_rec
+	ret	[d2,d3,a2,a3],16
+
+/* 10 Caduceus B&W film stocks (docs/MONO_PRESETS.md): 21 B/entry = 210 B
+ *   [wR, wG, wB, grain, Hi, Mid, Sh, st_sh, st_hi, name[12]]              */
+bw_table:
+	.byte	24, 94, 10, 1, -1,  0, -2, 0x00, 0x00
+	.ascii	"Acros       "
+	.byte	58, 66,  4, 2, -1,  0, -3, 0x00, 0x00
+	.ascii	"Tri-X 400   "
+	.byte	38, 76, 14, 2, -2,  0,  1, 0x00, 0x00
+	.ascii	"HP5 Plus    "
+	.byte	58, 66,  4, 0,  1,  1, -3, 0x00, 0x00
+	.ascii	"Pan F 50    "
+	.byte	38, 76, 14, 0, -1,  1,  0, 0x00, 0x00
+	.ascii	"T-Max 100   "
+	.byte	96, 30,  2, 2,  2,  0, -2, 0x00, 0x00
+	.ascii	"SFX 200     "
+	.byte	38, 76, 14, 2, -2,  1,  2, 0x00, 0x00
+	.ascii	"Delta 3200  "
+	.byte	96, 30,  2, 1,  1,  0, -2, 0x00, 0x00
+	.ascii	"Red Contrast"
+	.byte	38, 76, 14, 1, -1,  0,  1, 0x31, 0x21
+	.ascii	"Sepia Print "
+	.byte	58, 66,  4, 0,  0,  0, -1, 0x46, 0x37
+	.ascii	"Cyanotype   "
 	.balign	4
 penf_end:
 
@@ -934,12 +1110,16 @@ cc_gamma_tier1:
 	bne	.Lgam_out
 
 	movbu	(REQ_CC_HUE,a3),d0
+	movbu	(REQ_CC_VIVID,a3),d1
 	call	find_look,[],4
 	cmp	0,a1
 	beq	.Lgam_out
 	mov	a1,(8,sp)                    /* (8,sp) = rec */
 
-	/* --- Part A: Base Tone Curve (LOOKS.BIN v4 ext[0] in 1..7) --- */
+	/* --- Part A: Base Tone Curve (LOOKS.BIN v4 ext[0] in 1..7, colour only) --- */
+	movbu	(45,a1),d1
+	cmp	0,d1
+	bne	.Lgam_st
 	movhu	(4,a0),d1
 	cmp	4,d1
 	bne	.Lgam_st
@@ -1153,7 +1333,7 @@ cc_tone_tier1:
 .Ltn_iscc:
 	mov	(56,a2),d2                   /* saved_dirty */
 	mov	d2,(8,sp)
-	movbu	(REQ_CC_HUE,a3),d0           /* current cc_hue */
+	movhu	(REQ_CC_HUE,a3),d0           /* current (vivid<<8 | hue) key */
 	mov	(BSS_PACK_PTR),a0
 	mov	(ST_STATE_OFF+12,a0),d1      /* last_tone_hue */
 	mov	d0,(ST_STATE_OFF+12,a0)      /* update last_tone_hue */
@@ -1209,6 +1389,7 @@ cc_tone_tier1:
 .Ltn_fresh:
 	mov	(4,a2),a0                    /* REQ */
 	movbu	(REQ_CC_HUE,a0),d0
+	movbu	(REQ_CC_VIVID,a0),d1
 	call	find_look,[],4
 	cmp	0,a1
 	beq	.Ltn_out
@@ -1388,3 +1569,937 @@ cc_tone_tier1:
 
 	.balign	4
 tier1_end:
+
+/* ==========================================================================
+ * TIER 2 SECTION (.tier2 @ 0x60fe2200..0x60fe2800, 1,536 B verified 0xFF tail
+ * of sec4, zero references in E-M5 II 4.1, loaded contiguously by c_start).
+ *
+ * Implements:
+ *   - Hook 5b (from cc_mtx_hook): B&W Mono linear-RGB channel mixer (N=W*M)
+ *   - Hook 8  (0x60537de4): EXIF ImageDescription (0x010E) & UserComment (0x9286)
+ *   - Hook 9  (0x60bc57e0): On-Screen Look Name (SCP & Picture Mode menu)
+ *   - Hook 9b (0x60c77556): Color Creator Wheel live OSD ("NN: <name>" / "BW NN: <name>")
+ *   - Hook 10 (0x604ae733): Hardware Film Grain tile alloc (0x8001, job+13732)
+ *   - Hook 11 (0x604ad605): Hardware Film Grain work-list (Block 1 fast path)
+ *   - Hook 12 (0x604e35d3): Hardware Film Grain combiner select (35 Fine / 36 Film)
+ *   - Hook 13 (0x604d2406): Combiner 36 Film grain + Combiner 11/12 Bloom/Halation/Clarity
+ *   - Hook 14 (0x604aa016): Job ctor Hue/Vivid pre-cache & Soft Focus flag 0x80
+ *   - Hook 15 (0x604ad9b7): Block 2 composable Grain + Soft Focus work-list
+ *   - Hook 16 (0x6023fb30): Grain-aware Noise Filter override (Fine->Low, Film->Off)
+ * ========================================================================== */
+	.section .tier2, "ax"
+	.balign	4
+
+/* --------------------------------------------------------------------------
+ * t2_name_len — measure printable ASCII look name in rec[48..59] (max 12 B),
+ *               stopping at <0x20 or >0x7e, trimming trailing spaces.
+ *   In:  a3 = &rec[48]
+ *   Out: d3 = trimmed length (0..12)
+ *   Clobbers: d0, a0. Preserves: d1, d2, a1, a2, a3.
+ * -------------------------------------------------------------------------- */
+t2_name_len:
+	mov	a3,a0
+	clr	d3
+.Lnl_scan:
+	cmp	12,d3
+	bcc	.Lnl_trim
+	movbu	(a0),d0
+	cmp	0x20,d0
+	bcs	.Lnl_trim
+	cmp	0x7e,d0
+	bhi	.Lnl_trim
+	add	1,a0
+	add	1,d3
+	bra	.Lnl_scan
+.Lnl_trim:
+	cmp	0,d3
+	beq	.Lnl_ret
+	movbu	(-1,a0),d0
+	cmp	0x20,d0
+	bne	.Lnl_ret
+	add	-1,a0
+	add	-1,d3
+	bra	.Lnl_trim
+.Lnl_ret:
+	ret	[],4
+
+/* --------------------------------------------------------------------------
+ * t2_ascii_to_u16 — widen d1 ASCII bytes at a1 into UTF-16LE halfwords at a0.
+ *   In:  a1 = src ASCII, a0 = dst UTF-16LE, d1 = count (>= 0)
+ *   Out: a0 advanced by 2*d1, a1 advanced by d1, d1 = 0.
+ *   Clobbers: d0. Preserves: d2, d3, a2, a3.
+ * -------------------------------------------------------------------------- */
+	.balign	2
+t2_ascii_to_u16:
+	cmp	0,d1
+	beq	.Lu16_ret
+.Lu16_loop:
+	movbu	(a1),d0
+	movhu	d0,(a0)
+	add	1,a1
+	add	2,a0
+	add	-1,d1
+	bne	.Lu16_loop
+.Lu16_ret:
+	ret	[],4
+
+/* ==========================================================================
+ * 8. exif_hook — entered via jmp from 0x60537de4 (7 B call 0x60076bc6).
+ *    Stamps active Caduceus Colour OR B&W look name into JPEG/ORF EXIF:
+ *      - ImageDescription (0x010E @ cap+1448, 32 B NUL-padded): "<name>"
+ *      - UserComment      (0x9286 @ cap+2196, 117 B space-padded):
+ *                         "Caduceus <name>" (leaves cap+2188..2195 intact)
+ * ========================================================================== */
+	.balign	2
+exif_hook:
+	mov	(8,sp),a1                    /* cap struct */
+	movbu	(CAP_PIC_MODE,a1),d0         /* PictureMode (9 = Color Creator) */
+	cmp	MODE_CC,d0
+	bne	.Lex_stock
+
+	movm	[d2,d3,a2,a3],(sp)
+	add	-4,sp                        /* keep (0,sp) free for calls */
+	mov	a1,a2                        /* a2 = cap */
+	movbu	(CAP_CC_HUE,a2),d0           /* ColorCreatorHue (0..29) */
+	movbu	(CAP_CC_VIVID,a2),d1         /* ColorCreatorVivid (-4..+3) */
+	call	find_look,[],4               /* a1 = rec (or 0) */
+	cmp	0,a1
+	beq	.Lex_done
+
+	mov	a1,a3
+	add	48,a3                        /* a3 = &rec[48] */
+	call	t2_name_len,[],4             /* d3 = trimmed len (0..12) */
+	cmp	0,d3
+	beq	.Lex_done
+
+	/* ImageDescription (cap+1448, 32 B): copy d3 bytes, NUL-pad remainder */
+	mov	a2,a0
+	add	CAP_IMG_DESC,a0
+	mov	a3,a1
+	mov	d3,d1
+.Lex_id_cp:
+	movbu	(a1),d0
+	movbu	d0,(a0)
+	add	1,a1
+	add	1,a0
+	add	-1,d1
+	bne	.Lex_id_cp
+	mov	32,d1
+	sub	d3,d1
+	clr	d0
+.Lex_id_pad:
+	movbu	d0,(a0)
+	add	1,a0
+	add	-1,d1
+	bne	.Lex_id_pad
+
+	/* UserComment (cap+2196, 117 B): "Caduceus " (9 B) + name + spaces */
+	mov	a2,a0
+	add	CAP_USR_CMT,a0
+	mov	ex_prefix,a1
+	mov	9,d1
+.Lex_uc_pfx:
+	movbu	(a1),d0
+	movbu	d0,(a0)
+	add	1,a1
+	add	1,a0
+	add	-1,d1
+	bne	.Lex_uc_pfx
+
+	mov	a3,a1
+	mov	d3,d1
+.Lex_uc_cp:
+	movbu	(a1),d0
+	movbu	d0,(a0)
+	add	1,a1
+	add	1,a0
+	add	-1,d1
+	bne	.Lex_uc_cp
+
+	mov	108,d1                       /* 117 - 9 - d3 */
+	sub	d3,d1
+	mov	0x20,d0
+.Lex_uc_pad:
+	movbu	d0,(a0)
+	add	1,a0
+	add	-1,d1
+	bne	.Lex_uc_pad
+
+.Lex_done:
+	add	4,sp
+	movm	(sp),[d2,d3,a2,a3]
+
+.Lex_stock:
+	mov	PROP_COPYRIGHT,d0
+	call	t2_prop0,[],4
+	jmp	EXIF_RESUME
+
+/* ==========================================================================
+ * 9. osd_name_hook — entered via jmp from 0x60bc57e0 (global OSD GetString).
+ *    Replaces id 1270 ("Color Creator") and id 2323 ("@A07D@Color Creator")
+ *    in SCP / Picture Mode menu with active Colour OR B&W look name.
+ * ========================================================================== */
+	.balign	2
+osd_name_hook:
+	mov	d0,d2                        /* stock 0x60bc57e0: save id in d2 */
+	exthu	d0
+	cmp	OSD_ID_CC,d0
+	beq	.Losd_chk
+	cmp	OSD_ID_ICON_CC,d0
+	beq	.Losd_chk
+.Losd_stock:
+	movbu	(OSD_LANG_ADDR),d0           /* inline 0x60bc57f7 */
+	jmp	OSD_STR_RESUME               /* 0x60bc57e6 */
+
+.Losd_chk:
+	mov	(BSS_PACK_PTR),a0
+	cmp	0,a0
+	beq	.Losd_stock                  /* zero calls during early boot */
+
+	movm	[d3,a2,a3],(sp)
+	add	-16,sp                       /* (0)ret (4)d1 (8)a1 (12)mdr */
+	mov	d1,(4,sp)
+	mov	a1,(8,sp)
+	mov	mdr,d0
+	mov	d0,(12,sp)
+
+	mov	PROP_CC_HUE,d0               /* live ColorCreatorHue (0..29) */
+	call	t2_prop0,[],4                /* preserves d2 (string_id) */
+	mov	d0,a3                        /* save hue in a3 */
+	mov	PROP_CC_VIVID,d0             /* live ColorCreatorVivid (-4..+3) */
+	call	t2_prop0,[],4
+	mov	d0,d1                        /* d1 = vivid */
+	mov	a3,d0                        /* d0 = hue */
+	call	find_look,[],4               /* a0 = P, a1 = rec (or 0) */
+	cmp	0,a1
+	beq	.Losd_fallback
+
+	mov	a0,a2                        /* a2 = P (heap base) */
+	mov	a1,a3
+	add	48,a3                        /* a3 = &rec[48] */
+	call	t2_name_len,[],4             /* d3 = trimmed len (0..12) */
+	cmp	0,d3
+	beq	.Losd_fallback
+
+	mov	d2,d0
+	exthu	d0
+	cmp	OSD_ID_ICON_CC,d0
+	beq	.Losd_icon
+
+	/* id 1270: "<name>\0" at P+6160 */
+	add	OSD_BUF_CC,a2
+	mov	a2,a0
+	mov	a3,a1
+	mov	d3,d1
+	call	t2_ascii_to_u16,[],4
+	bra	.Losd_term
+
+.Losd_icon:
+	/* id 2323: "@A07D@<name>\0" at P+6256 */
+	add	OSD_BUF_ICON,a2
+	mov	a2,a0
+	mov	osd_icon_pfx,a1
+	mov	6,d1
+	call	t2_ascii_to_u16,[],4
+	mov	a3,a1
+	mov	d3,d1
+	call	t2_ascii_to_u16,[],4
+
+.Losd_term:
+	clr	d0
+	movhu	d0,(a0)                      /* UTF-16LE NUL terminator */
+	mov	a2,a0                        /* return wchar* in a0 */
+	mov	(12,sp),d0
+	mov	d0,mdr
+	mov	(8,sp),a1
+	mov	(4,sp),d1
+	add	16,sp
+	movm	(sp),[d3,a2,a3]
+	ret	[d2],8                       /* exit 0x60bc57e0 directly */
+
+.Losd_fallback:
+	mov	(12,sp),d0
+	mov	d0,mdr
+	mov	(8,sp),a1
+	mov	(4,sp),d1
+	add	16,sp
+	movm	(sp),[d3,a2,a3]
+	bra	.Losd_stock
+
+/* ==========================================================================
+ * 9b. cc_wheel_hook — entered via jmp from 0x60c77556 (6 B) inside Screen 129
+ *     Color Creator wheel controller updater 0x60c77482.
+ *     Reads live Hue (*(a3-12)) and live Vivid (*(a3-8)):
+ *       - Colour look (vivid != -4, 1..29): "NN: <name>"
+ *       - B&W look    (vivid == -4, 1..10): "BW NN: <name>"
+ *       - B&W OOB     (vivid == -4, 11..29): "BW: Slots 01-10"
+ *       - Slot 0 / no LOOKS.BIN: stock kind=4 id=1259 ("Quit @A025@")
+ *     Preserves caller's d3 & frame [d2,a2,a3],24.
+ * ========================================================================== */
+	.balign	2
+cc_wheel_hook:
+	mov	(BSS_PACK_PTR),a0
+	cmp	0,a0
+	beq	.Lwh_stock                   /* fast path if no LOOKS.BIN */
+
+	/* Read live Hue (0..29) from *(obj+24) = *(a3-12) */
+	mov	(-12,a3),a0
+	cmp	0,a0
+	beq	.Lwh_stock
+	mov	(a0),a1
+	mov	(4,a1),a1
+	calls	(a1)
+	mov	(-12,a3),a0
+	exthu	d0
+	mov	(a0),a1
+	mov	(16,a1),a1
+	calls	(a1)
+	mov	d0,d2                        /* d2 = live Hue (0..29) */
+	cmp	0,d2
+	beq	.Lwh_stock                   /* Slot 0 -> stock "Quit @A025@" */
+
+	/* Read live Vivid (-4..+3) from *(obj+28) = *(a3-8) */
+	clr	d1
+	mov	(-8,a3),a0
+	cmp	0,a0
+	beq	.Lwh_got_viv
+	mov	(a0),a1
+	mov	(4,a1),a1
+	calls	(a1)
+	mov	(-8,a3),a0
+	exthu	d0
+	mov	(a0),a1
+	mov	(16,a1),a1
+	calls	(a1)
+	mov	d0,d1
+.Lwh_got_viv:
+	extb	d1
+	mov	d1,a2                        /* a2 = live Vivid (-4..+3) */
+	mov	d2,d0
+	call	find_look,[],4               /* a1 = rec (or 0) */
+	cmp	0,a1
+	bne	.Lwh_have_rec
+	/* If Vivid == -4 and hue 11..29 -> show "BW: Slots 01-10" hint */
+	cmp	BW_VIVID_KEY,a2
+	bne	.Lwh_stock
+	mov	a3,a0
+	add	8,a0
+	mov	wh_bw_hint,a1
+	mov	15,d1
+	call	t2_ascii_to_u16,[],4
+	clr	d0
+	movhu	d0,(a0)
+	mov	5,d0
+	movhu	d0,(a3)
+	mov	2,d0
+	movhu	d0,(6,a3)
+	ret	[d2,a2,a3],24
+
+.Lwh_have_rec:
+	movm	[d3],(sp)                    /* preserve caller's d3! */
+	add	-4,sp
+	mov	a3,a2                        /* a2 = &msg[4] (74-byte label) */
+	mov	a1,a3
+	add	48,a3                        /* a3 = &rec[48] */
+	call	t2_name_len,[],4             /* d3 = trimmed len (0..12) */
+	cmp	0,d3
+	beq	.Lwh_restore_stock
+
+	mov	a2,a0
+	add	8,a0                         /* a0 = dst = label + 8 */
+	/* Prepend "BW " if mono look (rec[45] == 1) */
+	movbu	(-3,a3),d0                   /* rec[48 - 3] = rec[45] = class */
+	cmp	1,d0
+	bne	.Lwh_no_bw_pfx
+	mov	wh_bw_pfx,a1
+	mov	3,d1
+	call	t2_ascii_to_u16,[],4
+.Lwh_no_bw_pfx:
+	clr	d0                           /* d0 = tens digit (0..2) */
+.Lwh_tens:
+	cmp	10,d2
+	blt	.Lwh_dig
+	add	-10,d2
+	inc	d0
+	bra	.Lwh_tens
+.Lwh_dig:
+	add	48,d0                        /* '0' + tens */
+	movhu	d0,(a0)
+	add	48,d2                        /* '0' + ones */
+	movhu	d2,(2,a0)
+	mov	58,d0                        /* ':' */
+	movhu	d0,(4,a0)
+	mov	32,d0                        /* ' ' */
+	movhu	d0,(6,a0)
+	add	8,a0
+
+	mov	a3,a1                        /* &rec[48] */
+	mov	d3,d1                        /* name_len (1..12) */
+	call	t2_ascii_to_u16,[],4
+	clr	d0
+	movhu	d0,(a0)                      /* UTF-16LE NUL terminator */
+
+	mov	5,d0                         /* kind = 5 (inline UTF-16LE) */
+	movhu	d0,(a2)
+	mov	2,d0                         /* style = 2 */
+	movhu	d0,(6,a2)
+
+	add	4,sp
+	movm	(sp),[d3]
+	ret	[d2,a2,a3],24
+
+.Lwh_restore_stock:
+	mov	a2,a3
+	add	4,sp
+	movm	(sp),[d3]
+.Lwh_stock:
+	mov	WHEEL_STOCK_ID,d0
+	movhu	d0,(4,a3)
+	mov	4,d0
+	movhu	d0,(a3)
+	mov	2,d0
+	movhu	d0,(6,a3)
+	ret	[d2,a2,a3],24
+
+/* ==========================================================================
+ * 10. gr_alloc_hook — entered via jmp from 0x604ae733 (8 B).
+ *     Enables stock Grainy Film 0x8001 tile allocation (job+13732) for Color
+ *     Creator (mode 9) Colour OR B&W looks with rec[24] in {1 Fine, 2 Film}.
+ * ========================================================================== */
+	.balign	2
+gr_alloc_hook:
+	cmp	MODE_GRAIN1,d0
+	beq	.Lga_hit
+	cmp	MODE_CC,d0
+	bne	.Lga_next
+	mov	(4,sp),a0                    /* job */
+	add	-4,sp
+	call	t2_job_grain,[],4
+	add	4,sp
+	cmp	0,d0
+	beq	.Lga_miss
+.Lga_hit:
+	jmp	GR_ALLOC_HIT                 /* 0x604ae74e */
+.Lga_miss:
+	mov	MODE_CC,d0
+.Lga_next:
+	jmp	GR_ALLOC_NEXT                /* 0x604ae73b */
+
+/* ==========================================================================
+ * 15. gr_wl2_hook — entered via jmp from 0x604ad9b7 (8 B, Block 2 composable
+ *     path, taken when job flag 0x80 Soft Focus / Bloom / Clarity is set!).
+ * ========================================================================== */
+	.balign	2
+gr_wl2_hook:
+	cmp	MODE_CC,d1
+	bne	.Lgwl2_stock
+	add	-4,sp
+	call	t2_job_grain,[],4            /* a0 = job */
+	add	4,sp
+	cmp	0,d0
+	beq	.Lgwl2_default
+	jmp	GR_WL2_HIT                   /* 0x604ada02 -> 0x604ade1a -> 0x604adf31 */
+.Lgwl2_stock:
+	cmp	MODE_GRAIN1,d1
+	bcc	.Lgwl2_hash
+.Lgwl2_default:
+	jmp	GR_WL2_DEFAULT               /* 0x604addd3 -> 0x604adf31 */
+.Lgwl2_hash:
+	jmp	GR_WL2_HASH                  /* 0x604ad9c2 */
+
+/* ==========================================================================
+ * 14. job_init_hook — entered via jmp from 0x604aa016 (8 B) inside job ctor.
+ * ========================================================================== */
+	.balign	2
+job_init_hook:
+	cmp	MODE_CC,d2
+	bne	.Lji_not_cc
+	mov	(BSS_PACK_PTR),a0
+	cmp	0,a0
+	beq	.Lji_done
+	mov	(a2),d0
+	and	-129,d0
+	mov	d0,(a2)
+
+	mov	PROP_CC_HUE,d0
+	call	t2_prop0,[],4
+	movbu	d0,(JOB_CC_HUE,a3)
+	mov	PROP_CC_VIVID,d0
+	call	t2_prop0,[],4
+	movbu	d0,(JOB_CC_VIVID,a3)
+
+	mov	d0,d1                        /* d1 = vivid */
+	movbu	(JOB_CC_HUE,a3),d0           /* d0 = hue */
+	call	find_look,[],4
+	cmp	0,a1
+	beq	.Lji_done
+	movbu	(45,a1),d0                   /* Bloom/Halation/Clarity: colour only */
+	cmp	0,d0
+	bne	.Lji_done
+	movbu	(28,a1),d0                   /* effect_id: 1, 2, or 3 */
+	add	-1,d0
+	cmp	3,d0
+	bcc	.Lji_done
+	movbu	(29,a1),d0                   /* effect_strength: 1..5 */
+	add	-1,d0
+	cmp	5,d0
+	bcc	.Lji_done
+	mov	(a2),d0
+	or	128,d0                       /* job flag 0x80: Soft Focus pipeline */
+	mov	d0,(a2)
+	bra	.Lji_done
+.Lji_not_cc:
+	cmp	MODE_SOFT_FOCUS,d2
+	bcc	.Lji_art
+.Lji_done:
+	jmp	JOB_INIT_DONE                /* 0x604aa116 (thumbnail guard!) */
+.Lji_art:
+	jmp	JOB_INIT_ART                 /* 0x604aa021 */
+
+/* ==========================================================================
+ * 12. gr_sel_hook — entered via jmp from 0x604e35d3 (8 B).
+ *     On mode == 9 grain pass (REQ+12 == 256), returns:
+ *       - combiner 35 (stock colour-preserving Y_gain = 256) for Fine (1)
+ *       - combiner 36 (our colour-preserving   Y_gain = 512) for Film (2)
+ * ========================================================================== */
+	.balign	2
+gr_sel_hook:
+	cmp	MODE_GRAIN1,d0
+	beq	.Lgs_stock_grain
+	cmp	MODE_CC,d0
+	bne	.Lgs_next
+	mov	(a2),a1                      /* REQ */
+	movhu	(12,a1),d0                   /* stage */
+	cmp	256,d0
+	bne	.Lgs_miss
+	movbu	(16,a1),d0                   /* kind == 0 && REQ+1070 == 2 -> 0 */
+	cmp	0,d0
+	bne	.Lgs_lookup
+	movbu	(1070,a1),d0
+	cmp	2,d0
+	beq	.Lgs_zero
+.Lgs_lookup:
+	movbu	(REQ_CC_HUE,a1),d0           /* ColorCreatorHue */
+	movbu	(REQ_CC_VIVID,a1),d1         /* ColorCreatorVivid */
+	add	-4,sp
+	call	find_look,[],4               /* preserves a2 */
+	add	4,sp
+	cmp	0,a1
+	beq	.Lgs_miss
+	movbu	(24,a1),d0                   /* rec[24]: 1=Fine, 2=Film */
+	cmp	1,d0
+	beq	.Lgs_fine
+	cmp	2,d0
+	beq	.Lgs_film
+.Lgs_miss:
+	mov	MODE_CC,d0
+.Lgs_next:
+	jmp	GR_SEL_NEXT                  /* 0x604e35db */
+.Lgs_stock_grain:
+	jmp	GR_SEL_STOCK                 /* 0x604e3611 */
+.Lgs_zero:
+	jmp	GR_SEL_ZERO                  /* 0x604e3776 */
+.Lgs_fine:
+	mov	35,d0
+	ret	[a2],8
+.Lgs_film:
+	mov	36,d0
+	ret	[a2],8
+
+/* ==========================================================================
+ * 13. gr_comb_hook — entered via jmp from 0x604d2406 (8 B).
+ *     Handles:
+ *       - Combiner 36: Film Grain (colour-preserving, Y_gain = 512)
+ *       - Combiner 11 (stills) & 12 (LV/small) on mode == 9:
+ *           * effect_id 1 (Bloom) & 2 (Red Halation) + bloom_tint 0..4
+ *           * effect_id 3 (Clarity unsharp mask on comb 11, neutral on comb 12)
+ *     Entry: d0 = comb_id, a2 = ctx, d3 = 1024, frame [d2,d3,a2,a3],20.
+ * ========================================================================== */
+	.balign	2
+gr_comb_hook:
+	extbu	d0
+	cmp	36,d0
+	beq	.Lgc_film_grain
+	cmp	11,d0
+	beq	.Lgc_bloom_chk
+	cmp	12,d0
+	beq	.Lgc_bloom_chk
+.Lgc_stock:
+	cmp	1,d0
+	bge	.Lgc_range
+	jmp	GR_COMB_DEFAULT              /* 0x604d2b33 */
+.Lgc_range:
+	jmp	GR_COMB_RANGE                /* 0x604d240e */
+
+.Lgc_film_grain:
+	mov	(8,a2),d0
+	mov	6056,a2
+	add	d0,a2
+	mov	a2,a0
+	call	GR_COMB_INIT,[d2,d3],8       /* 0x604d20e2 (preserves d3 = 1024) */
+	mov	0x00022011,d0                /* Y = add(A,B), Cb = A, Cr = A     */
+	mov	d0,(4,a2)
+	mov	0x002a0000,d0
+	mov	d0,(64,a2)
+	mov	0x04000400,d1                /* Input A: Y=1024, Cb=1024 (full!) */
+	mov	d1,(68,a2)
+	mov	d3,(72,a2)                   /* Input A: Cr=1024 (full colour!)  */
+	mov	d0,(108,a2)
+	mov	0x0000ffe6,d0                /* Input B: Y_pre = -26 (-mean)     */
+	mov	d0,(100,a2)
+	mov	0xff80ffe6,d0                /* Input B: Y_min = -26             */
+	mov	d0,(124,a2)
+	mov	GRAIN_FILM_GAIN,d0           /* Input B: Y_gain = 512, Cb = 0    */
+	mov	d0,(112,a2)
+	jmp	GR_COMB_TAIL                 /* 0x604d2b2d: Cr_gainB=0 & return  */
+
+/* --- Combiner 11/12 Bloom / Red Halation / Clarity on mode == 9 --- */
+.Lgc_bloom_chk:
+	mov	d0,d2                        /* d2 = comb_id (11 or 12) */
+	mov	(48,a2),d0                   /* ctx->mode */
+	cmp	MODE_CC,d0
+	bne	.Lgc_bloom_stock
+	mov	(4,a2),a0                    /* a0 = REQ */
+	mov	(REQ_JOB_PTR_OFF,a0),d0      /* REQ+572 == job+12060 == REQ-168? */
+	mov	a0,a1
+	add	-168,a1
+	cmp	a1,d0
+	bne	.Lgc_bloom_stock
+	add	-REQ_IN_JOB,a0               /* a0 = job */
+	movbu	(JOB_CC_HUE,a0),d0
+	movbu	(JOB_CC_VIVID,a0),d1
+	call	find_look,[],4               /* a1 = rec (preserves d2,d3,a2) */
+	cmp	0,a1
+	beq	.Lgc_bloom_stock
+	movbu	(45,a1),d0                   /* colour looks only */
+	cmp	0,d0
+	bne	.Lgc_bloom_stock
+	movbu	(29,a1),d0                   /* strength 1..5 -> idx 0..4 */
+	add	-1,d0
+	cmp	5,d0
+	bcc	.Lgc_bloom_stock
+	mov	d0,a3                        /* a3 = strength idx (0..4) */
+	movbu	(28,a1),d0                   /* effect_id: 1, 2, or 3 */
+	cmp	3,d0
+	beq	.Lgc_clarity
+	cmp	1,d0
+	beq	.Lgc_bloom
+	cmp	2,d0
+	bne	.Lgc_bloom_stock
+
+.Lgc_bloom:
+	/* Bloom (1) / Halation (2): w = bloom_w[s], b = 1024 - w */
+	mov	a3,d1
+	add	d1,d1
+	mov	t2_bloom_w,a0
+	movhu	(d1,a0),d1                   /* d1 = w */
+	add	-20,sp                       /* (0)ret (4)sYC (8)sCr (12)bYC (16)bCr */
+	mov	1024,d0
+	sub	d1,d0                        /* d0 = b = 1024 - w */
+	/* Determine tint (0=neutral, 1=red, 2=amber, 3=warm, 4=cool) */
+	movbu	(47,a1),d3                   /* rec[47] = bloom_tint */
+	mov	d3,a3
+	movbu	(28,a1),d3                   /* effect_id */
+	cmp	2,d3
+	bne	.Lgc_tint_chk
+	cmp	0,a3
+	bne	.Lgc_tint_chk
+	mov	1,a3                         /* legacy effect 2 -> red tint */
+.Lgc_tint_chk:
+	mov	a3,d3
+	add	-1,d3
+	cmp	4,d3
+	bcc	.Lgc_neutral_pack            /* tint == 0 or >= 5 -> neutral */
+
+	/* Tinted bloom: B_c = min(k_c * b >> 3, 1024), A_c = 1024 - B_c */
+	add	d3,d3                        /* 2 * (tint - 1) */
+	mov	t2_tint_k,a1
+	add	d3,a1                        /* a1 = &[kcb, kcr] */
+	mov	d1,(4,sp)                    /* temp save w */
+	mov	d0,(12,sp)                   /* temp save b */
+
+	/* Cr channel */
+	movbu	(1,a1),d1                    /* kcr */
+	mul	d0,d1                        /* d1 = kcr * b */
+	lsr	3,d1
+	cmp	1024,d1
+	bls	1f
+	mov	1024,d1
+1:
+	mov	d1,(16,sp)                   /* blur_Cr = B_Cr */
+	mov	1024,d3
+	sub	d1,d3
+	mov	d3,(8,sp)                    /* sharp_Cr = 1024 - B_Cr */
+
+	/* Cb channel */
+	movbu	(a1),d1                      /* kcb */
+	mul	d0,d1                        /* d1 = kcb * b */
+	lsr	3,d1
+	cmp	1024,d1
+	bls	2f
+	mov	1024,d1
+2:
+	mov	d1,d3
+	asl	16,d3
+	or	d0,d3                        /* blur_YC = (B_Cb << 16) | b */
+	mov	d3,(12,sp)
+	mov	1024,d3
+	sub	d1,d3                        /* A_Cb = 1024 - B_Cb */
+	asl	16,d3
+	mov	(4,sp),d1                    /* w */
+	or	d1,d3                        /* sharp_YC = (A_Cb << 16) | w */
+	mov	d3,(4,sp)
+	bra	.Lgc_emit
+
+.Lgc_clarity:
+	add	-20,sp
+	cmp	11,d2
+	bne	.Lgc_cl_neutral              /* comb 12 (LV/small): neutral A=0, B=1024 */
+	mov	a3,d1
+	add	d1,d1
+	mov	t2_clarity_w,a0
+	movhu	(d1,a0),d1                   /* d1 = w (> 1024) */
+	mov	1024,d0
+	sub	d1,d0                        /* d0 = b = 1024 - w (< 0 signed!) */
+	bra	.Lgc_neutral_pack
+.Lgc_cl_neutral:
+	mov	1024,d1                      /* sharp = 1024 */
+	clr	d0                           /* blur  = 0    */
+
+.Lgc_neutral_pack:
+	/* d1 = sharp w (s32), d0 = blur b (s32, may be negative for Clarity!) */
+	mov	d1,(8,sp)                    /* sharp_Cr = w */
+	mov	d0,(16,sp)                   /* blur_Cr  = b */
+	exthu	d1
+	mov	d1,d3
+	asl	16,d3
+	or	d1,d3
+	mov	d3,(4,sp)                    /* sharp_YC = (w<<16) | (w&ffff) */
+	exthu	d0
+	mov	d0,d3
+	asl	16,d3
+	or	d0,d3
+	mov	d3,(12,sp)                   /* blur_YC  = (b<<16) | (b&ffff) */
+
+.Lgc_emit:
+	mov	(8,a2),d0                    /* G */
+	mov	6056,a2
+	add	d0,a2                        /* a2 = bank = G + 6056 */
+	mov	a2,a0
+	call	GR_COMB_INIT,[d2,d3],8       /* preserves d2 (comb 11/12) */
+	mov	0x0eee0001,d0                /* YCbCr weighted blend A*w + B*b */
+	mov	d0,(4,a2)
+	mov	0x002a0000,d0
+	mov	d0,(64,a2)
+	mov	d0,(108,a2)
+	cmp	11,d2
+	bne	.Lgc_emit12
+	/* Combiner 11 (stills): Port A = sharp, Port B = blur */
+	mov	(4,sp),d0
+	mov	d0,(68,a2)
+	mov	(8,sp),d0
+	mov	d0,(72,a2)
+	mov	(12,sp),d0
+	mov	d0,(112,a2)
+	mov	(16,sp),d0
+	mov	d0,(116,a2)
+	bra	.Lgc_bloom_ret
+.Lgc_emit12:
+	/* Combiner 12 (LV/small): Port A = blur, Port B = sharp */
+	mov	(12,sp),d0
+	mov	d0,(68,a2)
+	mov	(16,sp),d0
+	mov	d0,(72,a2)
+	mov	(4,sp),d0
+	mov	d0,(112,a2)
+	mov	(8,sp),d0
+	mov	d0,(116,a2)
+.Lgc_bloom_ret:
+	add	20,sp
+	ret	[d2,d3,a2,a3],20
+
+.Lgc_bloom_stock:
+	mov	d2,d0                        /* restore comb_id (11 or 12) */
+	bra	.Lgc_stock
+
+/* Tier 2 read-only tables & ASCII templates */
+	.balign	2
+t2_bloom_w:
+	.hword	942, 881, 819, 748, 666      /* Caduceus Bloom strength 1..5 */
+t2_clarity_w:
+	.hword	1100, 1180, 1260, 1340, 1420 /* Caduceus Clarity strength 1..5 */
+t2_tint_k:
+	.byte	 4, 28                       /* 1: Red halation (0.5 / 3.5) */
+	.byte	16, 24                       /* 2: Amber        (2.0 / 3.0) */
+	.byte	10, 16                       /* 3: Warm         (1.25 / 2.0) */
+	.byte	24,  6                       /* 4: Cool         (3.0 / 0.75) */
+ex_prefix:
+	.ascii	"Caduceus "                  /* 9 B */
+osd_icon_pfx:
+	.ascii	"@A07D@"                     /* 6 B */
+wh_bw_pfx:
+	.ascii	"BW "                        /* 3 B */
+wh_bw_hint:
+	.ascii	"BW: Slots 01-10"            /* 15 B */
+
+	.balign	4
+tier2_end:
+
+/* ==========================================================================
+ * TIER 2B SECTION (.tier2b @ 0x61123ea0..0x61124000, 352 B verified 0xFF
+ * tail of sec5, zero references in E-M5 II 4.1, loaded at boot by c_start).
+ *   - cc_mtx_mono : B&W linear-RGB channel mixer (N = W_mono * M)
+ *   - nr_get_hook : Grain-aware Noise Filter override (0x6023fb30)
+ * ========================================================================== */
+	.section .tier2b, "ax"
+	.balign	4
+
+cc_mtx_mono:
+	/* Read [wR, wG, wB] from rec[0..2]; fallback to Rec.601 [38, 76, 14] */
+	movbu	(a1),d0
+	movbu	(1,a1),d1
+	movbu	(2,a1),d2
+	mov	d0,d3
+	add	d1,d3
+	add	d2,d3
+	cmp	128,d3
+	beq	.Lmm_w_ok
+	mov	38,d0
+	mov	76,d1
+	mov	14,d2
+.Lmm_w_ok:
+	movbu	d0,(4,sp)                    /* wR */
+	movbu	d1,(5,sp)                    /* wG */
+	movbu	d2,(6,sp)                    /* wB */
+
+	/* Unpack 5 words at O+88 into M[9] at (12,sp)..(28,sp) */
+	mov	(12,a2),a1
+	add	OUT_MTX_OFF,a1
+	mov	a1,(8,sp)
+	mov	sp,a0
+	add	12,a0
+	mov	4,d2
+.Lmm_unp:
+	mov	(a1),d0
+	movhu	d0,(a0)
+	lsr	16,d0
+	movhu	d0,(2,a0)
+	add	4,a1
+	add	4,a0
+	add	-1,d2
+	bne	.Lmm_unp
+	mov	(a1),d0
+	movhu	d0,(a0)
+
+	/* Compute N_0 (col 0) and N_1 (col 1), rounded & forced even */
+	mov	sp,a3
+	add	12,a3                        /* a3 = &M[0,0] */
+	clr	d3                           /* col index: 0 then 1 */
+.Lmm_col:
+	movbu	(4,sp),d0                    /* wR */
+	movhu	(a3),d1                      /* M[0,j] */
+	exth	d1
+	mul	d0,d1
+	mov	d1,d2                        /* acc = wR * M[0,j] */
+	movbu	(5,sp),d0                    /* wG */
+	movhu	(6,a3),d1                    /* M[1,j] */
+	exth	d1
+	mul	d0,d1
+	add	d1,d2
+	movbu	(6,sp),d0                    /* wB */
+	movhu	(12,a3),d1                   /* M[2,j] */
+	exth	d1
+	mul	d0,d1
+	add	d1,d2
+	add	64,d2
+	asr	7,d2
+	and	-2,d2                        /* force even -> bit-identical rows */
+	cmp	0,d3
+	bne	.Lmm_col1
+	mov	d2,a2                        /* save N_0 in a2 */
+	add	2,a3                         /* advance a3 -> &M[0,1] */
+	mov	1,d3
+	bra	.Lmm_col
+.Lmm_col1:
+	mov	128,d0
+	mov	a2,d1
+	sub	d1,d0
+	sub	d2,d0                        /* d0 = N_2 */
+	mov	sp,a0
+	add	32,a0
+	mov	3,d3
+.Lmm_rep:
+	movhu	d1,(a0)                      /* N_0 */
+	movhu	d2,(2,a0)                    /* N_1 */
+	movhu	d0,(4,a0)                    /* N_2 */
+	add	6,a0
+	add	-1,d3
+	bne	.Lmm_rep
+	jmp	cc_mtx_pack
+
+	.balign	2
+nr_get_hook:
+	mov	(BSS_PACK_PTR),a0
+	cmp	0,a0
+	beq	.Lnr_stock
+
+	mov	PROP_PIC_MODE,d0
+	call	t2_prop0,[],4
+	cmp	6,d0
+	bne	.Lnr_chk_mode
+	mov	PROP_PIC_MODE2,d0
+	call	t2_prop0,[],4
+.Lnr_chk_mode:
+	cmp	MODE_CC,d0
+	bne	.Lnr_stock
+
+	movm	[a2],(sp)
+	add	-4,sp
+	mov	PROP_CC_HUE,d0
+	call	t2_prop0,[],4
+	mov	d0,a2
+	mov	PROP_CC_VIVID,d0
+	call	t2_prop0,[],4
+	mov	d0,d1
+	mov	a2,d0
+	call	find_look,[],4
+	add	4,sp
+	movm	(sp),[a2]
+	cmp	0,a1
+	beq	.Lnr_stock
+	movbu	(24,a1),d0                   /* rec[24]: 1=Fine, 2=Film */
+	cmp	1,d0
+	beq	.Lnr_low
+	cmp	2,d0
+	beq	.Lnr_off
+.Lnr_stock:
+	mov	PROP_NOISE_FILT,d0
+	call	t2_prop0,[],4
+	jmp	NR_GET_RESUME                /* 0x6023fb37 */
+.Lnr_low:
+	mov	-1,d0                        /* NR Low */
+	jmp	NR_GET_RESUME
+.Lnr_off:
+	mov	-2,d0                        /* NR Off */
+	jmp	NR_GET_RESUME
+
+	.balign	2
+gr_wl_hook:
+	cmp	MODE_CC,d1
+	bne	.Lgwl_stock
+	add	-4,sp
+	call	t2_job_grain,[],4            /* a0 = job */
+	add	4,sp
+	cmp	0,d0
+	beq	.Lgwl_default
+	jmp	GR_WL_HIT                    /* 0x604ad651 */
+.Lgwl_stock:
+	cmp	MODE_GRAIN1,d1
+	bcc	.Lgwl_hash
+.Lgwl_default:
+	jmp	GR_WL_DEFAULT                /* 0x604ad9a5 */
+.Lgwl_hash:
+	jmp	GR_WL_HASH                   /* 0x604ad610 */
+
+	.balign	4
+tier2b_end:

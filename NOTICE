@@ -1,0 +1,20 @@
+Olympus OM-D E-M5 Mark II (fw 4.1) Caduceus-compatible LOOKS.BIN Color Creator Port
+Licensed under the Apache License, Version 2.0.
+
+Based on Caduceus for the Olympus PEN E-P7 by cakelesscoder
+(https://github.com/cakelesscoder/caduceus-ep7, Apache-2.0, Copyright 2026 cakelesscoder).
+
+This repository contains no Olympus / OM Digital Solutions firmware binaries.
+Users supply their own official E-M5 II 4.1 and PEN-F 3.1 firmware files locally.
+
+Upstream research and tools credited:
+- cakelesscoder/caduceus-ep7 (Apache-2.0): LOOKS.BIN v3/v4 format, Caduceus
+  Control Panel, 12-sector H/S/L tables (incl. v0.36 #63 hue direction),
+  per-profile WB fine-tune design, and v4 3x3 colour matrix pipeline.
+- fishcu/oly_fw_analysis (Apache-2.0): PEN-F HSL discovery, OE container tools,
+  and MN103 firmware research.
+- harshmandan/em5ii-fw (Apache-2.0): E-M5 II 4.1 COLOR_TABLE / stage-list research.
+- om-emu: real-ISA MN103/AM33 CPU emulator core used for offline verification.
+
+"Olympus", "OM-D", "PEN" and "OM SYSTEM" are trademarks of their respective owners.
+Not affiliated with OM Digital Solutions.

@@ -21,42 +21,53 @@ from pathlib import Path
 
 BASE = 0x60021020
 
-# (r_filename, d_filename, aligned_vma_start, byte_len, expected_changed_range)
+# (r_filename, short_r, d_filename, short_d, aligned_vma_start, byte_len, expected_changed_range)
 SLICES = [
-    ("R_BLOB.BIN", "D_BLOB.BIN", 0x603F8000, 2048, (1, 1100)),  # sec1 tail @ +0x128 (1100 B)
-    ("R_HLS.BIN",  "D_HLS.BIN",  0x606CD400,  512, (1,    7)),  # HLS Wait_Event hook @ +0xa8 (7 B)
-    ("R_JTAB.BIN", "D_JTAB.BIN", 0x6062CA00,  512, (1,    4)),  # CC chroma jtab slot @ +0x1e0 (4 B)
-    ("R_SEL.BIN",  "D_SEL.BIN",  0x604DF200,  512, (1,    9)),  # 12-sector selector hook @ +0xb6 (9 B)
+    ("R_BLOB.BIN", "RB", "D_BLOB.BIN", "B", 0x603F8000, 2048, (1, 1752)),  # sec1 tail @ +0x128
+    ("R_PENF.BIN", "RP", "D_PENF.BIN", "P", 0x601D6C00, 1024, (1,  924)),  # sec0 tail @ +0x64 (592 B PEN-F builder)
+    ("R_HLS.BIN",  "RH", "D_HLS.BIN",  "H", 0x606CD400,  512, (1,    7)),  # HLS Wait_Event hook @ +0xa8 (7 B)
+    ("R_JTAB.BIN", "RJ", "D_JTAB.BIN", "J", 0x6062CA00,  512, (1,    4)),  # CC chroma jtab slot @ +0x1e0 (4 B)
+    ("R_SEL.BIN",  "RS", "D_SEL.BIN",  "S", 0x604DF200,  512, (1,    9)),  # 12-sector selector hook @ +0xb6 (9 B)
+    ("R_WB.BIN",   "RW", "D_WB.BIN",   "W", 0x604E3A00,  512, (1,   13)),  # WB A-B/G-M (+0x5d, 6 B) + CC WB bypass (+0x1d6, 7 B)
+    ("R_MTX.BIN",  "RM", "D_MTX.BIN",  "M", 0x604E0200,  512, (1,    5)),  # 3x3 colour matrix hook @ +0x104 (5 B)
 ]
+
+
+def _pick(dump_dir: Path, *names: str) -> Path | None:
+    for n in names:
+        p = dump_dir / n
+        if p.exists():
+            return p
+    return None
 
 
 def verify_dumps(dump_dir: Path, stock: bytes, patched: bytes, pack: bytes) -> int:
     ok = True
     print(f"Verifying live camera dumps in {dump_dir}:")
 
-    for r_name, d_name, vma, size, _rng in SLICES:
-        p = dump_dir / d_name
-        if not p.exists():
-            print(f"  [MISS] {d_name} not found")
+    for _r, _sr, d_name, s_d, vma, size, _rng in SLICES:
+        p = _pick(dump_dir, d_name, s_d)
+        if p is None:
+            print(f"  [MISS] {d_name} / {s_d} not found")
             ok = False
             continue
         got = p.read_bytes()
         off = vma - BASE
         exp = stock[off:off + size]
         if len(got) < size:
-            print(f"  [FAIL] {d_name}: length {len(got)} < expected {size}")
+            print(f"  [FAIL] {p.name}: length {len(got)} < expected {size}")
             ok = False
         elif got[:size] != exp:
             diffs = [i for i in range(size) if got[i] != exp[i]]
-            print(f"  [FAIL] {d_name}: {len(diffs)} bytes differ from stock "
+            print(f"  [FAIL] {p.name}: {len(diffs)} bytes differ from stock "
                   f"(first @ +{diffs[0]:#x}: live={got[diffs[0]]:#04x} stock={exp[diffs[0]]:#04x})")
             ok = False
         else:
-            print(f"  [PASS] {d_name}: all {size} B ({vma:#x}..{vma+size:#x}) match stock verbatim")
+            print(f"  [PASS] {p.name}: all {size} B ({vma:#x}..{vma+size:#x}) match stock verbatim")
 
-    # Stage 2 D_BSS.BIN (0xa1c18af0)
-    bss_p = dump_dir / "D_BSS.BIN"
-    if bss_p.exists():
+    # Stage 2 D_BSS.BIN / Z (0xa1c18af0)
+    bss_p = _pick(dump_dir, "D_BSS.BIN", "Z")
+    if bss_p is not None:
         b = bss_p.read_bytes()
         sec_mask = b[8]
         latch = b[0x0b]
@@ -64,42 +75,43 @@ def verify_dumps(dump_dir: Path, stock: bytes, patched: bytes, pack: bytes) -> i
         bss_ok = (latch == 0 and pack_ptr == 0)
         ok &= bss_ok
         tag = "PASS" if bss_ok else "FAIL"
-        print(f"  [{tag}] D_BSS.BIN: latch(0xa1c18afb)={latch:#04x}, "
+        print(f"  [{tag}] {bss_p.name}: latch(0xa1c18afb)={latch:#04x}, "
               f"pack_ptr(0xa1c18afc)={pack_ptr:#010x}  [info: sec_mask(0xa1c18af8)={sec_mask:#04x}]")
     else:
-        print("  [MISS] D_BSS.BIN not found")
+        print("  [MISS] D_BSS.BIN / Z not found")
         ok = False
 
-    # Optional Stage 3a readback V_BLOB.BIN vs R_BLOB.BIN
-    vblob_p = dump_dir / "V_BLOB.BIN"
-    if vblob_p.exists():
+    # Optional Stage 3a readback V_BLOB.BIN / VB vs R_BLOB.BIN
+    vblob_p = _pick(dump_dir, "V_BLOB.BIN", "VB")
+    if vblob_p is not None:
         got = vblob_p.read_bytes()
         off = 0x603F8000 - BASE
         exp = patched[off:off + 2048]
         match = len(got) >= 2048 and got[:2048] == exp
         ok &= match
-        print(f"  [{'PASS' if match else 'FAIL'}] V_BLOB.BIN (Stage 3a): "
+        print(f"  [{'PASS' if match else 'FAIL'}] {vblob_p.name} (Stage 3a): "
               f"{'matches R_BLOB.BIN byte-for-byte' if match else 'MISMATCH vs R_BLOB.BIN'}")
 
-    # Optional Stage 3b readback V_BSS1.BIN & V_PACK.BIN
-    vbss_p = dump_dir / "V_BSS1.BIN"
-    if vbss_p.exists():
+    # Optional Stage 3b readback V_BSS1.BIN / VZ & V_PACK.BIN / VP
+    vbss_p = _pick(dump_dir, "V_BSS1.BIN", "VZ")
+    if vbss_p is not None:
         b = vbss_p.read_bytes()
         latch = b[0x0b]
         pack_ptr = struct.unpack_from("<I", b, 0x0c)[0]
-        in_mid = 0xA15D1800 <= pack_ptr <= 0xA15DC540
+        # Large pool (4096 B) or mid-pool (2048 B)
+        in_pool = (0xA140E800 <= pack_ptr <= 0xA14BB400) or (0xA15D1800 <= pack_ptr <= 0xA15DC540)
         v_ok = (latch == 1 and pack_ptr != 0)
         ok &= v_ok
-        print(f"  [{'PASS' if v_ok else 'FAIL'}] V_BSS1.BIN (Stage 3b): latch={latch}, "
-              f"pack_ptr={pack_ptr:#010x} ({'in scheap_phyalloc mid-pool' if in_mid else 'outside expected mid-pool'})")
+        print(f"  [{'PASS' if v_ok else 'FAIL'}] {vbss_p.name} (Stage 3b): latch={latch}, "
+              f"pack_ptr={pack_ptr:#010x} ({'in scheap_phyalloc pool' if in_pool else 'outside expected pool'})")
 
-    vpack_p = dump_dir / "V_PACK.BIN"
-    if vpack_p.exists():
+    vpack_p = _pick(dump_dir, "V_PACK.BIN", "VP")
+    if vpack_p is not None:
         got = vpack_p.read_bytes()
         match = len(got) >= len(pack) and got[:len(pack)] == pack
         ok &= match
-        print(f"  [{'PASS' if match else 'FAIL'}] V_PACK.BIN (Stage 3b): "
-              f"{'matches PROFILES.BIN byte-for-byte' if match else 'MISMATCH vs PROFILES.BIN'}")
+        print(f"  [{'PASS' if match else 'FAIL'}] {vpack_p.name} (Stage 3b): "
+              f"{'matches LOOKS.BIN byte-for-byte' if match else 'MISMATCH vs LOOKS.BIN'}")
 
     return 0 if ok else 1
 
@@ -111,8 +123,8 @@ def main() -> int:
                     default=root / "em5ii_4.1/00_0100_40300020.decoded.bin")
     ap.add_argument("--patched", type=Path,
                     default=root / "cc_profiles/build/00_0100_40300020.cc.patched.bin")
-    ap.add_argument("--pack", type=Path,
-                    default=root / "cc_profiles/build/PROFILES.BIN")
+    ap.add_argument("--looks", type=Path,
+                    default=root / "caduceus-ep7/releases/v0.36.1/card/EP7MOD/LOOKS.BIN")
     ap.add_argument("--out", type=Path,
                     default=root / "cc_profiles/build/sd_ram_test")
     ap.add_argument("--verify-dumps", type=Path,
@@ -121,11 +133,11 @@ def main() -> int:
 
     stock = a.stock.read_bytes()
     patched = a.patched.read_bytes()
-    pack = a.pack.read_bytes()
+    looks = a.looks.read_bytes()
     assert len(stock) == len(patched), "stock/patched size mismatch"
 
     if a.verify_dumps:
-        return verify_dumps(a.verify_dumps, stock, patched, pack)
+        return verify_dumps(a.verify_dumps, stock, patched, looks)
 
     (a.out / "PARAMDT").mkdir(parents=True, exist_ok=True)
     (a.out / "E118MOD").mkdir(parents=True, exist_ok=True)
@@ -134,14 +146,14 @@ def main() -> int:
     csv_path = a.out / "PARAMDT/CP000001.CSV"
     csv_path.write_text("Wifi shell,0xF971,1,1\r\n", encoding="ascii")
 
-    # Stage 3b: SD profile pack
-    shutil.copy2(a.pack, a.out / "E118MOD/PROFILES.BIN")
+    # Stage 3b: Official Caduceus LOOKS.BIN (unmodified!)
+    shutil.copy2(a.looks, a.out / "E118MOD/LOOKS.BIN")
 
     # Stage 3a–3d: 512-byte-aligned memload slices
     print(f"Staging RAM-only SD test files into {a.out}:")
     print(f"  PARAMDT/CP000001.CSV      (23 B) -> enables U_SHELL (F971=1)")
-    print(f"  E118MOD/PROFILES.BIN      ({len(pack)} B)")
-    for r_name, _d_name, vma, size, (lo, hi) in SLICES:
+    print(f"  E118MOD/LOOKS.BIN         ({len(looks)} B, Caduceus v0.36.1 Standard 1.3)")
+    for r_name, short_r, _d, _sd, vma, size, (lo, hi) in SLICES:
         assert (vma & 0x1FF) == 0 and (size & 0x1FF) == 0
         off = vma - BASE
         s_blk = stock[off:off + size]
@@ -149,8 +161,9 @@ def main() -> int:
         diffs = [i for i in range(size) if s_blk[i] != p_blk[i]]
         assert lo <= len(diffs) <= hi, f"{r_name}: unexpected diff count {len(diffs)}"
         (a.out / r_name).write_bytes(p_blk)
+        (a.out / short_r).write_bytes(p_blk)
         unc = (vma & 0x1FFFFFFF) | 0xA0000000
-        print(f"  {r_name:<24} ({size:4d} B) -> file memload {r_name} {unc:08x} {size}"
+        print(f"  {r_name:<12} / {short_r:<3} ({size:4d} B) -> file memload {short_r} {unc:08x} {size}"
               f"  ({len(diffs)} B changed @ +{diffs[0]:#x}..+{diffs[-1]:#x})")
     return 0
 

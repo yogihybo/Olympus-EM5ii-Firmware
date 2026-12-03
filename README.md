@@ -1,118 +1,112 @@
-# Olympus E-M5 II Firmware — COLOR profile port (SD-card loader)
+# Caduceus Film Looks for the Olympus OM-D E-M5 Mark II (fw 4.1)
 
-Porting the open-source [`em5ii-fw`](https://github.com/harshmandan/em5ii-fw) /
-Caduceus (Apache-2.0) color-profile firmware work — and the
-[`caduceus-ep7`](https://github.com/cakelesscoder/caduceus-ep7) SD-card loader
-design — onto the Olympus OM-D E-M5 Mark II (body code `0x1180`, firmware 4.1,
-`OLY_E_118_4100_0000_0000.BIN`).
+Based on **[Caduceus for the Olympus PEN E-P7](https://github.com/cakelesscoder/caduceus-ep7)** by **cakelesscoder** (Apache-2.0).
 
-Personal reverse-engineering / modding of **my own camera**. All upstream code is
-Apache-2.0 and used with credit. **Nothing here flashes a camera.**
+This project brings Caduceus's interchangeable **`LOOKS.BIN` (v3 & v4)** film simulation engine to the **Olympus OM-D E-M5 Mark II** (body `0x1180`, firmware `4.1`, TruePic VII) — allowing unmodified look packs exported directly from the **[Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)** to run natively through the E-M5 II's **Color Creator** dial.
 
-## Approach — flash a tiny loader, iterate looks from an SD card
+> [!WARNING]
+> **Experimental reverse-engineering project. Use at your own risk.**
+> This repository contains **no** Olympus / OM Digital Solutions firmware binaries and **does not flash a camera automatically**. All on-device verification so far was performed strictly in **volatile RAM** via stock `U_SHELL` (reverted by powering off). Flashing modified firmware carries brick risk.
 
-Instead of baking each change into a reflash, flash a small, fail-safe **loader**
-once; the actual payload (color profiles, etc.) lives in a **card file** the
-loader validates and runs on demand. Iterating becomes a file copy, not a
-reflash. This is the caduceus-ep7 model, ported to the E-M5 II.
+---
 
-```
- half-press ─▶ HLS_EVENT task ─▶ [our hook @0x606cd4a8] ─▶ loader stub
-                                                            │ (first press only)
-                                   scheap_alloc(16KiB) ─────┤
-                                   fopen C:\E118MOD\PLUGIN.BIN, validate
-                                   magic/fwid/size/CRC-32 ───┤
-                                   calls plugin(api_table, buf)
-                                                            ▼
-                               resume original: mov d0,(a2) ─▶ event continues
-```
+## 1. Upstream Concept — Caduceus (`cakelesscoder/caduceus-ep7`)
 
-## Status — loader implemented, emulation-clean, pre-flash analysis complete
+**[Caduceus](https://github.com/cakelesscoder/caduceus-ep7)** is an open-source firmware mod for the Olympus PEN E-P7 (inspired by [fishcu's PEN-F HSL mod](https://github.com/fishcu/oly_fw_analysis)) that unlocks in-camera film simulations stored as **data-only SD card packs (`LOOKS.BIN`)** rather than hard-coded firmware presets:
 
-| Component | Where | State |
-|---|---|---|
-| Hook + loader + CRC-32 + API thunks (stub) | [`stub/`](stub/) | built, patched into block 0, disassembly-verified |
-| Test plugin + packager (`PLUGIN.BIN`) | [`plugin/`](plugin/) | built, PIC, zero-relocation, CRC matches loader |
-| Re-encode patched block → flashable OE update | [`encode/`](encode/) | byte-exact round-trip; produces main-only / full image |
-| Boot-safety emulation (hook→loader→plugin→resume) | [`emulate/`](emulate/) | **23/23** incl. negative controls (notes/10) |
+- **One shared look format (`LOOKS.BIN` v3 & v4):** Create, customize, preview, and share up to 32 film simulations (Velvia, Classic Chrome, Classic Neg, Kodachrome 64, Portra 400, CineStill 800T, Faux IR, etc.) in the browser via the **[Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)**.
+- **Hardware-native colour pipeline (zero capture latency):**
+  - **12-sector Hue, Saturation, and Lightness (HSL)** written directly into the TruePic 12-sector colour engine (`12 × 24 B` hardware records; includes Caduceus v0.36 `#63` hue direction fix).
+  - **Per-look White Balance fine-tune (`A-B`, `G-M`, −7..+7)** applied through the camera's own WB gain math.
+  - **Per-look 3×3 Colour Mix Matrix (`LOOKS.BIN` v4)** applied in linear RGB through the camera's matrix packer (`N = L · M`, rows summing to `0x80` so greys stay neutral).
+- **Fail-safe half-press SD loader:** Nothing is read from the SD card at boot. A one-shot latch on the first shutter half-press loads and CRC-32-verifies `LOOKS.BIN` into uncached heap; missing/corrupt files leave the camera 100% stock.
 
-**Pre-flash analysis items — all resolved** (details in `notes/`):
-1. **Trigger** `EVENT_HALFPRESS = 0x02000100` — 5 independent static sites; the
-   firmware's own `Wait_Event` filter and HLS sender compare the hooked `d0`
-   against it, and the displaced resume instruction `mov d0,(a2)` proves the ABI
-   (notes/04).
-2. **Heap** `scheap_alloc(16384)` → class-2, exact-fit 16 KiB slot, 128 slots,
-   fail-safe on exhaustion (notes/07).
-3. **Erase scope** — the firmup partition table puts the main component at
-   `usr_addr = 0x40300000`; every E118 block targets a partition ≥0x40300000, and
-   the bootloader (0x40000000..0x40060000) + settings partitions are separate and
-   lower, with their own `S118` update path. A main flash cannot erase the
-   bootloader (notes/11).
+---
 
-The loader is **fail-safe by construction**: it runs at most once per power-on
-(latch), only on the half-press event, validates the card file end-to-end, and on
-*any* failure (no file, bad magic/fwid/size/CRC, heap full, wrong event) returns
-to the original code path and the camera boots normally. The emulator proves this.
+## 2. Implementation on the E-M5 Mark II (fw 4.1)
 
-## Build & verify (no camera involved)
+The E-M5 Mark II (TruePic VII) predates the PEN-F / E-P7 `COLOR 1–4` picture modes, **but** shares the same underlying 12-sector TruePic colour hardware (`COLOR_TABLE` at `0x60620f14` is byte-identical to PEN-F 3.1) and the same 3×3 colour matrix and WB pipelines.
 
-Prereqs: the `mn10300-elf` binutils at `/c/msys64/opt/mn10300/bin` (assembler +
-objdump), Python 3, and the decoded block (below). Then:
+### Architecture (`cc_profiles/`)
+- **Home for looks — Color Creator dial (`Fn2` + dial, `IMGPRO_PICTURE_MODE == 9`):**
+  - **Slot `0`:** **100% stock Color Creator** (never lost).
+  - **Slots `1..29`:** **Caduceus looks `0..28`** — a 1:1 fit for all **29 colour film simulations** in Caduceus Standard 1.3 (`Velvia` on 1, `Astia` on 2, `Cl. Chrome` on 3, `Classic Neg` on 4, …, `Kodachrome64` on 9, `Portra 400` on 10, `CineStill800` on 14, `Faux IR` on 16, `Cuban Neg` on 20, …, `Atrophy` on 29).
+  - **Zero stock Picture Modes lost** (`i-Enhance`, `Vivid`, `Natural`, `Muted`, `Portrait`, `Monotone`, Art Filters all remain bit-identical to stock). Mono looks (`class != 0`) or out-of-range slots fall back cleanly to stock Color Creator.
+- **Static hooks + data-only `C:\E118MOD\LOOKS.BIN` (zero runtime writes to code RAM):**
+  - Unlike the archived legacy `stub/` + `plugin/` approach (see [`notes/18-independent-review.md`](notes/18-independent-review.md) and branch `archive/legacy-plugin-master`), no executable code is ever loaded from the SD card and no instructions are self-modified at runtime — eliminating multi-core I-cache coherency hazards.
+  - All code/tables sit in verified, zero-reference loaded free tails:
+    - **Section 1 tail** (`0x603f8128..0x603f8800`): `1,348 B` used (`404 B` free) — loader, CRC-32, shared lookup, Caduceus H/L LUTs, WB hooks, and 3×3 matrix engine ([`cc_profiles/cc_stub.s`](cc_profiles/cc_stub.s)).
+    - **Section 0 tail** (`0x601d6c64..0x601d7000`): `592 B` used (`332 B` free) — statically-relocated PEN-F 3.1 12-sector saturation builder & gain tables (injected locally at build time, never committed).
+  - Runtime state is strictly **5 bytes** of verified zero-reference uncached `.bss` (`0xa1c18afb` latch, `0xa1c18afc` `pack_ptr`) plus one `4096 B` uncached `scheap_phyalloc` buffer.
 
-```
-bash build_all.sh
-```
+### Static Hook Map (E-M5 II 4.1, base `0x60021020`)
 
-This assembles/links/patches the stub, builds + packages the plugin, verifies the
-re-encode round-trip, and runs the boot-safety emulation — printing a pass/fail
-line for each stage. Per-stage detail is in each directory's `README.md`.
+| # | Site | Function | Role |
+|---|---|---|---|
+| 1 | `0x606cd4a8` | `HLS_EVENT` (`sub_606cd49b`) | Replays `appevent::Wait_Event`; on first `EVENT_HALFPRESS` (`0x02000100`), loads & CRC-32-verifies `C:\E118MOD\LOOKS.BIN` (v3 & v4) into uncached `scheap_phyalloc(4096)` |
+| 2 | `0x6062cbe0` | `sub_604da4d2` (mode-9 jtab slot) | Replaces Color Creator's Vividness/chroma curve with neutral `0x605fd9d9` on active looks |
+| 3 | `0x604df2b6` | 12-sector selector (`sub_604df257`) | Unpacks Caduceus `sat[12]` (both v0.24+ nibbles & legacy v3 bytes) → PEN-F builder → writes Caduceus v0.36.1 **Hue (`+1000·u`, `rec+18`)** & **Lightness (`L_LUT`, `rec+22`)** in `PERM` order |
+| 4a | `0x604e3a5d` | WB gain calc (`sub_604e3a24`) | Substitutes look's `wb_ab` / `wb_gm` (`-7..+7`) when `wb_flags & 0x81 == 1` into the camera's own stock A-B/G-M math (preserves user WB shift otherwise) |
+| 4b | `0x604e3bd6` | WB gain calc (`sub_604e3a24`) | Bypasses stock Color Creator's 30-step `WB_RB` hue tint on active looks (live view, stills, thumbnails, RAW edit) |
+| 5 | `0x604e0304` | `sub_604e02c6` (`call 0x604dc4f0`) | Applies Caduceus v4 3×3 colour matrix (`N = L · M`) via E-M5 II's stock matrix packer `0x604dc445` (row sums = `0x80`) |
 
-## What is still NOT done (deliberately)
+### Verification Status
 
-- **No flashing.** Producing an update image needs `encode/repack.py
-  --i-understand-brick-risk`, and even then it is bytes on disk, never sent to a
-  camera. Before any real flash: confirm the exact SD filename digits against a
-  genuine OM-System E-M5 II update, and have a tested stock-restore on this body.
-- **The real payload.** The shipped plugin is a proof-of-life (writes
-  `C:\E118MOD\RAN.TXT`). The actual **COLOR-profile** payload — the ~500-byte
-  PEN-F profile routine as a loader plugin — is the next milestone.
-- **Recovery** if the boot were corrupted by other means is unestablished for this
-  body (no immutable OK-button ROM / USB rescue proven upstream). The mod never
-  writes the boot partition, so this is not on the mod's failure path.
+- **Offline real-ISA MN103 emulation ([`cc_profiles/verify_om_emu.mjs`](cc_profiles/verify_om_emu.mjs)):** **`46/46 PASS`** using `om-emu` with the entire firmware mapped **`K_ROM` (read-only)** directly against official unmodified `LOOKS.BIN` v4 (`v0.36.1`, 2,624 B) and v3 (`v0.33a`, 2,112 B) — checking loader ABI frames, CRC-32 rejections, chroma neutralize, byte-for-byte PEN-F + Caduceus v0.36.1 H/S/L records, exact `N = L · M` 3×3 matrices, and WB A-B/G-M overrides.
+- **On-device zero-flash RAM verification (real E-M5 II 4.1):** **PASSED** (full log in [`notes/19-caduceus-on-device-verification.md`](notes/19-caduceus-on-device-verification.md)). All stock baselines matched verbatim, half-press SD load verified live (`latch=1`, valid uncached heap pointer), JPEGs confirmed both flat untinted `WB_RBLevels` and distinct 12-sector profiles, and all 7 slices ran live with official Caduceus v0.36.1 `LOOKS.BIN` across the 29 looks with zero crashes.
 
-## Firmware file
+---
 
-`OLY_E_118_4100_0000_0000.BIN` — SHA-256
-`c03050db130b051e446fa08dec1ad6f29afc890308888383428f4938a57edef0`. **Not
-committed** (`.gitignore`); place it in `firmware/` locally. Decode:
+## 3. Build, Verify & Zero-Flash RAM Test
 
-```
-python3 oly_fw_analysis/tools/oly_container.py OLY_E_118_4100_0000_0000.BIN \
-  --expect-sha256 c03050db130b051e446fa08dec1ad6f29afc890308888383428f4938a57edef0 \
-  --code-base 0x60021020 --out em5ii_4.1
+### Prerequisites
+1. Official decoded firmware binaries placed locally (gitignored — never committed):
+   - `em5ii_4.1/00_0100_40300020.decoded.bin` (E-M5 II 4.1, SHA-256 prefix `ecd9603c`, base `0x60021020`)
+   - `penf_3.1/00_0100_403a0020.decoded.bin` (PEN-F 3.1, SHA-256 prefix `a2eb1d1f`, base `0x60021020`)
+2. `mn10300-elf-as` / `mn10300-elf-ld` toolchain, Python 3.10+, and Node.js 20+.
+
+### Assemble, Patch & Verify Offline
+```bash
+# 1. Assemble and link cc_stub.s into sec1 (0x603f8128) + sec0 (0x601d6c64)
+python -c "from pathlib import Path; Path('cc_profiles/build/cc_stub_arch.s').write_text('\t.am33_2\n' + Path('cc_profiles/cc_stub.s').read_text())"
+mn10300-elf-as -o cc_profiles/build/cc_stub.o cc_profiles/build/cc_stub_arch.s
+mn10300-elf-ld -T cc_profiles/em5ii_cc.ld -o cc_profiles/build/cc_stub.elf cc_profiles/build/cc_stub.o
+
+# 2. Splice PEN-F builder + 6 static hooks into a local copy of E-M5 II 4.1 main
+python cc_profiles/build_and_patch.py \
+  --image em5ii_4.1/00_0100_40300020.decoded.bin \
+  --penf  penf_3.1/00_0100_403a0020.decoded.bin \
+  --elf   cc_profiles/build/cc_stub.elf \
+  --blob  cc_profiles/build/cc_stub.bin \
+  --out   cc_profiles/build/00_0100_40300020.cc.patched.bin \
+  --manifest cc_profiles/build/build.json
+
+# 3. Run real-ISA om-emu verification (46/46 checks against Caduceus v0.36.1 LOOKS.BIN)
+node cc_profiles/verify_om_emu.mjs
+
+# 4. Stage zero-flash RAM-only SD test files (PARAMDT/, E118MOD/LOOKS.BIN, RB/RP/RH/RJ/RS/RW/RM)
+python cc_profiles/make_ram_test_files.py
 ```
 
-Expected `em5ii_4.1/00_0100_40300020.decoded.bin`, SHA-256 starts `ecd9603c`.
+### Using Custom Looks from the Caduceus Control Panel
+1. Open the **[Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)**, choose or edit up to 29 colour looks, and export **`LOOKS.BIN`** (v3 or v4, E-P7 target).
+2. Copy `LOOKS.BIN` to **`E118MOD/LOOKS.BIN`** on the camera's SD card.
+3. Power on, **half-press the shutter once**, open **Color Creator** (`Fn2` + dial), and turn through Slots **1–29** (Slot **0** remains stock Color Creator).
 
-## Upstream references
+### Zero-Flash RAM Testing Over Wi-Fi (`U_SHELL`)
+See [`cc_profiles/ON_DEVICE_TEST_PLAN.md`](cc_profiles/ON_DEVICE_TEST_PLAN.md) and [`cc_profiles/ushell.py`](cc_profiles/ushell.py) (guarded telnet client that blocks `flash`/`format`/`rm`/`rmdir`/`umount` and handles E-M5 II's CRLF + single-connection `WIFI WSHELL` quirks). Powering off reverts volatile RAM to 100% stock firmware.
 
-- `em5ii-fw` — https://github.com/harshmandan/em5ii-fw (the COLOR port in progress)
-- `caduceus-ep7` — https://github.com/cakelesscoder/caduceus-ep7 (SD-loader model)
-- `oly_fw_analysis` — container decoder, update/flash analysis, twin (PEN-F) docs
-- Caduceus — SD-card loader + relocation routine (Apache-2.0)
+---
 
-## Known stock debug feature (no patch required)
+## 4. Credits & Repository Layout
 
-Olympus RTOS Wi-Fi shell: `PARAMDT/CP000001.CSV` with `Wifi shell,0xF971,1,1`
-sets an in-memory debug flag at boot → Wi-Fi + telnet shell on port 23 (U_SHELL).
-Reported on E-M5 III 1.7; **unknown on E-M5 II**. Changes nothing permanent — a
-useful first probe (and a way to read the plugin's trace output). Its `flash`
-command is **not** known to be read-only; don't run it until reviewed.
+- **`cc_profiles/`** — Current Caduceus-compatible implementation, linker script, patcher, real-ISA `om-emu` verifier, RAM-only slice generator, and guarded `U_SHELL` client.
+- **`encode/`** — OE firmware container round-trip encoder (requires explicit `--i-understand-brick-risk` to emit any update file).
+- **`notes/`** — Full reverse-engineering notes, independent audit ([`notes/18-independent-review.md`](notes/18-independent-review.md)), and live hardware verification results ([`notes/19-caduceus-on-device-verification.md`](notes/19-caduceus-on-device-verification.md)).
+- **`archive/legacy-plugin-master` branch** — Archived earlier runtime-patching `stub/` + `plugin/` prototype.
 
-## Safety
-
-No code runs on the camera without a proven SD update route (test with the stock
-restore file first) and a recovery plan. A bad write can brick the body with no
-established rescue. The analysis above minimizes — but does not eliminate — that
-risk; the final operational checks are the user's to make, deliberately, on real
-hardware.
+### Upstream Credits
+- **[Caduceus for the Olympus PEN E-P7](https://github.com/cakelesscoder/caduceus-ep7)** by **cakelesscoder** (Apache-2.0) — `LOOKS.BIN` v3/v4 format, Caduceus Control Panel, H/S/L tables, WB & 3×3 matrix design.
+- **[`oly_fw_analysis`](https://github.com/fishcu/oly_fw_analysis)** by **fishcu** (Apache-2.0) — PEN-F HSL discovery & container tools.
+- **[`em5ii-fw`](https://github.com/harshmandan/em5ii-fw)** by **harshmandan** (Apache-2.0) — E-M5 II 4.1 firmware research.
+- See [`NOTICE`](NOTICE) for full attribution details.

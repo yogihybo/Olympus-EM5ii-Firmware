@@ -91,6 +91,8 @@ Code caves are written from L3 on, but cave code only runs once a hook site jump
 
 | L1b | 2026-12-04 | `DCOLYMP\E1184100.BIN`, markers at `0x6068f7c0` (sec2 tail) + `0x604043c0` (gap), `5f7e5ee8fe7952d8…` | **PASS (decisive).** LED ~20 s solid, then a blink every ~0.5 s (same as L0/L1); normal boot. `S2` (`a068f600`): **sec2-tail marker present**, the only 32 B differing from stock, so **patched main-only packages are written and booted**. `G3` (`a0404000`): **no gap marker**, `0xFF` with 4 decayed bits, so **the inter-section gap is NOT loaded at boot**. |
 
+| L2 | 2026-12-04 | `DCOLYMP\E1184100.BIN`, stock main-only restore, `6584511295c4ad72…` (== backup) | **PASS.** Flashed over L1b; normal boot, Setup 4.1, JPEG saves. `S3` (`a068f600`, 512 B) **== stock**: the L1b marker is gone, so **revert from a patched flash is proven** before any code was flashed. |
+
 **Settled by L1b:**
 - The E-M5 II SD updater writes patched main-only packages. **LED: ~20 s solid, then ~2 Hz
   blink = written** (matches upstream's camera-proven E-P7 reading). L0 and L1 were very

@@ -76,6 +76,21 @@ def send_cmd(sock: socket.socket, cmd: str, wait: float, idle: float) -> str:
     return text
 
 
+def send_with_retry(sock: socket.socket, cmd: str, wait: float, idle: float, retries: int = 5) -> str:
+    resp = send_cmd(sock, cmd, wait, idle)
+    is_memop = cmd.startswith(("file memload ", "file memdump "))
+    if is_memop and "status = 0x0000" not in resp:
+        for attempt in range(2, retries + 1):
+            print(f"[retrying #{attempt}: {cmd}]", flush=True)
+            time.sleep(0.4)
+            resp = send_cmd(sock, cmd, wait, idle)
+            if "status = 0x0000" in resp:
+                break
+        if cmd.startswith("file memload ") and "status = 0x0000" not in resp:
+            raise SystemExit(f"ABORT: file memload failed after {retries} attempts: {cmd!r}")
+    return resp
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--host", default="192.168.0.10", help="camera IP (default 192.168.0.10)")
@@ -108,14 +123,7 @@ def main() -> int:
                 print("<<< [wake]", wake.decode("latin1", "replace").strip(), flush=True)
 
         for cmd in a.commands:
-            resp = send_cmd(s, cmd, a.wait, a.idle)
-            if cmd.startswith(("file memload ", "file memdump ")) and "status = 0x0000" not in resp:
-                for attempt in (2, 3):
-                    print(f"[retrying #{attempt}: {cmd}]", flush=True)
-                    time.sleep(0.3)
-                    resp = send_cmd(s, cmd, a.wait, a.idle)
-                    if "status = 0x0000" in resp:
-                        break
+            send_with_retry(s, cmd, a.wait, a.idle)
 
         if a.interactive:
             print("[interactive ready — send commands on stdin, 'quit' to close]", flush=True)
@@ -125,7 +133,7 @@ def main() -> int:
                     continue
                 if cmd.lower() in ("quit", "exit"):
                     break
-                send_cmd(s, cmd, a.wait, a.idle)
+                send_with_retry(s, cmd, a.wait, a.idle)
     return 0
 
 

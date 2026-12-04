@@ -1,0 +1,312 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Decode live Olympus E-M5 Mark II (fw 4.1) OSD framebuffer dumps to PNG.
+
+All 6 OSD VRAM buffers (3 planes x 2 double-buffers, 8-bpp indexed, 896x600
+pitch with 800x600 visible canvas) live at fixed uncached SDRAM addresses on
+E-M5 II 4.1 (verified from 0x6053101f..0x60531082 & 0x60ab0607..0x60ab1bdc):
+
+  0x618c5600 (+0x800): VRAM_INFO structs (+0xa4..+0x103) + all 3 live palettes:
+    - Plane 2 (256-colour main GUI): +0x135 (256 x 4 B: R, G, B, A5)
+    - Plane 1 (32-colour layer):     +0x535 ( 32 x 4 B: R, G, B, A5)
+    - Plane 0 (32-colour layer):     +0x5b5 ( 32 x 4 B: R, G, B, A5)
+  0x615e8500 (+0x200): GPI display state (+0x5c front buf idx, +0x78 hide mask)
+  0xbfcec800 (+0x83400): Plane 2 buf 0 (256-col)
+  0xbfd6fc00 (+0x83400): Plane 2 buf 1 (256-col)
+  0xbfdf3000 (+0x83400): Plane 1 buf 0 (32-col)
+  0xbfe76400 (+0x83400): Plane 1 buf 1 (32-col)
+  0xbfef9800 (+0x83400): Plane 0 buf 0 (32-col)
+  0xbff7cc00 (+0x83400): Plane 0 buf 1 (32-col)
+
+Usage:
+  1. Print read-only U_SHELL dump commands (all <= 29 chars):
+       python cc_profiles/osd_screenshot.py --commands
+  2. Convert dumped files from SD card (e.g. D:\\) to PNGs:
+       python cc_profiles/osd_screenshot.py --src D:\\ --out osd_shots/ --bg photo.jpg
+"""
+import argparse
+import struct
+import zlib
+from pathlib import Path
+
+PITCH = 896
+WIDTH = 800
+HEIGHT = 600
+PLANE_SIZE = PITCH * HEIGHT  # 537,600 = 0x83400
+
+# Fixed addresses on E-M5 II 4.1
+PAL_DUMP_ADDR = 0x618C5600
+PAL_DUMP_LEN = 0x800
+STATE_DUMP_ADDR = 0x615E8500
+STATE_DUMP_LEN = 0x200
+
+PLANE_ADDRS = {
+    (2, 0): 0xBFCEC800,
+    (2, 1): 0xBFD6FC00,
+    (1, 0): 0xBFDF3000,
+    (1, 1): 0xBFE76400,
+    (0, 0): 0xBFEF9800,
+    (0, 1): 0xBFF7CC00,
+}
+
+# Offsets inside the 0x618c5600 (0x800 B) dump
+PAL_OFFSETS = {
+    2: (0x135, 256),
+    1: (0x535, 32),
+    0: (0x5B5, 32),
+}
+
+# GPI layer -> hardware plane mapping (from 0x60de32b8 = [1, 2, 0])
+# Hide mask bits in *(u16*)0x615e8578: bit 0 = layer 0 (plane 1), bit 4 = layer 1 (plane 2), bit 8 = layer 2 (plane 0)
+HIDE_BIT = {1: 0x0001, 2: 0x0010, 0: 0x0100}
+
+
+def default_names(tag: str = "") -> dict[str, str]:
+    """Return short 1-char SD filenames so every decimal-length U_SHELL command stays <= 30 chars.
+
+    E-M5 II `file memdump` parses length in DECIMAL (537600 = 896*600, 2048 = 0x800).
+    With a 1-char filename, `file memdump 2 bfcec800 537600` is exactly 30 chars.
+    For multi-shot captures (--tag 0..9 / A..Z), Plane 2 uses `<tag>` (buf0) and
+    lowercase/alt or paired 1-char names; use `--p2-only` (default) for fast ~2s wheel grabs.
+    """
+    if len(tag) > 1:
+        raise ValueError("--tag must be empty or a single character")
+    if tag:
+        # 1-char filenames for fast Plane 2 double-buffer grabs (buf0 = tag, buf1 = next ASCII or pair)
+        return {
+            "pal": "P",
+            "state": "S",
+            "p2b0": tag,
+            "p2b1": f"{tag}_",
+            "p1b0": "4",
+            "p1b1": "5",
+            "p0b0": "6",
+            "p0b1": "7",
+        }
+    return {
+        "pal": "P",
+        "state": "S",
+        "p2b0": "2",
+        "p2b1": "3",
+        "p1b0": "4",
+        "p1b1": "5",
+        "p0b0": "6",
+        "p0b1": "7",
+    }
+
+
+def print_commands(tag: str = "", all_planes: bool = False) -> None:
+    n = default_names(tag)
+    cmds = [
+        f"file memdump {n['pal']} {PAL_DUMP_ADDR:x} {PAL_DUMP_LEN}",
+        f"file memdump {n['state']} {STATE_DUMP_ADDR:x} {STATE_DUMP_LEN}",
+        f"file memdump {n['p2b0']} {PLANE_ADDRS[(2, 0)]:x} {PLANE_SIZE}",
+        f"file memdump {n['p2b1']} {PLANE_ADDRS[(2, 1)]:x} {PLANE_SIZE}",
+    ]
+    if all_planes:
+        cmds += [
+            f"file memdump {n['p1b0']} {PLANE_ADDRS[(1, 0)]:x} {PLANE_SIZE}",
+            f"file memdump {n['p1b1']} {PLANE_ADDRS[(1, 1)]:x} {PLANE_SIZE}",
+            f"file memdump {n['p0b0']} {PLANE_ADDRS[(0, 0)]:x} {PLANE_SIZE}",
+            f"file memdump {n['p0b1']} {PLANE_ADDRS[(0, 1)]:x} {PLANE_SIZE}",
+        ]
+    print("# Read-only E-M5 II 4.1 OSD screenshot dump commands (decimal lengths, <= 30 chars):")
+    for c in cmds:
+        assert len(c) <= 30, f"Command too long ({len(c)}): {c}"
+        print(c)
+    print(f"\n# Max command length: {max(len(c) for c in cmds)} chars")
+
+
+def write_png_rgba(path: Path, width: int, height: int, rgba: bytes) -> None:
+    """Write an 8-bit RGBA PNG using only the Python standard library."""
+    def chunk(ctype: bytes, data: bytes) -> bytes:
+        crc = zlib.crc32(ctype + data) & 0xFFFFFFFF
+        return struct.pack(">I", len(data)) + ctype + data + struct.pack(">I", crc)
+
+    stride = width * 4
+    raw = bytearray()
+    for y in range(height):
+        raw.append(0)  # filter type None
+        raw.extend(rgba[y * stride : (y + 1) * stride])
+
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", ihdr)
+        + chunk(b"IDAT", zlib.compress(bytes(raw), 6))
+        + chunk(b"IEND", b"")
+    )
+    path.write_bytes(png)
+
+
+def decode_palette(pal_dump: bytes, plane: int) -> list[tuple[int, int, int, int]]:
+    off, count = PAL_OFFSETS[plane]
+    out = []
+    for i in range(count):
+        if off + i * 4 + 4 > len(pal_dump):
+            out.append((255, 0, 255, 0 if i in (0, count - 1) else 255))
+            continue
+        r, g, b, a5 = pal_dump[off + i * 4 : off + i * 4 + 4]
+        # TruePic VII OSD alpha is 5-bit (0..31, or 32 from resetTrans): 0 = transparent, >=31 = opaque.
+        # Clear index is 0xFF (255) on Plane 2 and 0x1F (31) on Planes 0/1 (also a5 == 0).
+        a = 0 if (i == 0 or i == count - 1 or a5 == 0) else min(255, round(a5 * 255 / 31))
+        out.append((r, g, b, a))
+    return out
+
+
+def render_plane(buf: bytes, pal: list[tuple[int, int, int, int]], width: int = WIDTH) -> tuple[bytearray, int, int]:
+    rows = min(HEIGHT, len(buf) // PITCH)
+    rgba = bytearray(width * rows * 4)
+    n_vis = 0
+    max_idx = len(pal) - 1
+    out_i = 0
+    for y in range(rows):
+        row = buf[y * PITCH : y * PITCH + width]
+        for idx in row:
+            r, g, b, a = pal[idx] if idx <= max_idx else (255, 0, 255, 255)
+            rgba[out_i] = r
+            rgba[out_i + 1] = g
+            rgba[out_i + 2] = b
+            rgba[out_i + 3] = a
+            if a:
+                n_vis += 1
+            out_i += 4
+    return rgba, n_vis, rows
+
+
+def alpha_over(dst: bytearray, src: bytearray) -> None:
+    """Porter-Duff src-over-dst compositing in place (8-bit RGBA)."""
+    for i in range(0, len(dst), 4):
+        sa = src[i + 3]
+        if sa == 0:
+            continue
+        if sa == 255:
+            dst[i : i + 4] = src[i : i + 4]
+            continue
+        da = dst[i + 3]
+        inv_sa = 255 - sa
+        out_a = sa + (da * inv_sa + 127) // 255
+        if out_a == 0:
+            continue
+        dst[i] = (src[i] * sa + dst[i] * da * inv_sa // 255 + out_a // 2) // out_a
+        dst[i + 1] = (src[i + 1] * sa + dst[i + 1] * da * inv_sa // 255 + out_a // 2) // out_a
+        dst[i + 2] = (src[i + 2] * sa + dst[i + 2] * da * inv_sa // 255 + out_a // 2) // out_a
+        dst[i + 3] = out_a
+
+
+def load_background(bg_path: Path, width: int, height: int) -> bytearray:
+    from PIL import Image, ImageOps  # optional; only needed when --bg is given
+
+    im = Image.open(bg_path).convert("RGBA")
+    im = ImageOps.fit(im, (width, height), method=Image.Resampling.LANCZOS)
+    return bytearray(im.tobytes())
+
+
+def decode_dumps(
+    src_dir: Path,
+    out_dir: Path,
+    tag: str = "",
+    bg_path: Path | None = None,
+    buf_override: int | None = None,
+    z_order: tuple[int, ...] = (1, 2, 0),
+    full_pitch: bool = False,
+) -> None:
+    n = default_names(tag)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    pal_dump = (src_dir / n["pal"]).read_bytes()
+    state_path = src_dir / n["state"]
+    if state_path.exists():
+        state_dump = state_path.read_bytes()
+        front_idx = state_dump[0x5C] & 1
+        hide_mask = struct.unpack_from("<H", state_dump, 0x78)[0]
+    else:
+        front_idx = 0
+        hide_mask = 0
+
+    print(f"GPI state: front_buf={front_idx}, hide_mask=0x{hide_mask:04x}")
+    # Print VRAM_INFO table from 0x618c56a4 (+0xa4)
+    for slot in range(6):
+        pdata, pid, w, h = struct.unpack_from("<IIHH", pal_dump, 0xA4 + slot * 16)
+        print(f"  VRAM_INFO[{slot}]: pData=0x{pdata:08x} plane={pid} {w}x{h}")
+
+    width = PITCH if full_pitch else WIDTH
+    selected_buf = front_idx if buf_override is None else buf_override
+
+    plane_rgba: dict[int, bytearray] = {}
+    out_h = HEIGHT
+    for plane in (0, 1, 2):
+        pal = decode_palette(pal_dump, plane)
+        opaque_colors = sum(1 for _, _, _, a in pal if a > 0)
+        key = f"p{plane}b{selected_buf}"
+        alt_key = f"p{plane}b{selected_buf ^ 1}"
+        f = src_dir / n[key]
+        if not f.exists():
+            print(f"  Plane {plane} (buf {selected_buf}): file {f.name} not found, skipping")
+            continue
+        buf = f.read_bytes()
+        rgba, n_vis, rows = render_plane(buf, pal, width=width)
+        out_h = min(out_h, rows)
+        # Also inspect alternate buffer in case the screen just flipped
+        f_alt = src_dir / n[alt_key]
+        alt_vis = -1
+        if f_alt.exists():
+            alt_rgba, alt_vis, alt_rows = render_plane(f_alt.read_bytes(), pal, width=width)
+            write_png_rgba(out_dir / f"plane{plane}_buf{selected_buf ^ 1}.png", width, alt_rows, alt_rgba)
+        hidden = bool(hide_mask & HIDE_BIT[plane])
+        print(
+            f"  Plane {plane} (buf {selected_buf}, hidden={hidden}, pal_colors={opaque_colors}, {width}x{rows}): "
+            f"visible_px={n_vis} (other_buf={alt_vis})"
+        )
+        write_png_rgba(out_dir / f"plane{plane}_buf{selected_buf}.png", width, rows, rgba)
+        if not hidden and n_vis > 0:
+            plane_rgba[plane] = rgba
+
+    comp = bytearray(width * out_h * 4)
+    for plane in z_order:
+        if plane in plane_rgba:
+            alpha_over(comp, plane_rgba[plane][: len(comp)])
+    write_png_rgba(out_dir / "osd_overlay.png", width, out_h, comp)
+
+    black = bytearray([0, 0, 0, 255] * (width * out_h))
+    alpha_over(black, comp)
+    write_png_rgba(out_dir / "osd_black.png", width, out_h, black)
+
+    if bg_path is not None:
+        bg = load_background(bg_path, width, out_h)
+        alpha_over(bg, comp)
+        write_png_rgba(out_dir / "osd_composite.png", width, out_h, bg)
+
+    print(f"Wrote PNGs to {out_dir}")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="E-M5 II 4.1 OSD VRAM screenshot decoder")
+    ap.add_argument("--commands", action="store_true", help="Print U_SHELL file memdump commands")
+    ap.add_argument("--tag", default="", help="Optional 1-char filename prefix (e.g. A, B) for multiple captures")
+    ap.add_argument("--src", type=Path, help="Directory containing dumped files (e.g. D:\\)")
+    ap.add_argument("--out", type=Path, default=Path("osd_shots"), help="Output directory for PNGs")
+    ap.add_argument("--bg", type=Path, help="Optional background JPEG/PNG to composite the OSD over")
+    ap.add_argument("--buf", type=int, choices=(0, 1), help="Override double-buffer index (0 or 1)")
+    ap.add_argument("--z-order", default="1,2,0", help="Bottom-to-top plane composite order (default: 1,2,0)")
+    ap.add_argument("--full-pitch", action="store_true", help="Export full 896x600 pitch instead of 800x600")
+    args = ap.parse_args()
+
+    if args.commands:
+        print_commands(args.tag)
+        return
+    if not args.src:
+        ap.error("Provide --commands or --src <dir>")
+    z_order = tuple(int(x) for x in args.z_order.split(","))
+    decode_dumps(
+        args.src,
+        args.out,
+        tag=args.tag,
+        bg_path=args.bg,
+        buf_override=args.buf,
+        z_order=z_order,
+        full_pitch=args.full_pitch,
+    )
+
+
+if __name__ == "__main__":
+    main()

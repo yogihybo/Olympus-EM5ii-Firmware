@@ -2785,3 +2785,96 @@ pool_gate_hook:
 .Lpg_next:
 	jmp	POOL_MODE_NEXT               /* 0x60520b3c: stock chain continues */
 pool_end:
+
+/* ==========================================================================
+ * Entry stubs for the pipeline hooks (ladder L6b-L6d, notes/23).
+ *
+ * The 8 pipeline hook bodies live in sections the boot loads AFTER their
+ * sites (load 4-6 vs 2-3); the flashed L6 hung Live View at boot. Each site
+ * now jumps to a stub in a section loaded no later than the site, placed in a
+ * reclaimed debug-shell help string (build_and_patch truncates the string).
+ * A stub tests the LOOKS.BIN pointer's top byte (btst, no register; .bss is 0
+ * at boot): 0 -> replay the site's original instructions exactly (branches
+ * re-encoded) and continue stock; set -> jmp to the real hook, by which time
+ * every section is loaded. Registers and stack are untouched before the
+ * replay/jump; flags are recomputed by the replayed instructions.
+ * ========================================================================== */
+	.section .stub3,"ax"
+	.global	req_mode_stub, job_init_stub, gr_alloc_stub, gr_wl_stub
+	.global	gr_wl2_stub, gr_sel_stub, gr_comb_stub, stub3_end
+req_mode_stub:                               /* site 0x604ab138 (8 B) */
+	btst	0x80,(BSS_PACK_PTR_HI)
+	beq	1f
+	jmp	req_mode_hook
+1:	movhu	(a3),d0
+	mov	8,a2
+	add	a1,a2
+	movhu	d0,(a2)
+	jmp	REQ_MODE_RESUME
+
+job_init_stub:                               /* site 0x604a9ff7 (9 B) */
+	btst	0x80,(BSS_PACK_PTR_HI)
+	beq	1f
+	jmp	job_init_hook
+1:	movbu	(a2),d0
+	cmp	1,d0
+	bne	2f
+	jmp	JOB_INIT_ART_ENTER
+2:	jmp	JOB_INIT_SKIP
+
+gr_alloc_stub:                               /* site 0x604ae733 (8 B) */
+	btst	0x80,(BSS_PACK_PTR_HI)
+	beq	1f
+	jmp	gr_alloc_hook
+1:	cmp	0x01010068,d0
+	bne	2f
+	jmp	GR_ALLOC_HIT
+2:	jmp	GR_ALLOC_NEXT
+
+gr_wl_stub:                                  /* site 0x604ad605 (8 B) */
+	btst	0x80,(BSS_PACK_PTR_HI)
+	beq	1f
+	jmp	gr_wl_hook
+1:	cmp	0x01010068,d1
+	bcc	2f
+	jmp	GR_WL_DEFAULT
+2:	jmp	GR_WL_HASH
+
+gr_wl2_stub:                                 /* site 0x604ad9b7 (8 B) */
+	btst	0x80,(BSS_PACK_PTR_HI)
+	beq	1f
+	jmp	gr_wl2_hook
+1:	cmp	0x01010068,d1
+	bcc	2f
+	jmp	GR_WL2_DEFAULT
+2:	jmp	GR_WL2_HASH
+
+gr_sel_stub:                                 /* site 0x604e35d3 (8 B) */
+	btst	0x80,(BSS_PACK_PTR_HI)
+	beq	1f
+	jmp	gr_sel_hook
+1:	cmp	0x01010068,d0
+	bne	2f
+	jmp	GR_SEL_STOCK
+2:	jmp	GR_SEL_NEXT
+
+gr_comb_stub:                                /* site 0x604d2406 (8 B) */
+	btst	0x80,(BSS_PACK_PTR_HI)
+	beq	1f
+	jmp	gr_comb_hook
+1:	extbu	d0
+	cmp	1,d0
+	blt	2f
+	jmp	GR_COMB_RANGE
+2:	jmp	GR_COMB_DEFAULT
+stub3_end:
+
+	.section .stub2,"ax"
+	.global	nr_get_stub, stub2_end
+nr_get_stub:                                 /* site 0x6023fb30 (7 B), site load 2 */
+	btst	0x80,(BSS_PACK_PTR_HI)
+	beq	1f
+	jmp	nr_get_hook
+1:	call	PROP_GET,[d2,d3],12
+	jmp	NR_GET_RESUME
+stub2_end:

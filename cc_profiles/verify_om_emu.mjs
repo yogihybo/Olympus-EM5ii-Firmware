@@ -1575,8 +1575,9 @@ function runBloomCombiner(img, { combId, mode, hue, vivid = 0, packBytes = looks
 
 // 7f. req_mode_hook @ 0x604ab138 inside sub_604ab128
 {
-  const runReqHdr = (cat, subcat, mode) => {
+  const runReqHdr = (cat, subcat, mode, packPtr = PHY_BUF_UNC) => {
     const mem = setupMachine(patchedImg);
+    mem.w32(BSS_PACK_PTR, packPtr);             // entry stub (L6b): real hook only once LOOKS.BIN loaded
     const JOB = 0x61910000, REQ = 0x61918000, SP0 = 0x61a00000, STOP = 0x61b00000;
     mem.w8(JOB + 12, cat); mem.w8(JOB + 13, subcat); mem.w16(JOB + 14, mode); mem.w16(JOB + 20, 0x0002);
     C.resetCpu(5000);
@@ -1590,6 +1591,10 @@ function runBloomCombiner(img, { combId, mode, hue, vivid = 0, packBytes = looks
   check('req_mode_hook @ 0x604ab138: promoted CC (job[12]=1, mode=9) -> REQ[8..11]=(0, 9); stock Art (1,2,104) untouched',
         rCc.catSub === 0 && rCc.modeOut === 9 && rAf.catSub === 0x0201 && rAf.modeOut === 104,
         `cc=(0x${rCc.catSub.toString(16)},${rCc.modeOut}) af=(0x${rAf.catSub.toString(16)},${rAf.modeOut})`);
+  const rCcBoot = runReqHdr(1, 0, 9, 0);
+  check('req_mode entry stub before LOOKS.BIN (pack pointer 0): CC takes the STOCK path, REQ[8..9] = job[12..13]',
+        rCcBoot.catSub === 0x0001 && rCcBoot.modeOut === 9,
+        `cc=(0x${rCcBoot.catSub.toString(16)},${rCcBoot.modeOut})`);
 }
 
 // 7g. pool_mode_hook @ 0x60520b34 inside sub_6052090d (Color Creator -> Pool Mode 1 / 196.65 MB)

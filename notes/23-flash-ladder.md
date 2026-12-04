@@ -37,9 +37,9 @@ partitions are never touched, notes/11). "Before first half-press" = code that r
 | L5 | + **UI/EXIF** (hooks 8, 9, 9b) | OSD GetString / wheel label in every menu draw, incl. boot UI | 5,564 | `ed486c0aa0522f5e…` |
 | L6 | + pipeline (hooks 10–17) — **FAILED on camera** (LV hang at boot, see log); replaced by L6a–L6d | — | 5,628 | `750e713c3d4c6428…` |
 | L6a | + **gated pool hook** (hook 18 v2, `pool_gate_hook` in the sec2 tail) | runs inside SDRAM pool init during boot, but with no `LOOKS.BIN` loaded it takes the **stock** path; Color Creator gets the 196 MB pool on the next Picture Mode change after the half-press | 5,600 | `cfdc47f8c1685575…` (supersedes ungated `fef50591…`, never flashed) |
-| L6b | + **NR override, REQ mode keeper** (hooks 16, 17) | `req_mode_hook` on every Color Creator job, **not gated on `LOOKS.BIN`** | 5,587 | `c94ec52f598a64a9…` |
-| L6c | + **job ctor, grain alloc, worklists** (hooks 14, 10, 11, 15) | per LV job, stock until `LOOKS.BIN` loads | 5,620 | `06aa513263067ba8…` |
-| L6d | + **grain selector, combiner** (hooks 12, 13) = full RAM-tested Tier 2 set | per LV frame, stock until `LOOKS.BIN` loads | 5,636 | `af69d359081fdc63…` (= notes/21 Tier 2 fingerprint) |
+| L6b | + **NR override, REQ mode keeper** (hooks 16, 17) via entry stubs | stubs: one bit test, stock until `LOOKS.BIN` loads | — | `d42c8641772a0161…` |
+| L6c | + **job ctor, grain alloc, worklists** (hooks 14, 10, 11, 15) via entry stubs | stubs: stock until `LOOKS.BIN` loads | — | `2cc5d95acc857ba8…` |
+| L6d | + **grain selector, combiner** (hooks 12, 13) via entry stubs = full Tier 2 set | stubs: stock until `LOOKS.BIN` loads | — | `ddeded0cad3e0fd0…` |
 | L7 | + **plugin layer** — **BLOCKED** (gap not boot-loaded, L1b); `flash_ladder.py` refuses to emit it | `pl_post` per HLS event | 6,011 | `fb908ee67e65d84e…` |
 
 Code caves are written from L3 on, but cave code only runs once a hook site jumps in. In L3–L6,
@@ -192,6 +192,29 @@ load 3 ≈ 14.1 KB**. Picks:
 Build rule for a reclaimed string: the stock bytes must match exactly, its start may be
 referenced only by the known print sites, nothing may point inside (re-scanned at build), and
 the kept prefix must contain no `%`.
+
+### Entry stubs implemented (2026-12-05) — L6b–L6d cleared
+
+- `.stub3` (214 B, 7 stubs) at `0x605f62f0` in the reclaimed `avm` help string (load 3);
+  `.stub2` (26 B, `nr_get`) at `0x603b9e84` in the reclaimed `api dbghist` help string
+  (load 2). The strings are truncated to `"avm
+"` / `"api
+"` + NUL. The build checks the
+  stock string bytes and that the print site loads exactly that start; `flash_ladder.py`
+  re-scans the stock image (every byte offset, both aliases): 0 pointers into the freed
+  parts, both starts still referenced.
+- Each stub: `btst 0x80,(0xa1c18aff)` (LOOKS.BIN pointer top byte) → 0: replay the site's
+  original instructions (branches re-encoded) and resume stock; set: `jmp` to the real hook
+  (all sections are loaded by then). `req_mode` therefore no longer changes REQ before the
+  looks load (it only mattered for promoted jobs, which need the pack).
+- `verify_stubs.mjs` (image read-only): per hook 3,072 cases (edge values around each
+  compare constant + random registers/memory): **stock-equivalent exit pc, registers, flags
+  and memory before LOOKS.BIN, 8/8**; with the pack set the real hook is reached with all
+  registers intact, 8/8. Flags after the `nr_get` getter call are dead in stock (only moves,
+  then `clr d1`), so the stand-in getter returns fixed flags.
+- Load-order audit now decodes each site's real jump target: **L0–L6d cleared**; port suite
+  122/122 (new pre-LOOKS `req_mode` check), plugin 24/24, pool hook equivalence PASS.
+- L6b–L6d hook sets are unchanged from the failed L6 apart from the stubs and the pool gate.
 
 ### Can om-emu reproduce the L6 hang? No (2026-12-05)
 

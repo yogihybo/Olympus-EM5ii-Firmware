@@ -83,6 +83,11 @@ EXIT_CLEAR_DIRTY  = 0x604df2f5;  /* add 100,a2; clear bit; ret                  
 BSS_LATCH         = 0xa1c18afb;
 BSS_PACK_PTR      = 0xa1c18afc;
 BSS_PACK_PTR_HI   = 0xa1c18aff;  /* top byte of pack_ptr: 0 at boot, 0xa1.. once LOOKS.BIN is loaded */
+/* Entry stubs in reclaimed debug-shell help strings (notes/23), kept prefix + NUL first:
+ *   load 3: "avm debug print tools ..." 0x605f62eb..0x605f66d2 (NUL) -> "avm\n" NUL, stubs @ 0x605f62f0
+ *   load 2: "api dbghist size <val> ..." 0x603b9e7c..0x603b9eef (NUL) -> "api\n" NUL, stub @ 0x603b9e84 */
+STUB3_BASE        = 0x605f62f0;
+STUB2_BASE        = 0x603b9e84;
 POOL_BASE         = 0x6068f790;  /* sec2 free tail: 0x6068f790..0x6068f800 (112 B), same section as the pool site */
 
 BLOB_BASE         = 0x603f8128;  /* sec1 free tail: 0x603f8128..0x603f8800 (1752 B) */
@@ -108,6 +113,12 @@ SECTIONS
   .tier2 : { *(.tier2) }
   . = TIER2B_BASE;
   .tier2b : { *(.tier2b) }
+  . = STUB3_BASE;
+  .stub3 : { *(.stub3) }
+  ASSERT(. <= 0x605f66c0, ".stub3 overflows the reclaimed avm help string")
+  . = STUB2_BASE;
+  .stub2 : { *(.stub2) }
+  ASSERT(. <= 0x603b9ee0, ".stub2 overflows the reclaimed api help string")
   . = POOL_BASE;
   .pool : { *(.pool) }
   ASSERT(. <= 0x6068f800, ".pool overflows the sec2 free tail")

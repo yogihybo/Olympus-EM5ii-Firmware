@@ -35,6 +35,10 @@ echo "== plugin layer: build hello PLUGIN.BIN + verify loader with the image map
 bash plugin/build.sh
 node cc_profiles/verify_plugin.mjs
 
+echo "== entry stubs + gated pool hook: stock-equivalent before LOOKS.BIN, real hooks after =="
+node cc_profiles/verify_stubs.mjs
+node cc_profiles/verify_pool_hook.mjs cc_profiles/build/00_0100_40300020.cc.patched.bin
+
 echo "== bonus: OE container round-trip check (verify only, writes nothing) =="
 python -I encode/repack.py \
   --image firmware/OLY_E_118_4100_0000_0000.BIN \

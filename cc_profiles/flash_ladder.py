@@ -66,11 +66,11 @@ STEPS = [
      "+ gated pool hook (hook 18 v2): stock at boot, 196 MB on a mode change after LOOKS loads",
      "pool_gate_hook in SDRAM pool init at power-on: one bit test, then the stock path (pack pointer 0)"),
     ("L6b", "code", "core,tone,ui,pool,nrreq", "+ NR override + REQ mode keeper (hooks 16, 17)",
-     "req_mode_hook on every Color Creator job (NOT gated on LOOKS.BIN); nr_get gated"),
+     "entry stubs (load 2/3): one bit test, then the stock instructions until LOOKS.BIN loads"),
     ("L6c", "code", "core,tone,ui,pool,nrreq,jobwl", "+ job ctor, grain alloc, worklists (hooks 14, 10, 11, 15)",
-     "job ctor / alloc / worklist hooks per LV job, stock until LOOKS loads"),
+     "entry stubs (load 3): one bit test, then the stock instructions until LOOKS.BIN loads"),
     ("L6d", "code", "core,tone,ui,pool,nrreq,jobwl,comb", "+ grain selector, combiner (hooks 12, 13): full RAM-tested set",
-     "combiner hooks per LV frame, stock until LOOKS loads"),
+     "entry stubs (load 3): one bit test, then the stock instructions until LOOKS.BIN loads"),
     ("L7", "code", "core,tone,ui,pool,nrreq,jobwl,comb,plug",
      "+ plugin layer [BLOCKED: .plug sits in the gap, which boot never loads (L1b)]",
      "pl_post gate on every HLS event"),
@@ -138,14 +138,49 @@ def load_index(addr):
     return 99
 
 
-def load_order_audit(hooks, syms):
+def site_target(payload, site):
+    """Where the patched site actually transfers to (jmp d32, or the jump-table word)."""
+    o = site - BASE
+    if payload[o] == 0xDC:
+        return (site + int.from_bytes(payload[o + 1:o + 5], "little", signed=True)) & 0xFFFFFFFF
+    return int.from_bytes(payload[o:o + 4], "little")
+
+
+def load_order_audit(hooks, payload):
     bad = []
     for h in hooks:
-        site, sym = HOOK_SITES[h]
-        s, c = load_index(site), load_index(int(syms[sym], 16))
+        site, _sym = HOOK_SITES[h]
+        tgt = site_target(payload, site)
+        s, c = load_index(site), load_index(tgt)
         if c > s and h not in LOAD_ORDER_EXCEPT:
-            bad.append(f"{h}: site loads {s}, code loads {c}")
+            bad.append(f"{h}: site loads {s}, target {tgt:#x} loads {c}")
     return bad
+
+
+# Reclaimed help strings (must match build_and_patch.RECLAIM): (start, length, kept prefix length)
+RECLAIM = [(0x605F62EB, 999, 4), (0x603B9E7C, 115, 4)]
+
+
+def reclaim_audit(stock):
+    """No 32-bit value at any byte offset of the stock image (either alias) may
+    point into a reclaimed string's freed part; its start must be referenced."""
+    import struct as _s
+    lo_hi = [(st + kp + 1, st + ln) for st, ln, kp in RECLAIM]
+    starts = {st: 0 for st, _, _ in RECLAIM}
+    inside = []
+    for shift in range(4):
+        n = (len(stock) - shift) // 4
+        for i, (v,) in enumerate(_s.iter_unpack("<I", stock[shift:shift + 4 * n])):
+            if (v >> 29) not in (3, 5):
+                continue
+            c = v & 0x1FFFFFFF | 0x60000000
+            if c in starts:
+                starts[c] += 1
+            for lo, hi in lo_hi:
+                if lo <= c < hi:
+                    inside.append(f"{BASE + shift + 4 * i:#x} -> {c:#x}")
+    missing = [f"{st:#x}" for st, k in starts.items() if k == 0]
+    return inside, missing
 
 
 def store_audit():
@@ -184,13 +219,18 @@ def main() -> int:
     restore = repack.reconstruct([official0])
     assert repack.decode(repack.encode(stock)) == stock and official0.payload == stock
 
+    rc_inside, rc_missing = reclaim_audit(stock)
+    print(f"reclaimed help strings: {'PASS' if not rc_inside and not rc_missing else 'FAIL'}  "
+          f"({len(rc_inside)} pointers into freed parts; starts unreferenced: {rc_missing or 'none'})")
+    for l in rc_inside[:8]:
+        print("   ", l)
     bad_stores = store_audit()
     print(f"static store audit: {'PASS' if not bad_stores else 'FAIL'}  "
           f"({len(bad_stores)} absolute stores into image)")
     for l in bad_stores:
         print("   ", l)
 
-    ok_all = not bad_stores
+    ok_all = not bad_stores and not rc_inside and not rc_missing
     report = []
     refs = {}
     steps = [s for s in STEPS if not a.step or s[0] in a.step]
@@ -222,7 +262,7 @@ def main() -> int:
             chk(f"every changed byte equals the {refname}", not diffs,
                 f"{len(diffs)} mismatches" + (f", first {BASE + diffs[0]:#x}" if diffs else ""))
         if kind == "code":
-            lo_bad = load_order_audit(man["hooks_applied"], man["symbols"])
+            lo_bad = load_order_audit(man["hooks_applied"], payload)
             chk("boot load order: no hook jumps into a later-loaded section (upstream lesson 5)",
                 not lo_bad, "; ".join(lo_bad))
         cont = container_for(payload)

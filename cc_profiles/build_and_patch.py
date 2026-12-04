@@ -31,6 +31,13 @@ PLUG_CLAIM = (0x60404000, 0x60404400)
 # Gated pool hook (hook 18 v2) in the unused sec2 free tail, same section as its site
 POOL_BASE = 0x6068F790
 POOL_END = 0x6068F800
+# Reclaimed debug-shell help strings (notes/23): (string start, stock length to NUL,
+#  stock head, print site that loads it with `mov imm32,a0`, kept prefix, stub section, base)
+RECLAIM = [
+    (0x605F62EB, 999, b"avm debug print tools", 0x60486DBD, b"avm" + bytes((10,)), ".stub3", 0x605F62F0),
+    (0x603B9E7C, 115, b"api dbghist size <val>", 0x602C9EDC, b"api" + bytes((10,)), ".stub2", 0x603B9E84),
+]
+STUB_GROUPS = {"nrreq", "jobwl", "comb"}
 PLUG_BASE = PLUG_CLAIM[0] + 16
 PLUG_END = PLUG_CLAIM[1] - 16
 
@@ -235,7 +242,9 @@ def main() -> int:
                  "gr_wl_hook", "gr_wl2_hook", "gr_sel_hook", "gr_comb_hook",
                  "job_init_hook", "req_mode_hook", "pool_mode_hook", "nr_get_hook", "bw_expand", "tier2_end",
                  "builder", "gain_ptrs", "gain_data", "blob_end", "penf_end",
-                 "pl_post", "pl_api", "api_prop_get", "plug_end", "hls_exit", "pool_gate_hook", "pool_end"):
+                 "pl_post", "pl_api", "api_prop_get", "plug_end", "hls_exit", "pool_gate_hook", "pool_end",
+                 "nr_get_stub", "req_mode_stub", "job_init_stub", "gr_alloc_stub", "gr_wl_stub",
+                 "gr_wl2_stub", "gr_sel_stub", "gr_comb_stub", "stub2_end", "stub3_end"):
         if need not in syms:
             sys.exit(f"missing symbol {need} in {a.elf}")
 
@@ -246,6 +255,7 @@ def main() -> int:
     tier2b_addr, tier2b_bytes = secs[".tier2b"]
     plug_addr, plug_bytes = secs[".plug"]
     pool_addr, pool_bytes = secs[".pool"]
+    stub_secs = {name: secs[name] for name in (".stub2", ".stub3")}
     assert pool_addr == POOL_BASE and syms["pool_gate_hook"] == POOL_BASE
     assert POOL_BASE + len(pool_bytes) <= POOL_END, f".pool {len(pool_bytes)} B overruns the sec2 tail"
     assert plug_addr == PLUG_BASE and syms["pl_post"] == PLUG_BASE
@@ -361,14 +371,14 @@ def main() -> int:
         "exif":     (EXIF_HOOK, EXIF_ORIG, jmp_d32(EXIF_HOOK, syms["exif_hook"], 7)),
         "osd":      (OSD_HOOK, OSD_ORIG, jmp_d32(OSD_HOOK, syms["osd_name_hook"], 6)),
         "wheel":    (WHEEL_HOOK, WHEEL_ORIG, jmp_d32(WHEEL_HOOK, syms["cc_wheel_hook"], 6)),
-        "gr_alloc": (GR_ALLOC_HOOK, GR_ALLOC_ORIG, jmp_d32(GR_ALLOC_HOOK, syms["gr_alloc_hook"], 8)),
-        "gr_wl":    (GR_WL_HOOK, GR_WL_ORIG, jmp_d32(GR_WL_HOOK, syms["gr_wl_hook"], 8)),
-        "gr_sel":   (GR_SEL_HOOK, GR_SEL_ORIG, jmp_d32(GR_SEL_HOOK, syms["gr_sel_hook"], 8)),
-        "gr_comb":  (GR_COMB_HOOK, GR_COMB_ORIG, jmp_d32(GR_COMB_HOOK, syms["gr_comb_hook"], 8)),
-        "job_init": (JOB_INIT_HOOK, JOB_INIT_ORIG, jmp_d32(JOB_INIT_HOOK, syms["job_init_hook"], 9)),
-        "gr_wl2":   (GR_WL2_HOOK, GR_WL2_ORIG, jmp_d32(GR_WL2_HOOK, syms["gr_wl2_hook"], 8)),
-        "nr_get":   (NR_GET_HOOK, NR_GET_ORIG, jmp_d32(NR_GET_HOOK, syms["nr_get_hook"], 7)),
-        "req_mode": (REQ_MODE_HOOK, REQ_MODE_ORIG, jmp_d32(REQ_MODE_HOOK, syms["req_mode_hook"], 8)),
+        "gr_alloc": (GR_ALLOC_HOOK, GR_ALLOC_ORIG, jmp_d32(GR_ALLOC_HOOK, syms["gr_alloc_stub"], 8)),
+        "gr_wl":    (GR_WL_HOOK, GR_WL_ORIG, jmp_d32(GR_WL_HOOK, syms["gr_wl_stub"], 8)),
+        "gr_sel":   (GR_SEL_HOOK, GR_SEL_ORIG, jmp_d32(GR_SEL_HOOK, syms["gr_sel_stub"], 8)),
+        "gr_comb":  (GR_COMB_HOOK, GR_COMB_ORIG, jmp_d32(GR_COMB_HOOK, syms["gr_comb_stub"], 8)),
+        "job_init": (JOB_INIT_HOOK, JOB_INIT_ORIG, jmp_d32(JOB_INIT_HOOK, syms["job_init_stub"], 9)),
+        "gr_wl2":   (GR_WL2_HOOK, GR_WL2_ORIG, jmp_d32(GR_WL2_HOOK, syms["gr_wl2_stub"], 8)),
+        "nr_get":   (NR_GET_HOOK, NR_GET_ORIG, jmp_d32(NR_GET_HOOK, syms["nr_get_stub"], 7)),
+        "req_mode": (REQ_MODE_HOOK, REQ_MODE_ORIG, jmp_d32(REQ_MODE_HOOK, syms["req_mode_stub"], 8)),
         "pool_mode": (POOL_MODE_HOOK, POOL_MODE_ORIG, jmp_d32(POOL_MODE_HOOK, syms["pool_gate_hook"], 8)),
     }
     assert sorted(hooks) == sorted(h for g in HOOK_GROUPS.values() for h in g)
@@ -388,6 +398,18 @@ def main() -> int:
                            (TIER2_BASE, tier2_blob), (TIER2B_BASE, tier2b_blob)):
             img[base - BASE:base - BASE + len(data)] = data
             regions.append((base, len(data)))
+    if STUB_GROUPS & set(groups):
+        for start, length, head, site, prefix, sec, base in RECLAIM:
+            sb = bytes(img[start - BASE:start - BASE + length + 1])
+            assert sb.startswith(head) and sb[length] == 0 and 0 not in sb[:length], f"{start:#x} not the stock help string"
+            assert bytes(img[site - BASE:site - BASE + 6]) == bytes((0xFC, 0xDC)) + struct.pack("<I", start), f"{site:#x} does not load {start:#x}"
+            assert b"%" not in prefix
+            addr, code = stub_secs[sec]
+            assert addr == base and start + len(prefix) + 1 <= base and base + len(code) <= start + length, sec
+            img[start - BASE:start - BASE + len(prefix) + 1] = prefix + bytes(1)
+            img[base - BASE:base - BASE + len(code)] = code
+            regions.append((start, len(prefix) + 1))
+            regions.append((base, len(code)))
     if "pool" in groups:
         assert set(img[POOL_BASE - BASE:POOL_END - BASE]) == {0xFF}, "sec2 tail not free"
         img[POOL_BASE - BASE:POOL_BASE - BASE + len(pool_bytes)] = pool_bytes
@@ -450,6 +472,7 @@ def main() -> int:
             "job_init_hook", "req_mode_hook", "pool_mode_hook", "nr_get_hook", "bw_expand", "tier2_end",
             "builder", "gain_ptrs", "gain_data", "blob_end",
             "pl_post", "pl_load_plugin", "pl_api", "api_prop_get", "plug_end", "hls_exit", "pool_gate_hook",
+            "nr_get_stub", "req_mode_stub", "job_init_stub", "gr_alloc_stub", "gr_wl_stub", "gr_wl2_stub", "gr_sel_stub", "gr_comb_stub",
         )},
         "plug_claim": [hex(PLUG_CLAIM[0]), hex(PLUG_CLAIM[1])],
         "plug_bytes": len(plug_bytes),

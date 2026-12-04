@@ -99,6 +99,15 @@ Code caves are written from L3 on, but cave code only runs once a hook site jump
 
 | L5 | 2026-12-05 | `DCOLYMP\E1184100.BIN`, + UI/EXIF (hooks 8, 9, 9b), `ed486c0aa0522f5e…` | **PASS.** User: flashed and "working well"; **multiple clean power cycles, all menus clean, look name visible in the Super Control Panel** and on the wheel. EXIF read from the JPEGs (makernote `0x0532` for the slot): `PC050066` CC 3/0 → ImageDescription `Cl. Chrome`, UserComment `Caduceus Cl. Chrome`; `PC050067` CC 1/0 → `Velvia` / `Caduceus Velvia`; `PC050068` CC 1/−4 (B&W) → `Acros` / `Caduceus Acros`. Control `PC040063` (L4, no EXIF hook): stock `OLYMPUS DIGITAL CAMERA`, empty UserComment. |
 
+| L6 | 2026-12-05 | `DCOLYMP\E1184100.BIN`, + pipeline (hooks 10–17, no pool hook 18), `750e713c3d4c6428…` | **FAIL — hard crash / hang.** After flashing: shutter mechanism sound but **LCD stays blank** (Live View never comes up). No L6 JPEGs were written, so it fails before any capture. **Recovered:** battery out → card with only the stock main-only restore (`6584511295c4ad72…`) → OK held at power-on → ~20 s solid + ~2 Hz blink → camera back to stock. **This proves SD recovery works on the E-M5 II from a firmware that cannot start Live View.** |
+
+**L6 lead (notes/19 §Tier 2 fixes).** With Color Creator selected, the camera boots in SDRAM
+Pool Mode 2 (73.75 MB); multi-pass grain + bloom then waits forever in `0x60532634..0x605326df`.
+Hook 18 (`pool_mode_hook`, L8) is what selects the 196 MB pool for `mode == 9`, and **every RAM
+test had hooks 10–17 and 18 present together**. Splitting 18 off into L8 created an
+untested combination. Next: identify which of hooks 10–17 acts before the first half-press
+(i.e. without `LOOKS.BIN`) and/or without pool mode 1, then re-cut the groups.
+
 **Settled by L1b:**
 - The E-M5 II SD updater writes patched main-only packages. **LED: ~20 s solid, then ~2 Hz
   blink = written** (matches upstream's camera-proven E-P7 reading). L0 and L1 were very

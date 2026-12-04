@@ -30,13 +30,13 @@ partitions are never touched, notes/11). "Before first half-press" = code that r
 | Step | Package | Before first half-press | Changed B | main-only SHA-256 |
 |---|---|---|---:|---|
 | L0 | stock block 0 (restore round trip) | stock | 0 | `6584511295c4ad72…` |
-| L1 | stock + 32-B marker at `0x604043c0` (gap claim), **no code** | nothing new | 32 | `46e5d34125c3b119…` |
+| L1 (L1b) | stock + 32-B markers at `0x6068f7c0` (sec2 tail) and `0x604043c0` (gap), **no code** | nothing new | 64 | `5f7e5ee8fe7952d8…` |
 | L2 | stock block 0 again (revert from a patched flash) | stock | 0 | `6584511295c4ad72…` |
 | L3 | + **core** (hooks 1–5: LOOKS loader, chroma, 12-sector, WB, matrix) | `hls_hook` per HLS event; colour hooks per LV frame | 5,536 | `88d7d7670b98cfe0…` |
 | L4 | + **tone** (hooks 6–7) | gamma/tone per LV frame | 5,546 | `31927ad0c35d6a1f…` |
 | L5 | + **UI/EXIF** (hooks 8, 9, 9b) | OSD GetString / wheel label in every menu draw, incl. boot UI | 5,564 | `ed486c0aa0522f5e…` |
 | L6 | + **pipeline** (hooks 10–17) | job ctor / worklists / NR / REQ per LV job | 5,628 | `750e713c3d4c6428…` |
-| L7 | + **plugin layer** (`pl_post`, `.plug`) | `pl_post` gate per HLS event (no file I/O) | 6,003 | `ddd98ea28c2b0a76…` |
+| L7 | + **plugin layer** (`pl_post`, `.plug`) — **BLOCKED** (gap residency unproven) | `pl_post` gate per HLS event (no file I/O) | 6,003 | `ddd98ea28c2b0a76…` |
 | L8 | + **`pool_mode_hook`** (hook 18) | **runs inside SDRAM pool init during boot** | 6,011 | `fb908ee67e65d84e…` (= full build) |
 
 Code caves are written from L3 on, but cave code only runs once a hook site jumps in. In L3–L6,
@@ -59,7 +59,7 @@ Code caves are written from L3 on, but cave code only runs once a hook site jump
 ## Before any flash (every step)
 
 - Fully charged battery. Never power off or open the battery door until the updater finishes.
-- Card: `DCOLYMP\` contains **exactly one** `E118*.BIN`. Remove the other files only after
+- Card: `DCOLYMP\` contains **exactly one** `E118*.BIN`, always named `E1184100.BIN` (the name proven in L0). Remove the other files only after
   copying them off the card. The full stock package currently on the card
   (`DCOLYMP\E1184100.BIN`, 89,522,176 B, = official file) must be moved to the PC before L0.
 - Keep `restore/E1184100.BIN` (stock main-only) on the PC for every step.
@@ -71,7 +71,7 @@ Code caves are written from L3 on, but cave code only runs once a hook site jump
 | Step | Pass on the camera |
 |---|---|
 | L0 | Updater starts, runs, reports done; note the LED/screen pattern and duration. Boots normally; Setup shows firmware 4.1; a JPEG saves; the Wi-Fi shell still connects. |
-| L1 | As L0, plus `file memdump` of `0xa0404000` (1024 B): marker `E-M5II CANARY L1` at `+0x3c0`, everything else `0xFF`. This proves a patched main flashes, boots, and the gap is RAM-resident. |
+| L1 (L1b) | As L0, plus `file memdump` of `0xa068f600` (512 B) and `0xa0404000` (1024 B): the sec2 marker at `+0x1c0` proves the patched main was written; the gap marker at `+0x3c0` proves the gap is loaded. |
 | L2 | As L0, plus the same dump is all `0xFF` (revert proven before any code is flashed). |
 | L3 | Boots; menus, LV and capture are stock **without** `E118MOD\`. With `LOOKS.BIN`: half-press, Color Creator Slot ≥ 1 changes colour vs Slot 0; 3 power cycles. |
 | L4 | L3 plus visible base curve / split tone on a v4 look. |
@@ -85,6 +85,25 @@ Code caves are written from L3 on, but cave code only runs once a hook site jump
 | Step | Date | Package (SHA-256) | Result |
 |---|---|---|---|
 | L0 | 2026-12-04 | `DCOLYMP\E1184100.BIN`, stock main-only, `6584511295c4ad72…`, the only `E118*` file | **PASS.** OK held at power-on → orange LED solid (LCD blank) → orange LED blinking = done; switched off; normal boot, "all working perfectly" (user). First proof that this body's updater accepts a **main-only** package. Solid-phase duration and blink rate not recorded. Confirms upstream's E-P7 reading (steady = writing, then blink = success) on the E-M5 II. |
+
+| L1 | 2026-12-04 | `DCOLYMP\E1184101.BIN`, marker at `0x604043c0` (gap), `46e5d34125c3b119…` | **INCONCLUSIVE.** LED solid ~20 s, then "rapid" blink; normal boot, Setup 4.1, JPEG saves. Read-back `CG` (`a0404000`, 1 KiB, 1st boot after the update): **no marker**; `0xFF` with 113 random bit-clears (104 single-bit, 9 double-bit). |
+| — | 2026-12-04 | (no flash) read-only dumps, next boot | `T0`–`T5` (sec0–sec5 free-tail windows) **== stock**, so the boot copy loads every section tail. `G1` (`a03f8800`) and `G2` (`a0404000`) **== stock clean `0xFF`, still no marker**; `G2` differs from `CG` in exactly those 113 bytes. |
+
+**Reading of L1.** Upstream saw the same "solid, then blink" for a file that had certainly been
+rejected (SD_REJECT.md) and only settled it with a visible probe, so the LED alone does not prove
+a write. With the marker in the gap, two explanations fit: (a) L1 was not written (gap loaded
+from a still-stock flash), or (b) L1 was written but the gap is not loaded. **L1b** puts one
+marker in the unused **sec2 free tail** (`0x6068f7c0`, proven boot-loaded by `T2`) and one in
+the gap again, under the L0 file name `E1184100.BIN`:
+
+| sec2 marker | gap marker | Conclusion |
+|---|---|---|
+| present | present | writes work; gap is loaded |
+| present | absent | writes work; gap not loaded, so `.plug` must move into loaded space |
+| absent | absent | patched packages are not being written: stop and investigate the updater path |
+
+**L7 (plugin layer) is blocked** until the gap is proven boot-loaded or `.plug` is relocated.
+L3–L6 use only section free tails (`T0`–`T5` proven loaded) and are unaffected.
 
 Stock firmware backups (gitignored): `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` in the main
 checkout (full official package moved off the card + main-only restore + README).

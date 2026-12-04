@@ -183,9 +183,13 @@ HOOK_GROUPS = {
     "plug":     (),
     "pool":     ("pool_mode",),
 }
-# Canary (ladder L1): a data-only marker in the gap claim, no code at all.
-CANARY_ADDR = PLUG_CLAIM[0] + 0x3C0
-CANARY_BYTES = b"E-M5II CANARY L1 " + b"\0" * 15          # 32 B, inside the claim's tail
+# Canary (ladder L1b, notes/23): data-only markers, no code at all. One in the
+# unused sec2 free tail (boot-loaded: the T2 read-back equals stock) proves the
+# flash was written; one in the gap claim retests whether the gap is loaded.
+CANARIES = [
+    (0x6068F7C0, b"E-M5II CANARY L1b SEC2 TAIL " + bytes(4)),
+    (PLUG_CLAIM[0] + 0x3C0, b"E-M5II CANARY L1b GAP " + bytes(10)),
+]
 
 
 def main() -> int:
@@ -386,8 +390,10 @@ def main() -> int:
             applied.append(name)
             regions.append((site, len(patch)))
     if a.canary:
-        img[CANARY_ADDR - BASE:CANARY_ADDR - BASE + len(CANARY_BYTES)] = CANARY_BYTES
-        regions.append((CANARY_ADDR, len(CANARY_BYTES)))
+        for addr, data in CANARIES:
+            assert len(data) == 32 and set(img[addr - BASE:addr - BASE + 32]) == {0xFF}, hex(addr)
+            img[addr - BASE:addr - BASE + 32] = data
+            regions.append((addr, 32))
 
     # --- audit: every changed byte lies in a written region; unselected sites are stock ---
     stock_img = a.image.read_bytes()

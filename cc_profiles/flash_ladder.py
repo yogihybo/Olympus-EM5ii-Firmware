@@ -11,8 +11,8 @@ a main-only OE container IN MEMORY, and checks it. Nothing flashable is written.
   python -I cc_profiles/flash_ladder.py                 # verify all steps
   python -I cc_profiles/flash_ladder.py --step L3       # verify one step
   python -I cc_profiles/flash_ladder.py --emit L3 --i-understand-brick-risk
-        # writes cc_profiles/build/ladder/L3/DCOLYMP/E1184101.BIN (or E1184100.BIN
-        # for restore steps) + restore/E1184100.BIN. Flashing is a manual step.
+        # writes cc_profiles/build/ladder/L3/DCOLYMP/E1184100.BIN (every step uses the
+        # name the camera accepted in L0) + restore/E1184100.BIN. Flashing is manual.
 
 Checks per step:
   1. build (build_and_patch.py --groups/--canary) with its region/stock-site audit
@@ -52,7 +52,7 @@ MN = Path("C:/msys64/opt/mn10300/bin")
 # (id, kind, groups, title, runs before the first half-press)
 STEPS = [
     ("L0", "restore", None, "stock main-only package (restore round trip)", "stock only"),
-    ("L1", "canary", None, "stock + 32-B data marker in the gap claim (no code)", "nothing new"),
+    ("L1", "canary", None, "stock + 32-B markers in the sec2 tail and the gap claim (no code)", "nothing new"),
     ("L2", "restore", None, "stock again: revert from a patched flash", "stock only"),
     ("L3", "code", "core", "core looks: hooks 1-5 (LOOKS loader, 12-sector, WB, matrix)",
      "hls_hook on every HLS event; colour hooks per LV frame, all stock until LOOKS loads"),
@@ -62,7 +62,7 @@ STEPS = [
      "OSD GetString / wheel label in every menu draw incl. boot UI, stock until LOOKS loads"),
     ("L6", "code", "core,tone,ui,pipeline", "+ pipeline: hooks 10-17 (grain, bloom, NR, job/REQ)",
      "job ctor / worklist / NR / REQ per LV job, stock until LOOKS loads"),
-    ("L7", "code", "core,tone,ui,pipeline,plug", "+ plugin layer (pl_post, .plug in the gap)",
+    ("L7", "code", "core,tone,ui,pipeline,plug", "+ plugin layer (pl_post, .plug in the gap) [BLOCKED until gap residency is proven]",
      "pl_post gate on every HLS event (no file I/O before a half-press)"),
     ("L8", "code", "core,tone,ui,pipeline,plug,pool", "+ pool_mode_hook (hook 18): runs DURING BOOT",
      "pool_mode_hook inside TruePic SDRAM pool init at power-on"),
@@ -190,7 +190,7 @@ def main() -> int:
                        "container_sha256": sha, "checks": [{"name": n, "ok": o, "detail": d} for n, o, d in checks],
                        "cleared": ok})
         if a.emit and ok:
-            name = "E1184100.BIN" if kind == "restore" else "E1184101.BIN"
+            name = "E1184100.BIN"          # same name as the proven L0 file; only one E118* on the card
             dst = OUT / sid / "DCOLYMP" / name
             dst.parent.mkdir(parents=True, exist_ok=True)
             dst.write_bytes(cont)

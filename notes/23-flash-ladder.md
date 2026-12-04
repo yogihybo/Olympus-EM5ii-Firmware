@@ -176,6 +176,23 @@ can run), with em10-fw's E-M10 as the only precedent. If pursued: its own probe 
 change + a data marker in the newly loaded range, no code), after reading every user of
 `0x600420ad` and the DMA's length/alignment rules.
 
+**Found: debug-shell help texts (2026-12-05).** A full reference map (every 32-bit value at
+every byte offset of the image, both aliases, plus all hex/decimal immediates and branch
+targets in the disassembly) shows the long U_SHELL help strings in loads 1–3 are referenced
+**only at their start**, by `mov <str>,a0; call 0x60023043` (the firmware's print function),
+with nothing pointing inside. Truncating such a string (an early NUL; no `%` left) frees the
+rest of it; the only effect is a shorter help message in the hidden debug shell. Reclaimable
+(strings ≥ 60 B, start-only references): **load 1 ≈ 10.4 KB, load 2 ≈ 12.9 KB,
+load 3 ≈ 14.1 KB**. Picks:
+- `0x605f62eb` `"avm debug print tools …"` (999 B, load 3; printed by the `avm` help handler
+  `0x60486dbd`): the 7 load-3 stubs (~214 B) and room for the plugin layer (388 B).
+- `0x603b9e7c` `"api dbghist size <val> -- resize call history …"` (115 B, load 2; printed at
+  `0x602c9edc`): the `nr_get` stub (26 B, site load 2).
+
+Build rule for a reclaimed string: the stock bytes must match exactly, its start may be
+referenced only by the known print sites, nothing may point inside (re-scanned at build), and
+the kept prefix must contain no `%`.
+
 ### Can om-emu reproduce the L6 hang? No (2026-12-05)
 
 om-emu supports the E-M5 II (`--model E118`, reaches the shooting screen). Run from a

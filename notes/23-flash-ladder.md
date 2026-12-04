@@ -146,6 +146,20 @@ than its site.
   (`0x60532434..0x605327ac`), which is mode-generic. Pool 1 in Color Creator = the stock
   i-Enhance / Art configuration, and ran live after the RAM-test toggle (notes/19).
 
+### Can om-emu reproduce the L6 hang? No (2026-12-05)
+
+om-emu supports the E-M5 II (`--model E118`, reaches the shooting screen). Run from a
+Windows-patched copy (its CLIs build paths with `URL.pathname`, which breaks on Windows; the
+local checkout is untouched) with the firmware unpacked from the local official `.BIN`:
+- Stock and the exact L6 main block (`--main block0.decoded.bin`, 177 patches / 5,628 B) both
+  boot to completion in the emulator.
+- `--loaded on` is refused for E118: the lab has no model of this body's section loader, so the
+  staged loading behind the suspected cause is not emulated.
+- A pc trace over a full start-up + 8 s: the HLS site hit 4 times; **none of the 8 L6 hook sites
+  and not the pool-init site (`0x60520b34`) ran at all**. The lab stands in for the camera
+  application, CPU2 and much of record-mode set-up (`S-CAMAPP`, `S-CPU2`, …), which is exactly
+  where those hooks live, so it can neither reproduce nor rule out the hang.
+
 ### L6a v2: gated pool hook (2026-12-05)
 
 Requested before flashing: make hook 18 a no-op during boot. `pool_gate_hook` (31 B at

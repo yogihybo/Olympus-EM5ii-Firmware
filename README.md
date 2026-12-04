@@ -115,7 +115,7 @@ python cc_profiles/make_ram_test_files.py --looks caduceus-ep7/releases/v0.36.1/
 ```
 
 ### Make Your Own Looks
-1. Open the **[Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)**, choose or edit up to 29 colour looks, and export **`LOOKS.BIN`** (v3 or v4, E-P7 target — upstream E-M5 II target PR blueprint in [`notes/20-upstream-caduceus-pr.md`](notes/20-upstream-caduceus-pr.md)).
+1. Open the **[Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)**, choose or edit up to 29 colour looks, and export **`LOOKS.BIN`** (v3 or v4 — upstream E-M5 II target PR open at [`cakelesscoder/caduceus-ep7#74`](https://github.com/cakelesscoder/caduceus-ep7/pull/74)).
 2. Copy `LOOKS.BIN` to **`E118MOD/LOOKS.BIN`** on your SD card.
 3. Power on, **half-press the shutter once**, open **Color Creator** (`Fn2` + dial), and spin Slots **1–29** (Slot **0** = stock Color Creator; **Vivid `-4`** = 10 B&W film stocks on Slots **1–10**).
 
@@ -124,7 +124,29 @@ See [`cc_profiles/ON_DEVICE_TEST_PLAN.md`](cc_profiles/ON_DEVICE_TEST_PLAN.md) a
 
 ---
 
-## 4. Repository Layout
+## 4. Next Steps & Permanent Firmware Loader
+
+Everything above is **live-verified on real E-M5 II 4.1 hardware in volatile RAM only** (loaded over Wi-Fi `U_SHELL` telnet; powering off reverts the camera to 100% stock). **No permanent flashable firmware release has been emitted yet.**
+
+### What Is Required for a Permanent (Flash) Install
+Because all 20 hooks and 5 code sections are static in ROM, a permanently flashed build will load Caduceus automatically at boot — including the `196.65 MB` SDRAM pool (`pool_mode_hook`) with no Wi-Fi `U_SHELL` session and no manual Picture Mode toggle.
+
+The container encoder ([`encode/repack.py`](encode/repack.py)) already round-trips the patched Block 0 image (`00_0100_40300020.cc.patched.bin`) cleanly back into the Olympus OE container format (`sum32` checksums verified, changes strictly localized to Block 0). Before publishing any permanent flash workflow, the **E-M5 II SD card updater (`DCOLYMP/` + `OK + Power`)** must be validated step by step on real hardware following Caduceus's 5-step safety ladder:
+
+1. **Stock SD update & restore round trip:** Confirm the E-M5 II `OK + Power` SD updater accepts the official stock `4.1` OE image and restores cleanly.
+2. **Updater erase-scope & recovery check:** Confirm the main-only OE container never touches the bootloader and that `OK + Power` reliably recovers back to stock `4.1`.
+3. **Harmless canary flash & restore:** Repack and flash a minimal text-only change (e.g., firmware version label on the setup screen), verify boot, then restore stock `4.1`.
+4. **No-op hook flash & restore:** Flash a single harmless hook in Block 0 and confirm normal boot, capture, shutdown, and stock restore.
+5. **Full Caduceus Block 0 flash & local builder:** Once steps 1–4 pass on hardware, test the full patched Block 0 flash image and provide a local builder script (like upstream Caduceus) that downloads official stock `4.1` on the user's machine and builds the SD update file locally without redistributing Olympus binaries.
+
+### Other Planned Work
+- **Upstream Control Panel support:** Follow [`cakelesscoder/caduceus-ep7#74`](https://github.com/cakelesscoder/caduceus-ep7/pull/74) so users can select **Olympus E-M5 Mark II** directly in the shared Caduceus Control Panel and export `E118MOD/LOOKS.BIN`.
+- **Drop PEN-F binary build dependency:** Replace the build-time relocated PEN-F 3.1 12-sector table builder (`sec0`) with a clean-room MN103 routine so local builds only require E-M5 II `4.1` stock firmware.
+- **One-command RAM test launcher:** While permanent flash validation is in progress, streamline the volatile-RAM Wi-Fi `U_SHELL` load sequence into a single scripted command for repeat testing.
+
+---
+
+## 5. Repository Layout
 
 - **`cc_profiles/`** — Caduceus-compatible assembly stub, linker script, patcher, real-ISA `om-emu` verifier (`120/120`), RAM-only slice generator, and guarded `U_SHELL` client.
 - **`encode/`** — OE firmware container round-trip encoder (requires explicit `--i-understand-brick-risk` to emit any update file).
@@ -133,7 +155,7 @@ See [`cc_profiles/ON_DEVICE_TEST_PLAN.md`](cc_profiles/ON_DEVICE_TEST_PLAN.md) a
 
 ---
 
-## 5. Credits & License
+## 6. Credits & License
 
 - **Upstream groundwork:** **[Caduceus for the Olympus PEN E-P7](https://github.com/cakelesscoder/caduceus-ep7)** by **cakelesscoder** (`github.com/cakelesscoder/caduceus-ep7`, Apache-2.0) — `LOOKS.BIN` v3/v4 format, Caduceus Control Panel, 12-sector H/S/L tables (incl. v0.36 `#63`), WB shift, v4 3×3 colour matrix & base curve design, split toning, tone ends, bloom/halation/clarity weights, grain-aware NR, and B&W film presets.
 - **Original inspiration:** **[u/fischgurke](https://www.reddit.com/user/fischgurke/)** and the PEN-F HSL firmware mod that showed an Olympus body could get in-camera HSL editing.

@@ -69,8 +69,12 @@ reserve stack before calling firmware, or it overwrites its own return slot. The
 `stub/hls_loader.s` thunks (`call FILEIF_FOPEN,[],4; rets`) had this bug (never camera-run);
 `api_prop_get` reserves 8 B.
 
-**Gap claim.** The sec1→sec2 gap `0x603f8800..0x60411000` is erased (`0xFF`) and RAM-resident
-via the single boot DMA (`0x60130000 → 0x61136000`, notes/06). Decoded instruction operands
+**Gap claim — NOT boot-loaded (corrected 2026-12-04, notes/23 L1b).** The sec1→sec2 gap
+`0x603f8800..0x60411000` is erased (`0xFF`) in the image, but a flashed marker there never
+reaches RAM: boot loads the section ranges (with their free tails), not the gaps. `.plug` here
+works only when `memload`ed (live test 2) and must move into boot-loaded space before it can be
+flashed. Original reasoning (now known wrong): "RAM-resident via the single boot DMA
+(`0x60130000 → 0x61136000`, notes/06)". Decoded instruction operands
 reference only the `0x603f8800` section-end constant. The build re-scans every 4-aligned word
 of the stock image on both aliases; eight aligned coincidences in the 1 KiB claim were checked
 in the disassembly (instruction bytes or a byte LUT) and are pinned in `build_and_patch.py`.

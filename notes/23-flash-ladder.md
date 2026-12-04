@@ -36,7 +36,7 @@ partitions are never touched, notes/11). "Before first half-press" = code that r
 | L4 | + **tone** (hooks 6–7) | gamma/tone per LV frame | 5,546 | `31927ad0c35d6a1f…` |
 | L5 | + **UI/EXIF** (hooks 8, 9, 9b) | OSD GetString / wheel label in every menu draw, incl. boot UI | 5,564 | `ed486c0aa0522f5e…` |
 | L6 | + **pipeline** (hooks 10–17) | job ctor / worklists / NR / REQ per LV job | 5,628 | `750e713c3d4c6428…` |
-| L7 | + **plugin layer** (`pl_post`, `.plug`) — **BLOCKED** (gap residency unproven) | `pl_post` gate per HLS event (no file I/O) | 6,003 | `ddd98ea28c2b0a76…` |
+| L7 | + **plugin layer** (`pl_post`, `.plug`) — **BLOCKED**: the gap is not boot-loaded (L1b); `.plug` must move first | `pl_post` gate per HLS event (no file I/O) | 6,003 | `ddd98ea28c2b0a76…` |
 | L8 | + **`pool_mode_hook`** (hook 18) | **runs inside SDRAM pool init during boot** | 6,011 | `fb908ee67e65d84e…` (= full build) |
 
 Code caves are written from L3 on, but cave code only runs once a hook site jumps in. In L3–L6,
@@ -89,7 +89,22 @@ Code caves are written from L3 on, but cave code only runs once a hook site jump
 | L1 | 2026-12-04 | `DCOLYMP\E1184101.BIN`, marker at `0x604043c0` (gap), `46e5d34125c3b119…` | **INCONCLUSIVE.** LED solid ~20 s, then "rapid" blink; normal boot, Setup 4.1, JPEG saves. Read-back `CG` (`a0404000`, 1 KiB, 1st boot after the update): **no marker**; `0xFF` with 113 random bit-clears (104 single-bit, 9 double-bit). |
 | — | 2026-12-04 | (no flash) read-only dumps, next boot | `T0`–`T5` (sec0–sec5 free-tail windows) **== stock**, so the boot copy loads every section tail. `G1` (`a03f8800`) and `G2` (`a0404000`) **== stock clean `0xFF`, still no marker**; `G2` differs from `CG` in exactly those 113 bytes. |
 
-**Reading of L1.** Upstream saw the same "solid, then blink" for a file that had certainly been
+| L1b | 2026-12-04 | `DCOLYMP\E1184100.BIN`, markers at `0x6068f7c0` (sec2 tail) + `0x604043c0` (gap), `5f7e5ee8fe7952d8…` | **PASS (decisive).** LED ~20 s solid, then a blink every ~0.5 s (same as L0/L1); normal boot. `S2` (`a068f600`): **sec2-tail marker present**, the only 32 B differing from stock, so **patched main-only packages are written and booted**. `G3` (`a0404000`): **no gap marker**, `0xFF` with 4 decayed bits, so **the inter-section gap is NOT loaded at boot**. |
+
+**Settled by L1b:**
+- The E-M5 II SD updater writes patched main-only packages. **LED: ~20 s solid, then ~2 Hz
+  blink = written** (matches upstream's camera-proven E-P7 reading). L0 and L1 were very
+  likely written too; L1's marker just sat in memory that boot never fills.
+- Boot loads every section **free tail** (`T0`–`T5` == stock, and the L1b sec2 marker came
+  back), but **not the gaps between sections**. This corrects notes/02 and notes/06 ("one
+  contiguous DMA, gaps included"): the gap RAM holds whatever DRAM held (`0xFF` with decayed
+  bits).
+- **Consequence:** `.plug` (388 B at `0x60404010`) only works when `memload`ed (notes/22 live
+  test 2). A flashed L7 would jump into uninitialised DRAM. L7 stays **blocked** until `.plug`
+  moves into boot-loaded space (free section-tail space left: ~120 B, mostly the 112 B sec2
+  tail, so this needs new code space or a smaller plugin layer).
+
+**Reading of L1 (before L1b).** Upstream saw the same "solid, then blink" for a file that had certainly been
 rejected (SD_REJECT.md) and only settled it with a visible probe, so the LED alone does not prove
 a write. With the marker in the gap, two explanations fit: (a) L1 was not written (gap loaded
 from a still-stock flash), or (b) L1 was written but the gap is not loaded. **L1b** puts one
@@ -102,7 +117,7 @@ the gap again, under the L0 file name `E1184100.BIN`:
 | present | absent | writes work; gap not loaded, so `.plug` must move into loaded space |
 | absent | absent | patched packages are not being written: stop and investigate the updater path |
 
-**L7 (plugin layer) is blocked** until the gap is proven boot-loaded or `.plug` is relocated.
+**L7 (plugin layer) is blocked**: L1b proved the gap is not boot-loaded, so `.plug` must be relocated.
 L3–L6 use only section free tails (`T0`–`T5` proven loaded) and are unaffected.
 
 Stock firmware backups (gitignored): `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` in the main

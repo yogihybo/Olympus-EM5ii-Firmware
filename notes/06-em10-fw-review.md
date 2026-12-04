@@ -66,6 +66,9 @@ For the E-M5 II loader stub, therefore, choose one:
 - (b) hook into **dead-but-loaded** code (EP7's approach: dead sdk/debug-shell handlers).
 Also re-confirmed: MN103 **faults on unaligned 32-bit loads** — `.balign` every word table.
 
+> **Correction (2026-12-04, notes/23 L1b, camera):** section *tails* are loaded, but the *gaps
+> between* sections are NOT — a flashed marker in the sec1→sec2 gap never reached RAM.
+>
 > **RESOLVED on the E-M5 II build (2026-12-02): neither (a) nor (b) is needed — the tail
 > padding is already RAM-resident.** em10-fw's "skip-padding" is an E-M10 property, NOT shared.
 > E-M5 II `c_start` = `sub_60041acf`; between its "m_5"/"m_7" boot markers it calls

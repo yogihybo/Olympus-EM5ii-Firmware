@@ -10,9 +10,14 @@ need a disassembly pass (see "Blocked on" below). BASE = 0x60021020.
 > **Correction superseded — VERIFIED on this build (notes/05, notes/06):** the em10-fw
 > "skip-padding" warning does **NOT** apply to the E-M5 II. `c_start` (`sub_60041acf` →
 > `sub_60042276`) loads block-00 in **one contiguous DMA** `0x60130000 → 0x61136000`, so the
-> tail padding below **IS RAM-resident** as-is. The stub goes straight into tail padding — **no
-> load-padding edit, no dead-code hook needed.** (The 0x60026d24 descriptor table is used only
-> by the per-section error re-read path.) The free-tail figures below stand.
+> tail padding below **IS RAM-resident** as-is (camera-confirmed for every section tail, notes/23 L1b).
+> The stub goes straight into tail padding — **no load-padding edit, no dead-code hook needed.**
+> (The 0x60026d24 descriptor table is used only by the per-section error re-read path.) The
+> free-tail figures below stand.
+>
+> **Correction (2026-12-04, notes/23 L1b, camera):** the *gaps between* sections (e.g.
+> `0x603f8800..0x60411000`) are **not** loaded at boot; a flashed marker there never reached RAM.
+> Only use space inside a section's loaded range.
 
 `section_tails.py` on this exact build (all tails match recorded findings):
 

@@ -2755,3 +2755,33 @@ plugin_path:
 	.asciz	"C:\\E118MOD\\PLUGIN.BIN"
 	.balign	4
 plug_end:
+
+/* ==========================================================================
+ * .pool — gated SDRAM pool hook (hook 18 v2, ladder L6a, notes/23).
+ * Placed in the unused sec2 free tail (0x6068f790..0x6068f800), i.e. the same
+ * boot-loaded section as its site 0x60520b34 (upstream lesson 5).
+ *
+ * Replays the stock 8 B (`cmp 8,a2; beq ART; cmp 67,a3; beq ART`) and adds
+ * Color Creator (a2 == 9) -> 196 MB pool ONLY once LOOKS.BIN has loaded
+ * (pack pointer set: its top byte 0xa1.. has bit 7). At power-on the pointer
+ * is 0 (boot-cleared .bss), so boot takes exactly the stock path; the pool
+ * switches on the next stock record-mode change (Picture Mode toggle).
+ * No register, stack or memory writes; flags only (both targets recompute).
+ * The ungated pool_mode_hook in .penf stays unreferenced, so sec0 is unchanged.
+ * ========================================================================== */
+	.section .pool,"ax"
+	.global	pool_gate_hook, pool_end
+pool_gate_hook:
+	cmp	8,a2
+	beq	.Lpg_art
+	cmp	67,a3
+	beq	.Lpg_art
+	cmp	MODE_CC,a2
+	bne	.Lpg_next
+	btst	0x80,(BSS_PACK_PTR_HI)       /* LOOKS.BIN pointer set? */
+	beq	.Lpg_next
+.Lpg_art:
+	jmp	POOL_MODE_ART                /* 0x60520b6c: mov 1,d0 -> 196 MB pool */
+.Lpg_next:
+	jmp	POOL_MODE_NEXT               /* 0x60520b3c: stock chain continues */
+pool_end:

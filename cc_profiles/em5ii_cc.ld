@@ -82,6 +82,8 @@ EXIT_CLEAR_DIRTY  = 0x604df2f5;  /* add 100,a2; clear bit; ret                  
  *   0xa1c18afc : u32 pack_ptr (0 at boot -> uncached LOOKS.BIN ptr)            */
 BSS_LATCH         = 0xa1c18afb;
 BSS_PACK_PTR      = 0xa1c18afc;
+BSS_PACK_PTR_HI   = 0xa1c18aff;  /* top byte of pack_ptr: 0 at boot, 0xa1.. once LOOKS.BIN is loaded */
+POOL_BASE         = 0x6068f790;  /* sec2 free tail: 0x6068f790..0x6068f800 (112 B), same section as the pool site */
 
 BLOB_BASE         = 0x603f8128;  /* sec1 free tail: 0x603f8128..0x603f8800 (1752 B) */
 PENF_BASE         = 0x601d6c54;  /* sec0 free tail: 0x601d6c54..0x601d7000 ( 940 B) */
@@ -106,6 +108,9 @@ SECTIONS
   .tier2 : { *(.tier2) }
   . = TIER2B_BASE;
   .tier2b : { *(.tier2b) }
+  . = POOL_BASE;
+  .pool : { *(.pool) }
+  ASSERT(. <= 0x6068f800, ".pool overflows the sec2 free tail")
   . = PLUG_BASE;
   .plug : { *(.plug) }
   ASSERT(. <= 0x604043f0, ".plug overflows its gap claim")

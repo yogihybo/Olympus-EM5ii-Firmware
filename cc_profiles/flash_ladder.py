@@ -62,8 +62,9 @@ STEPS = [
      "OSD GetString / wheel label in every menu draw incl. boot UI, stock until LOOKS loads"),
     # L6 (hooks 10-17 without hook 18) hung Live View at boot on the camera
     # (notes/23); bisect it, pool hook first because every RAM test had it.
-    ("L6a", "code", "core,tone,ui,pool", "+ pool_mode_hook (hook 18) alone: runs DURING BOOT",
-     "pool_mode_hook inside TruePic SDRAM pool init at power-on (Color Creator -> 196 MB pool)"),
+    ("L6a", "code", "core,tone,ui,pool",
+     "+ gated pool hook (hook 18 v2): stock at boot, 196 MB on a mode change after LOOKS loads",
+     "pool_gate_hook in SDRAM pool init at power-on: one bit test, then the stock path (pack pointer 0)"),
     ("L6b", "code", "core,tone,ui,pool,nrreq", "+ NR override + REQ mode keeper (hooks 16, 17)",
      "req_mode_hook on every Color Creator job (NOT gated on LOOKS.BIN); nr_get gated"),
     ("L6c", "code", "core,tone,ui,pool,nrreq,jobwl", "+ job ctor, grain alloc, worklists (hooks 14, 10, 11, 15)",
@@ -124,7 +125,7 @@ HOOK_SITES = {"hls": (0x606CD4A8, "hls_hook"), "cc_jtab": (0x6062CBE0, "cc_chrom
               "gr_wl": (0x604AD605, "gr_wl_hook"), "gr_sel": (0x604E35D3, "gr_sel_hook"),
               "gr_comb": (0x604D2406, "gr_comb_hook"), "job_init": (0x604A9FF7, "job_init_hook"),
               "gr_wl2": (0x604AD9B7, "gr_wl2_hook"), "nr_get": (0x6023FB30, "nr_get_hook"),
-              "req_mode": (0x604AB138, "req_mode_hook"), "pool_mode": (0x60520B34, "pool_mode_hook")}
+              "req_mode": (0x604AB138, "req_mode_hook"), "pool_mode": (0x60520B34, "pool_gate_hook")}
 # Documented exception: the EXIF writer runs only at capture, after boot has
 # loaded every section; camera-proven in L5.
 LOAD_ORDER_EXCEPT = {"exif"}
@@ -191,6 +192,7 @@ def main() -> int:
 
     ok_all = not bad_stores
     report = []
+    refs = {}
     steps = [s for s in STEPS if not a.step or s[0] in a.step]
     if a.emit:
         steps = [s for s in STEPS if s[0] == a.emit]
@@ -207,8 +209,15 @@ def main() -> int:
         chk("build + region/stock-site audit", True,
             f"{changed} B changed; hooks {len(man['hooks_applied'])}: {','.join(man['hooks_applied']) or '-'}")
         if kind == "code":
-            ref, refname = (full, "current full build") if "plug" in man["groups"] or ram is None \
-                else (ram, "live-RAM-tested image")
+            if "plug" in man["groups"] or ram is None:
+                ref, refname = full, "current full build"
+            elif "pool" in man["groups"]:
+                # gated pool hook is newer than the RAM test: compare with an all-groups build minus plug
+                if "noplug" not in refs:
+                    refs["noplug"] = build_step("REF_NOPLUG", "code", "core,tone,ui,pool,nrreq,jobwl,comb")[0]
+                ref, refname = refs["noplug"], "current full build without the plugin layer"
+            else:
+                ref, refname = ram, "live-RAM-tested image"
             diffs = [i for i in range(len(payload)) if payload[i] != stock[i] and payload[i] != ref[i]]
             chk(f"every changed byte equals the {refname}", not diffs,
                 f"{len(diffs)} mismatches" + (f", first {BASE + diffs[0]:#x}" if diffs else ""))

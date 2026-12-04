@@ -28,6 +28,9 @@ TIER2B_BASE = 0x61123EA0
 TIER2B_TAIL_END = 0x61124000
 # Plugin layer claim in the unused sec1->sec2 gap (notes/22), 16-B 0xFF guards each side
 PLUG_CLAIM = (0x60404000, 0x60404400)
+# Gated pool hook (hook 18 v2) in the unused sec2 free tail, same section as its site
+POOL_BASE = 0x6068F790
+POOL_END = 0x6068F800
 PLUG_BASE = PLUG_CLAIM[0] + 16
 PLUG_END = PLUG_CLAIM[1] - 16
 
@@ -232,7 +235,7 @@ def main() -> int:
                  "gr_wl_hook", "gr_wl2_hook", "gr_sel_hook", "gr_comb_hook",
                  "job_init_hook", "req_mode_hook", "pool_mode_hook", "nr_get_hook", "bw_expand", "tier2_end",
                  "builder", "gain_ptrs", "gain_data", "blob_end", "penf_end",
-                 "pl_post", "pl_api", "api_prop_get", "plug_end", "hls_exit"):
+                 "pl_post", "pl_api", "api_prop_get", "plug_end", "hls_exit", "pool_gate_hook", "pool_end"):
         if need not in syms:
             sys.exit(f"missing symbol {need} in {a.elf}")
 
@@ -242,6 +245,9 @@ def main() -> int:
     tier2_addr, tier2_bytes = secs[".tier2"]
     tier2b_addr, tier2b_bytes = secs[".tier2b"]
     plug_addr, plug_bytes = secs[".plug"]
+    pool_addr, pool_bytes = secs[".pool"]
+    assert pool_addr == POOL_BASE and syms["pool_gate_hook"] == POOL_BASE
+    assert POOL_BASE + len(pool_bytes) <= POOL_END, f".pool {len(pool_bytes)} B overruns the sec2 tail"
     assert plug_addr == PLUG_BASE and syms["pl_post"] == PLUG_BASE
     assert PLUG_BASE + len(plug_bytes) <= PLUG_END, f".plug {len(plug_bytes)} B overruns its gap claim"
     assert (syms["pl_api"] & 3) == 0, "pl_api not 4-byte aligned"
@@ -363,7 +369,7 @@ def main() -> int:
         "gr_wl2":   (GR_WL2_HOOK, GR_WL2_ORIG, jmp_d32(GR_WL2_HOOK, syms["gr_wl2_hook"], 8)),
         "nr_get":   (NR_GET_HOOK, NR_GET_ORIG, jmp_d32(NR_GET_HOOK, syms["nr_get_hook"], 7)),
         "req_mode": (REQ_MODE_HOOK, REQ_MODE_ORIG, jmp_d32(REQ_MODE_HOOK, syms["req_mode_hook"], 8)),
-        "pool_mode": (POOL_MODE_HOOK, POOL_MODE_ORIG, jmp_d32(POOL_MODE_HOOK, syms["pool_mode_hook"], 8)),
+        "pool_mode": (POOL_MODE_HOOK, POOL_MODE_ORIG, jmp_d32(POOL_MODE_HOOK, syms["pool_gate_hook"], 8)),
     }
     assert sorted(hooks) == sorted(h for g in HOOK_GROUPS.values() for h in g)
     for name, (site, orig, patch) in hooks.items():
@@ -382,6 +388,10 @@ def main() -> int:
                            (TIER2_BASE, tier2_blob), (TIER2B_BASE, tier2b_blob)):
             img[base - BASE:base - BASE + len(data)] = data
             regions.append((base, len(data)))
+    if "pool" in groups:
+        assert set(img[POOL_BASE - BASE:POOL_END - BASE]) == {0xFF}, "sec2 tail not free"
+        img[POOL_BASE - BASE:POOL_BASE - BASE + len(pool_bytes)] = pool_bytes
+        regions.append((POOL_BASE, len(pool_bytes)))
     if "plug" in groups:
         img[PLUG_BASE - BASE:PLUG_BASE - BASE + len(plug_bytes)] = plug_bytes
         regions.append((PLUG_BASE, len(plug_bytes)))
@@ -439,7 +449,7 @@ def main() -> int:
             "gr_wl_hook", "gr_wl2_hook", "gr_sel_hook", "gr_comb_hook",
             "job_init_hook", "req_mode_hook", "pool_mode_hook", "nr_get_hook", "bw_expand", "tier2_end",
             "builder", "gain_ptrs", "gain_data", "blob_end",
-            "pl_post", "pl_load_plugin", "pl_api", "api_prop_get", "plug_end", "hls_exit",
+            "pl_post", "pl_load_plugin", "pl_api", "api_prop_get", "plug_end", "hls_exit", "pool_gate_hook",
         )},
         "plug_claim": [hex(PLUG_CLAIM[0]), hex(PLUG_CLAIM[1])],
         "plug_bytes": len(plug_bytes),

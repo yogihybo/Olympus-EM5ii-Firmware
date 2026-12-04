@@ -36,7 +36,7 @@ partitions are never touched, notes/11). "Before first half-press" = code that r
 | L4 | + **tone** (hooks 6–7) | gamma/tone per LV frame | 5,546 | `31927ad0c35d6a1f…` |
 | L5 | + **UI/EXIF** (hooks 8, 9, 9b) | OSD GetString / wheel label in every menu draw, incl. boot UI | 5,564 | `ed486c0aa0522f5e…` |
 | L6 | + pipeline (hooks 10–17) — **FAILED on camera** (LV hang at boot, see log); replaced by L6a–L6d | — | 5,628 | `750e713c3d4c6428…` |
-| L6a | + **`pool_mode_hook`** (hook 18) alone | **runs inside SDRAM pool init during boot** (Color Creator → 196 MB pool) | 5,572 | `fef50591d8fadd08…` |
+| L6a | + **gated pool hook** (hook 18 v2, `pool_gate_hook` in the sec2 tail) | runs inside SDRAM pool init during boot, but with no `LOOKS.BIN` loaded it takes the **stock** path; Color Creator gets the 196 MB pool on the next Picture Mode change after the half-press | 5,600 | `cfdc47f8c1685575…` (supersedes ungated `fef50591…`, never flashed) |
 | L6b | + **NR override, REQ mode keeper** (hooks 16, 17) | `req_mode_hook` on every Color Creator job, **not gated on `LOOKS.BIN`** | 5,587 | `c94ec52f598a64a9…` |
 | L6c | + **job ctor, grain alloc, worklists** (hooks 14, 10, 11, 15) | per LV job, stock until `LOOKS.BIN` loads | 5,620 | `06aa513263067ba8…` |
 | L6d | + **grain selector, combiner** (hooks 12, 13) = full RAM-tested Tier 2 set | per LV frame, stock until `LOOKS.BIN` loads | 5,636 | `af69d359081fdc63…` (= notes/21 Tier 2 fingerprint) |
@@ -79,7 +79,7 @@ Code caves are written from L3 on, but cave code only runs once a hook site jump
 | L3 | Boots; menus, LV and capture are stock **without** `E118MOD\`. With `LOOKS.BIN`: half-press, Color Creator Slot ≥ 1 changes colour vs Slot 0; 3 power cycles. |
 | L4 | L3 plus visible base curve / split tone on a v4 look. |
 | L5 | Wheel shows look names, SCP/Picture Mode show names, EXIF has the look name; browse every menu page with and without `LOOKS.BIN`. |
-| L6a | **Power on with Color Creator selected** (the L6 hang case) and in another mode; LV appears every time; 5 power cycles. Read-back `0xa1c2baec == 1` in Color Creator with no toggle. L3–L5 features unchanged. |
+| L6a | **Power on with Color Creator selected** (the L6 hang case) and in another mode; LV appears every time; 5 power cycles; L3–L5 features unchanged. Read-back after boot in Color Creator: `0xa1c2baec == 2` (stock). Then half-press, toggle Picture Mode away from Color Creator and back: `0xa1c2baec == 1`. |
 | L6b | As L6a; then EXIF `NoiseFilter` (makernote `0x0527`): Slot 1 Velvia → 0, Slot 4 Classic Neg (Fine) → −1, Slot 14 CineStill800 (Film) → −2. |
 | L6c | As L6b, booting in Color Creator; LV never freezes on grain/bloom looks (14, 27, 29); captures complete; full-res grain visible on Fine/Film looks. |
 | L6d | As L6c; bloom / halation / clarity visible (14 CineStill800, 27 Polaroid, 29 Atrophy); B&W Acros `R == G == B`. Matches the notes/19 RAM results. |
@@ -145,6 +145,22 @@ than its site.
 - All 14 readers of the pool word `0xa1c2baec` are inside the SDRAM pool allocator
   (`0x60532434..0x605327ac`), which is mode-generic. Pool 1 in Color Creator = the stock
   i-Enhance / Art configuration, and ran live after the RAM-test toggle (notes/19).
+
+### L6a v2: gated pool hook (2026-12-05)
+
+Requested before flashing: make hook 18 a no-op during boot. `pool_gate_hook` (31 B at
+`0x6068f790`, sec2 free tail = same load section as the site) replays the stock
+`cmp 8,a2 / cmp 67,a3` branches and adds Color Creator only when `btst 0x80,(0xa1c18aff)` finds
+the `LOOKS.BIN` pointer set (top byte `0xa1..`; `.bss` is cleared at boot). So power-on takes
+the stock path exactly; the 196 MB pool arrives through the stock record-mode-change path
+(Picture Mode toggle after the half-press), the same path as switching to i-Enhance or an Art
+Filter. The ungated `pool_mode_hook` stays in `.penf`, unreferenced, so sec0 is unchanged.
+
+- `verify_pool_hook.mjs`: **pack pointer 0 → identical to stock for all 133,128 inputs incl.
+  Color Creator**; pack pointer set → identical except Color Creator → `0x60520b6c`; no
+  stack/memory change in either state.
+- `verify_om_emu.mjs` 121/121 (new boot-state check), plugin layer 24/24.
+- Ladder: L0–L6a cleared; L6b–L7 blocked by the load-order audit.
 
 **Settled by L1b:**
 - The E-M5 II SD updater writes patched main-only packages. **LED: ~20 s solid, then ~2 Hz

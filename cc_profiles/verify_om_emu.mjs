@@ -1594,8 +1594,9 @@ function runBloomCombiner(img, { combId, mode, hue, vivid = 0, packBytes = looks
 
 // 7g. pool_mode_hook @ 0x60520b34 inside sub_6052090d (Color Creator -> Pool Mode 1 / 196.65 MB)
 {
-  const runPoolHook = (picMode, sceneMode) => {
-    setupMachine(patchedImg);
+  const runPoolHook = (picMode, sceneMode, packPtr = PHY_BUF_UNC) => {
+    const mem = setupMachine(patchedImg);
+    mem.w32(BSS_PACK_PTR, packPtr);              // gated hook (v2): acts only once LOOKS.BIN loaded
     const SP0 = 0x61a00000;
     C.resetCpu(5000);
     C.R[C.SP] = SP0 | 0;
@@ -1626,12 +1627,18 @@ function runBloomCombiner(img, { combId, mode, hue, vivid = 0, packBytes = looks
   const rIe = runPoolHook(8, 3);
   const rSc = runPoolHook(2, 67);
   const rNm = runPoolHook(2, 3);
-  check('pool_mode_hook @ 0x60520b34: CC (9), i-Enhance (8), scene 67 -> 0x60520b6c (196 MB Art pool); Natural (2) -> 0x60520b3c',
+  const rCcBoot = runPoolHook(9, 3, 0);
+  const rIeBoot = runPoolHook(8, 3, 0);
+  check('pool_gate_hook @ 0x60520b34 (LOOKS loaded): CC (9), i-Enhance (8), scene 67 -> 0x60520b6c (196 MB Art pool); Natural (2) -> 0x60520b3c',
         rCc.fault === null && rCc.regsOk && rCc.exitPc === 0x60520b6c &&
         rIe.fault === null && rIe.regsOk && rIe.exitPc === 0x60520b6c &&
         rSc.fault === null && rSc.regsOk && rSc.exitPc === 0x60520b6c &&
         rNm.fault === null && rNm.regsOk && rNm.exitPc === 0x60520b3c,
         `cc=0x${rCc.exitPc.toString(16)} nm=0x${rNm.exitPc.toString(16)}`);
+  check('pool_gate_hook at boot (pack pointer 0): CC (9) takes the STOCK path 0x60520b3c; i-Enhance (8) still 0x60520b6c',
+        rCcBoot.fault === null && rCcBoot.regsOk && rCcBoot.exitPc === 0x60520b3c &&
+        rIeBoot.fault === null && rIeBoot.regsOk && rIeBoot.exitPc === 0x60520b6c,
+        `cc=0x${rCcBoot.exitPc.toString(16)} ie=0x${rIeBoot.exitPc.toString(16)}`);
 }
 
 // 7e. Grain-Aware Noise Filter Hook @ 0x6023fb30

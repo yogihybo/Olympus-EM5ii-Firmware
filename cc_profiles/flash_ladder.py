@@ -44,8 +44,9 @@ PENF = ROOT / "penf_3.1/00_0100_403a0020.decoded.bin"
 OFFICIAL = ROOT / "firmware/OLY_E_118_4100_0000_0000.BIN"
 OFFICIAL_SHA = "c03050db130b051e446fa08dec1ad6f29afc890308888383428f4938a57edef0"
 # The image whose 23 slices ran live in RAM on 2026-12-04 (notes/19), before the plugin layer.
-RAM_TESTED = ROOT.parents[2] / "cc_profiles/build/00_0100_40300020.cc.patched.bin" \
-    if (ROOT.parents[2] / "cc_profiles/build/00_0100_40300020.cc.patched.bin").exists() else None
+# Rebuild it from commit e5fa92b (cc_stub.s, em5ii_cc.ld, build_and_patch.py) if missing; SHA below.
+_RAM_REF = B / "ram_tested/00_0100_40300020.cc.patched.bin"
+RAM_TESTED = _RAM_REF if _RAM_REF.exists() else None
 RAM_TESTED_SHA = "6de0660be02073298ec5846896779964503c20688fb82fea32cc03763c9b61a3"
 MN = Path("C:/msys64/opt/mn10300/bin")
 
@@ -249,9 +250,9 @@ def main() -> int:
         chk("build + region/stock-site audit", True,
             f"{changed} B changed; hooks {len(man['hooks_applied'])}: {','.join(man['hooks_applied']) or '-'}")
         if kind == "code":
-            if "plug" in man["groups"] or ram is None:
+            if "plug" in man["groups"]:
                 ref, refname = full, "current full build"
-            elif "pool" in man["groups"]:
+            elif ram is None or {"pool", "nrreq", "jobwl", "comb"} & set(man["groups"]):
                 # gated pool hook is newer than the RAM test: compare with an all-groups build minus plug
                 if "noplug" not in refs:
                     refs["noplug"] = build_step("REF_NOPLUG", "code", "core,tone,ui,pool,nrreq,jobwl,comb")[0]

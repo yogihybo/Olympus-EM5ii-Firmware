@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
-// Real-ISA om-emu verifier for the Track E SD PATCH.BIN loader (notes/22).
+// Real-ISA om-emu verifier for the Track E v2 SD PATCH.BIN loader (notes/22),
+// E-M5 II (0x1180) fw 4.1.
 // Executes the linked loader bytes (patch_loader.s) inside the loader image
-// (stock 4.1 + loader + HLS trigger, mapped writable at both the cached 0x60..
-// and uncached 0xa0.. aliases) against a simulated SD card, and checks that:
-//   * a valid PATCH.BIN turns the image into the Caduceus image byte-for-byte
-//     (outside the dead apply loop in the sec2 tail), chains into hls_hook and
+// (stock E-M5 II 4.1 + resident loader in the sec1->sec2 gap + HLS trigger,
+// mapped writable at both the cached 0x60.. and uncached 0xa0.. aliases) against a simulated SD card, and checks that:
+//   * a valid PATCH.BIN turns the image into the E-M5 II port image byte-for-byte
+//     (plus the resident loader), chains into hls_hook and
 //     loads LOOKS.BIN on the SAME half-press, frees its buffer, restores PSW
 //     and every callee-saved register;
 //   * every malformed / mismatched / out-of-window PATCH.BIN, missing file,
@@ -28,13 +29,14 @@ const PATCH = fs.readFileSync(path.join(ROOT, 'cc_profiles/build/patch_loader/E1
 const LOOKS = fs.readFileSync(path.join(ROOT, 'caduceus-ep7/releases/v0.36.1/card/EP7MOD/LOOKS.BIN'));
 
 const MANIFEST = JSON.parse(fs.readFileSync(path.join(ROOT, 'cc_profiles/build/patch_loader/manifest.json'), 'utf8'));
-const PL_LATCH = parseInt(MANIFEST.pl_latch, 16);
+const PL_STATE = parseInt(MANIFEST.pl_state, 16);
+const PL_BASE = parseInt(MANIFEST.pl_main[0], 16), PL_LEN = MANIFEST.pl_main[1];
 const BASE = 0x60021020;
-// After a rejected half-press the only byte that may change is the loader's own latch.
-const LATCHED = Buffer.from(LOADER_IMG); LATCHED[(PL_LATCH - 0x40000000) - BASE] = 1;
+// After a rejected half-press the only byte that may change is the loader's state (1 = done-stock).
+const LATCHED = Buffer.from(LOADER_IMG); LATCHED[PL_STATE - BASE] = 1;
 const BSS_LATCH = 0xa1c18afb, BSS_PACK_PTR = 0xa1c18afc;
 const HLS_SITE = 0x606cd4a8, HLS_RESUME = 0x606cd4af, EV_HALF = 0x02000100;
-const APPLY_LO = 0x6068f790, APPLY_HI = 0x6068f800;
+const GAP_LO = 0x603f8800;
 const PATCH_PATH = 'C:\\E118MOD\\PATCH.BIN', LOOKS_PATH = 'C:\\E118MOD\\LOOKS.BIN';
 const FW = {
   WAIT_EVENT: [0x602d4211, 0xf0, 0x54], PHYALLOC: [0x60023452, 0x00, 0x04],
@@ -53,9 +55,10 @@ function check(name, ok, detail = '') {
   console.log(`  [${ok ? GREEN + 'PASS' : RED + 'FAIL'}${RST}] ${name}${detail ? ' ' + detail : ''}`);
 }
 
-// Expected post-apply image: Caduceus, with the dead apply loop left in sec2 tail.
+// Expected post-apply image: E-M5 II port image + resident loader (state = 2 applied).
 const EXPECT = Buffer.from(CAD_IMG);
-LOADER_IMG.copy(EXPECT, APPLY_LO - BASE, APPLY_LO - BASE, APPLY_HI - BASE);
+LOADER_IMG.copy(EXPECT, PL_BASE - BASE, PL_BASE - BASE, PL_BASE - BASE + PL_LEN);
+EXPECT[PL_STATE - BASE] = 2;
 
 let imgOff = 0;
 function setup(img) {
@@ -90,10 +93,12 @@ function runEvent({ entry = HLS_SITE, event = EV_HALF, sd = {}, oom = false, fop
   C.resetCpu(2000000);
   C.R[C.PC] = entry | 0; C.R[C.SP] = SP0 | 0; C.R[C.PSW] = SENT.psw;
   C.R[D2] = SENT.d2 | 0; C.R[D3] = SENT.d3 | 0; C.R[A2] = SENT.a2 | 0; C.R[A3] = SENT.a3 | 0;
-  const calls = []; let heapN = 0; const live = new Set(); let fp = null, fault = null, steps = 0, minIE = 1;
+  const calls = []; let heapN = 0; const live = new Set(); let fp = null, fault = null, steps = 0, minIE = 1, uncachedExec = 0;
   const FPH = 0x61e09000;
   while (steps < 2000000) {
-    const pc = norm(C.R[C.PC] >>> 0);
+    const rawPc = C.R[C.PC] >>> 0;
+    if (rawPc >= 0xa0000000 && rawPc < 0xc0000000) uncachedExec++;
+    const pc = norm(rawPc);
     if (pc === HLS_RESUME) break;
     if (!(C.R[C.PSW] & 0x800)) minIE = 0;
     const fw = Object.entries(FW).find(([, v]) => v[0] === pc);
@@ -132,7 +137,7 @@ function runEvent({ entry = HLS_SITE, event = EV_HALF, sd = {}, oom = false, fop
   const regsOk = norm(C.R[C.PC] >>> 0) === HLS_RESUME && (C.R[C.SP] >>> 0) === SP0 &&
     (C.R[D0] >>> 0) === (event >>> 0) && (C.R[D2] >>> 0) === SENT.d2 && (C.R[D3] >>> 0) === SENT.d3 &&
     (C.R[A2] >>> 0) === SENT.a2 && (C.R[A3] >>> 0) === SENT.a3 && (C.R[C.PSW] & 0x800) === 0x800;
-  return { fault, steps, regsOk, calls, live, minIE, resumedUncached: (C.R[C.PC] >>> 0) >= 0xa0000000 };
+  return { fault, steps, regsOk, calls, live, minIE, uncachedExec, resumedUncached: (C.R[C.PC] >>> 0) >= 0xa0000000 };
 }
 
 // ---- PATCH.BIN mutation helpers ------------------------------------------
@@ -154,7 +159,7 @@ const R = recs(PATCH);
 const firstHook = R.find((r) => r.flags === 0);
 const sec1 = R.find((r) => r.dst === 0x603f8128);
 
-console.log('== Track E SD PATCH.BIN loader — om-emu real-ISA verification ==');
+console.log('== Track E v2 SD PATCH.BIN loader (E-M5 II 4.1) — om-emu real-ISA verification ==');
 console.log(`  PATCH.BIN ${PATCH.length} B, ${R.length} records; LOOKS.BIN ${LOOKS.length} B`);
 
 // ---- 1. happy path --------------------------------------------------------
@@ -163,23 +168,24 @@ let r = runEvent({ sd: { [PATCH_PATH]: PATCH, [LOOKS_PATH]: LOOKS } });
 const img1 = image();
 let ndiff = 0; for (let i = 0; i < img1.length; i++) if (img1[i] !== EXPECT[i]) ndiff++;
 check('valid PATCH.BIN: no fault, stock resume, SP/d0/d2/d3/a2/a3 + PSW.IE restored', !r.fault && r.regsOk, r.fault ?? `${r.steps} steps`);
-check('valid PATCH.BIN: image == Caduceus Tier 2 image byte-for-byte (outside dead apply loop)', ndiff === 0, `${ndiff} bytes differ`);
+check('valid PATCH.BIN: image == E-M5 II port Tier 2 image byte-for-byte (+ resident loader, state=2)', ndiff === 0, `${ndiff} bytes differ`);
 check('apply ran with PSW.IE masked', r.minIE === 0);
+check('no instruction fetched through the uncached 0xa0.. alias (v1 crash suspect)', r.uncachedExec === 0, `${r.uncachedExec} uncached fetches`);
 check('PATCH buffer freed; LOOKS.BIN buffer kept & published on the SAME half-press',
   !r.live.has(HEAP[0]) && r.live.has(HEAP[1]) && (M.ld32(BSS_PACK_PTR) >>> 0) === HEAP[1] && M.ld8(BSS_LATCH) === 1,
   `pack_ptr=0x${(M.ld32(BSS_PACK_PTR) >>> 0).toString(16)} calls=${r.calls.filter((c) => !c.startsWith('F')).join(',')}`);
 check('call order: PATCH read/validated -> freed -> chained LOOKS load',
-  r.calls.join('|') === ['WAIT_EVENT', `FSIZE ${PATCH_PATH}`, 'PHYALLOC 16384', `FOPEN ${PATCH_PATH}`, 'FREAD', 'FCLOSE',
+  r.calls.join('|') === ['WAIT_EVENT', `FSIZE ${PATCH_PATH}`, 'PHYALLOC 8192', `FOPEN ${PATCH_PATH}`, 'FREAD', 'FCLOSE',
     `PHYFREE ${HEAP[0].toString(16)}`, `FSIZE ${LOOKS_PATH}`, 'PHYALLOC 8192', `FOPEN ${LOOKS_PATH}`, 'FREAD', 'FCLOSE'].join('|'),
   r.calls.join(' > '));
 
-// 1b. following events run Caduceus hls_hook (fresh site) and via a stale site copy
+// 1b. following events run the port hls_hook (fresh site) and via a stale site copy
 const afterApply = image();
 r = runEvent({ sd: { [PATCH_PATH]: PATCH, [LOOKS_PATH]: LOOKS } });
 check('next half-press via rewritten site: hls_hook latch set -> no file I/O, clean resume',
   !r.fault && r.regsOk && r.calls.join() === 'WAIT_EVENT' && image().equals(afterApply));
-r = runEvent({ entry: 0xa03f8128, sd: { [PATCH_PATH]: PATCH } });
-check('stale I-cache site (jmp 0xa03f8128) lands on hls_hook via uncached alias -> clean resume',
+r = runEvent({ entry: PL_BASE, sd: { [PATCH_PATH]: PATCH } });
+check('stale I-cache site (jmp 0x60404000): resident loader state=2 forwards to hls_hook -> clean resume',
   !r.fault && r.regsOk && r.calls.join() === 'WAIT_EVENT' && image().equals(afterApply), r.fault ?? '');
 
 // ---- 2. rejections: image must stay byte-identical, stock resume ----------
@@ -214,7 +220,8 @@ reject('count = 0', sdP(mut((b) => { b.writeUInt16LE(0, 6); })));
 reject('count + 1 (truncated records)', sdP(mut((b) => { b.writeUInt16LE(R.length + 1, 6); })));
 reject('count - 1 (trailing bytes)', sdP(mut((b) => { b.writeUInt16LE(R.length - 1, 6); })));
 reject('hook orig[] != RAM (different firmware)', sdP(mut((b) => { b[firstHook.p + 8] ^= 0xff; })));
-reject('hook retargeted into apply window', sdP(mut((b) => { b.writeUInt32LE(APPLY_LO + 8, firstHook.p); })));
+reject('hook retargeted into the loader gap', sdP(mut((b) => { b.writeUInt32LE(PL_BASE + 0x10, firstHook.p); })));
+reject('hook retargeted into gap start', sdP(mut((b) => { b.writeUInt32LE(GAP_LO, firstHook.p); })));
 reject('hook retargeted outside block 0', sdP(mut((b) => { b.writeUInt32LE(0x61200000, firstHook.p); })));
 reject('hook len 17 (> 16)', sdP(mut((b) => { b.writeUInt16LE(17, firstHook.p + 4); })));
 reject('cave record outside any cave', sdP(mut((b) => { b.writeUInt32LE(0x60500000, sec1.p); })));
@@ -223,7 +230,7 @@ reject('cave record dst+len wraps 2^32', sdP(mut((b) => { b.writeUInt32LE(0xffff
 reject('unknown record flags', sdP(mut((b) => { b.writeUInt16LE(2, firstHook.p + 6); })));
 reject('shared entry not hls_hook (first byte changed)', sdP(mut((b) => { b[sec1.p + 8] ^= 0xff; })));
 reject('shared entry record missing (sec1 record moved +4)', sdP(mut((b) => { b.writeUInt32LE(0x603f812c, sec1.p); })));
-reject('file larger than 16 KiB', { ...sdP(PATCH), fsizeOverride: 20000 });
+reject('file larger than 8 KiB', { ...sdP(PATCH), fsizeOverride: 8193 });
 reject('file smaller than minimum', { ...sdP(PATCH), fsizeOverride: 40 });
 reject('size_hi != 0', { ...sdP(PATCH), sizeHi: 1 });
 reject('scheap_phyalloc OOM', { ...sdP(PATCH), oom: true });
@@ -240,7 +247,7 @@ setup(CAD_IMG);
 setup(LOADER_IMG);
 r = runEvent({ event: 0x04030020, ...sdP(PATCH) });
 check('non-half-press event: no file I/O, latch untouched, image unchanged',
-  !r.fault && r.regsOk && r.calls.join() === 'WAIT_EVENT' && M.ld8(PL_LATCH) === 0 && image().equals(LOADER_IMG));
+  !r.fault && r.regsOk && r.calls.join() === 'WAIT_EVENT' && M.ld8(PL_STATE) === 0 && image().equals(LOADER_IMG));
 r = runEvent({ sd: { [LOOKS_PATH]: LOOKS } });
 const r2 = runEvent(sdP(PATCH));
 check('one shot: after a failed first half-press, later PATCH.BIN is ignored until power-off',

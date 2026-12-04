@@ -110,10 +110,12 @@ Never emit a flashable image without explicit user request and `--i-understand-b
 
 ## 4. Track E — RAM-Tested SD-Card Patch Loader Hook (`C:\E118MOD\PATCH.BIN`)
 
-> **Implemented (offline) — see [`notes/22-sd-patch-loader.md`](22-sd-patch-loader.md).** The built
-> loader needs 3 slices (body, apply loop, trigger), uses a per-record expected-original-bytes
-> check plus exact cave windows rather than the blanket range below, and writes via
-> `dst + 0x40000000` (the `| 0x40000000` below is a no-op on `0x6…` addresses). 36/36 om-emu.
+> **Implemented — see [`notes/22-sd-patch-loader.md`](22-sd-patch-loader.md).** v1 (uncached,
+> in the sec1 cave) crashed on the first live half-press; v2 is a resident cached loader in the
+> sec1→sec2 gap (`0x60404000`), 2 slices (loader + trigger), triggered by a half-press with the
+> Menu open. It uses a per-record expected-original-bytes check plus exact cave windows rather
+> than the blanket range below, and writes via `dst + 0x40000000` (the `| 0x40000000` below is
+> a no-op on `0x6…` addresses). 38/38 om-emu.
 
 An alternative/companion path to flashing full Caduceus Block 0 directly: build a **minimal 1-hook SD patch loader** and **validate the entire loader hook in volatile RAM first** via `U_SHELL` (loading only 2 slices — the tiny loader stub + its 1 trigger hook — and letting the loader itself pull the rest of Caduceus from `C:\E118MOD\PATCH.BIN` on the SD card!).
 

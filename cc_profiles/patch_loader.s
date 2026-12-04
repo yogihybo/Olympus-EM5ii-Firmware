@@ -1,26 +1,26 @@
 /* SPDX-License-Identifier: Apache-2.0
  * patch_loader.s — E-M5 II (0x1180, fw 4.1) one-shot SD-card patch loader
- *                  (Track E, notes/22). RAM-test first; never flashed here.
+ *                  (Track E v2, notes/22). RAM-test first; never flashed here.
  *
  * On the first half-press after power-on it reads C:\E118MOD\PATCH.BIN,
  * validates the WHOLE file (magic, fw id, size, CRC-32, every record's
  * address window and expected original bytes) before touching any code RAM,
- * then applies all records with interrupts masked and chains straight into
- * the freshly-written Caduceus hls_hook so LOOKS.BIN loads on the same
- * half-press. Any failure frees the buffer and leaves the camera 100% stock.
+ * applies all records with interrupts masked, then chains into the freshly
+ * written Caduceus-port hls_hook so LOOKS.BIN loads on the same half-press.
+ * Any failure frees the buffer and leaves the camera 100% stock.
  *
- * Placement (two pieces, both in block-0 free tail padding):
- *   .pl_main  @ 0xa03f8128  sec1 cave, SAME address as Caduceus hls_hook.
- *             Linked at the UNCACHED alias and entered via the uncached alias
- *             from the HLS site, so no CPU1 I-cache line is ever created for
- *             0x603f8128.. while the loader runs. After apply the bytes there
- *             ARE hls_hook (enforced below), so a stale I-cache copy of the
- *             site jmp (-> 0xa03f8128) still lands on valid code.
- *   .pl_apply @ 0xa068f790  sec2 tail (112 B, unused by Caduceus). The copy
- *             loop runs from here because .pl_main is overwritten by the
- *             records it applies. PATCH.BIN may never write this window.
+ * v2 (after the v1 live crash, notes/22 §Live test 1):
+ *   - Lives in the unused sec1->sec2 gap @ 0x60404000 and runs from the
+ *     normal CACHED alias. PATCH.BIN can never write the gap, so the loader is
+ *     never overwritten and never executed through the uncached alias.
+ *   - Stays resident with a 3-state byte: 0 idle, 1 done-stock, 2 applied.
+ *     State 2 forwards to hls_hook, so a stale I-cache copy of the HLS site
+ *     (still `jmp 0x60404000`) behaves exactly like the rewritten site.
+ *   - 8 KiB buffer (the scheap_phyalloc size LOOKS.BIN already uses live).
  *
- * Trigger: HLS site 0x606cd4a8 `call Wait_Event` -> `jmp 0xa03f8128; nop; nop`.
+ * Trigger: HLS site 0x606cd4a8 `call Wait_Event` -> `jmp 0x60404000; nop; nop`.
+ * Half-press while the Menu is open (Live View / CPU2 paused) so the CPU2
+ * image-pipeline hook sites are not rewritten under a running CPU2.
  *
  * PATCH.BIN (all LE):
  *   +0  u32 magic  "E11P"          +4 u16 version (1)   +6 u16 count (1..64)
@@ -30,8 +30,8 @@
  *   +32 records, each 4-aligned:
  *     +0 u32 dst (cached 0x60.. VMA)   +4 u16 len   +6 u16 flags
  *     flags == 1 (CAVE): new[len]           whole range inside one free cave
- *     flags == 0 (HOOK): orig[len] new[len] len <= 16, inside block 0, RAM
- *                        must equal orig[] exactly before anything is written
+ *     flags == 0 (HOOK): orig[len] new[len] len <= 16, inside block 0, outside
+ *                        the loader gap; RAM must equal orig[] beforehand
  */
 
 	.equ	EVENT_HALFPRESS, 0x02000100
@@ -40,8 +40,8 @@
 	.equ	PL_FWID,         0x11804100   /* body 0x1180, fw 4.1.00           */
 	.equ	PL_HDR,          32
 	.equ	PL_MIN_SZ,       48           /* header + 1 minimal record        */
-	.equ	PL_MAX_SZ,       16384
-	.equ	PL_BUF_SZ,       16384
+	.equ	PL_MAX_SZ,       8192
+	.equ	PL_BUF_SZ,       8192         /* proven live by the LOOKS loader  */
 	.equ	PL_MAX_REC,      64
 	.equ	PL_MAX_LEN,      2048
 	.equ	PL_HOOK_MAX,     16
@@ -49,36 +49,47 @@
 	.equ	UNCACHED,        0x40000000
 	.equ	BLK0_LO,         0x60130000   /* c_start boot DMA span            */
 	.equ	BLK0_HI,         0x61136000
-	.equ	APPLY_LO,        0x6068f790   /* sec2 tail: never patchable       */
-	.equ	APPLY_HI,        0x6068f800
-	.equ	ENTRY_C,         0x603f8128   /* shared loader / hls_hook entry   */
+	.equ	GAP_LO,          0x603f8800   /* sec1->sec2 gap: loader home,     */
+	.equ	GAP_HI,          0x60411000   /*   never patchable                */
+	.equ	ENTRY_C,         0x603f8128   /* Caduceus-port hls_hook entry     */
+	.equ	PL_ST_DONE,      1
+	.equ	PL_ST_APPLIED,   2
 	.equ	CRC_POLY,        0xedb88320
 	.equ	PSW_IE_OFF,      0xf7ff       /* and-mask clearing PSW.IE (bit 11)*/
 
 /* ==========================================================================
- * pl_hook — entered via jmp 0xa03f8128 from the HLS site (0x606cd4a8).
+ * pl_hook — entered via jmp 0x60404000 from the HLS site (0x606cd4a8).
  * ========================================================================== */
 	.section .pl_main,"ax"
-	.global	pl_hook, pl_load, pl_check, pl_apply, pl_end
+	.global	pl_hook, pl_load, pl_check, pl_apply, pl_state, pl_end
 pl_hook:
 	call	WAIT_EVENT,[d2,d3,a2,a3],0x54
 
-	movbu	(pl_latch),d1                /* uncached: linked at 0xa03f.. */
+	movbu	(pl_state),d1
+	cmp	PL_ST_APPLIED,d1
+	beq	.Lchain                      /* stale site copy -> hls_hook  */
 	cmp	0,d1
 	bne	.Lhres
 	cmp	EVENT_HALFPRESS,d0
 	bne	.Lhres
-	mov	1,d1
-	movbu	d1,(pl_latch)                /* one shot per power-on        */
+	mov	PL_ST_DONE,d1
+	movbu	d1,(pl_state)                /* one shot per power-on        */
 
 	add	-8,sp
 	mov	d0,(4,sp)                    /* keep (0,sp) for call ret PC  */
 	call	pl_load,[d2,d3,a2,a3],0x20   /* a0 = validated B, or 0       */
+	cmp	0,a0
+	beq	.Lnoapply
+	call	pl_apply,[d2,d3,a2,a3],0x18  /* writes records, frees B      */
+	mov	PL_ST_APPLIED,d1
+	movbu	d1,(pl_state)
 	mov	(4,sp),d0
 	add	8,sp
-	cmp	0,a0
-	beq	.Lhres
-	jmp	pl_apply                     /* never returns here           */
+.Lchain:
+	jmp	HLS_CHAIN                    /* hls_hook + 7, d0 = event     */
+.Lnoapply:
+	mov	(4,sp),d0
+	add	8,sp
 .Lhres:
 	jmp	HLS_RESUME
 
@@ -224,7 +235,7 @@ pl_check:
 	cmp	0,d0
 	bne	.Lbad
 
-	/* ---- HOOK record: in block 0, not in apply window, orig == RAM ---- */
+	/* ---- HOOK record: in block 0, not in the loader gap, orig == RAM ---- */
 	cmp	PL_HOOK_MAX,d1
 	bhi	.Lbad
 	cmp	BLK0_LO,d2
@@ -232,9 +243,9 @@ pl_check:
 	mov	(4,sp),d0
 	cmp	BLK0_HI,d0
 	bhi	.Lbad
-	cmp	APPLY_LO,d0                  /* dst_end <= APPLY_LO -> ok   */
+	cmp	GAP_LO,d0                    /* dst_end <= GAP_LO -> ok     */
 	bls	.Lh_win_ok
-	cmp	APPLY_HI,d2                  /* dst >= APPLY_HI -> ok       */
+	cmp	GAP_HI,d2                    /* dst >= GAP_HI -> ok         */
 	bcs	.Lbad
 .Lh_win_ok:
 	/* record end = p + 8 + 2*len must be <= end */
@@ -287,9 +298,9 @@ pl_check:
 	add	d1,d0
 	cmp	a3,d0
 	bhi	.Lbad                        /* new[] past end */
-	/* shared-entry invariant: record at ENTRY_C must start with hls_hook's
-	 * `call Wait_Event,[d2,d3,a2,a3],0x54` (7 B), so the site jmp is valid
-	 * whether or not CPU1 still has the old site bytes cached. */
+	/* chain invariant: the record at ENTRY_C must start with hls_hook's
+	 * `call Wait_Event,[d2,d3,a2,a3],0x54` (7 B), because the loader resumes
+	 * at ENTRY_C + 7 after apply and for every later event. */
 	cmp	ENTRY_C,d2
 	bne	.Lcv_skip
 	cmp	7,d1
@@ -360,9 +371,9 @@ pl_crc:
 	ret	[d2,d3,a2],0x0c
 
 	.balign	4
-pl_caves:                                    /* free tails (notes/02); sec2 tail excluded */
+pl_caves:                                    /* free tails (notes/02) */
 	.long	0x601d6c54, 0x601d7000       /* sec0 */
-	.long	0x603f8128, 0x603f8800       /* sec1 (this loader lives here) */
+	.long	0x603f8128, 0x603f8800       /* sec1 */
 	.long	0x60a5f3a0, 0x60a5f800       /* sec3 */
 	.long	0x60fe2200, 0x60fe2800       /* sec4 */
 	.long	0x61123ea0, 0x61124000       /* sec5 */
@@ -373,22 +384,17 @@ pl_path:
 	.asciz	"C:\\E118MOD\\PATCH.BIN"
 pl_mode:
 	.asciz	"r"
-pl_latch:
-	.byte	0                            /* boot DMA re-zeroes it each power-on */
+pl_state:
+	.byte	0                            /* 0 idle, 1 done-stock, 2 applied */
 pl_end:
 
 /* ==========================================================================
- * pl_apply — sec2 tail, never overwritten. Entered by jmp from pl_hook with
- *   a0 = validated uncached B, d0 = event, sp/d2/d3/a2/a3 = as at site entry.
- * Writes every record through the uncached alias with PSW.IE masked, frees
- * B, then resumes in the fresh hls_hook right after its Wait_Event call.
+ * pl_apply — write every validated record, PSW.IE masked, then free B.
+ * In: a0 = uncached B.  Frame 0x18: (20)d2 (16)d3 (12)a2 (8)a3 (4)B (0)ret
  * ========================================================================== */
-	.section .pl_apply,"ax"
+	.balign	4
 pl_apply:
-	movm	[d2,d3,a2,a3],(sp)
-	add	-12,sp                       /* (0,sp) stays free for call ret PC */
-	mov	d0,(4,sp)                    /* event */
-	mov	a0,(8,sp)                    /* B     */
+	mov	a0,(4,sp)
 	movhu	(6,a0),d2                    /* count */
 	mov	a0,a2
 	add	PL_HDR,a2
@@ -419,10 +425,7 @@ pl_apply:
 	bne	.Ar
 	mov	d3,psw
 
-	mov	(8,sp),a0
+	mov	(4,sp),a0
 	call	SCHEAP_PHYFREE,[],4
-	mov	(4,sp),d0
-	add	12,sp
-	movm	(sp),[d2,d3,a2,a3]
-	jmp	HLS_CHAIN
-pl_apply_end:
+	ret	[d2,d3,a2,a3],0x18
+pl_end_all:

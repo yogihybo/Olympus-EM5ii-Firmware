@@ -45,15 +45,31 @@ The E-M5 Mark II (TruePic VII) predates the PEN-F / E-P7 `COLOR 1–4` picture m
   - JPEG/ORF EXIF stamps `ImageDescription` (`0x010E`) = `<name>` and `UserComment` (`0x9286`) = `Caduceus <name>`.
 
 ### Static Architecture (`cc_profiles/`)
-No executable code is loaded from the SD card and no instructions are self-modified at runtime (see [`notes/18-independent-review.md`](notes/18-independent-review.md)). All code/tables live in five verified, zero-reference loaded `0xFF` section free tails:
+No executable code is loaded from the SD card in the flashed build and no instructions are self-modified at runtime (see [`notes/18-independent-review.md`](notes/18-independent-review.md); the optional `PLUGIN.BIN` layer of [`notes/22`](notes/22-sd-patch-loader.md) is RAM-test only and not on the flash path). All code/tables live in boot-loaded space: the five verified, zero-reference `0xFF` section free tails, the sec2 tail, and freed debug-shell help strings:
 
 | Section | Free Tail Range | Used / Cap | Contents |
 |---|---|---|---|
-| `sec0` (`.penf`) | `0x601d6c54..0x601d7000` | `940 / 940 B` | Relocated PEN-F 3.1 12-sector builder (injected locally at build time) + 10 B&W film presets (`bw_table` + `bw_expand`) + `pool_mode_hook` |
+| `sec0` (`.penf`) | `0x601d6c54..0x601d7000` | `940 / 940 B` | Relocated PEN-F 3.1 12-sector builder (injected locally at build time) + 10 B&W film presets (`bw_table` + `bw_expand`) + the original ungated `pool_mode_hook` (kept, no longer referenced) |
 | `sec1` (`.text`) | `0x603f8128..0x603f8800` | `1,752 / 1,752 B` | `LOOKS.BIN` v3/v4 half-press loader, CRC-32, shared `find_look`, H/S/L & split-tone LUTs, WB hooks, 3×3 matrix engine, `req_mode_hook`, Tier 1 trampolines |
 | `sec3` (`.tier1`) | `0x60a5f3b0..0x60a5f800` | `1,100 / 1,104 B` | v4 Base Tone Curve, 10-bit RGB Split Toning, Per-Look Tone Curve (H/S/M spline + Blacks/Whites cubic remap) |
 | `sec4` (`.tier2`) | `0x60fe2200..0x60fe2800` | `1,536 / 1,536 B` | EXIF look name, SCP/Menu OSD, Color Creator wheel live OSD, Job Init (`Hue/Vivid` cache + SDRAM pool & LV guards + Soft Focus `0x80`), Grain alloc/WL2/selector, Combiner 36 Film Grain & Combiner 11/12 Bloom/Halation/Clarity |
 | `sec5` (`.tier2b`) | `0x61123ea0..0x61124000` | `348 / 352 B` | B&W linear-RGB channel mixer (`cc_mtx_mono`), Grain Block-1 worklist hook, Grain-aware Noise Filter override, halation/bloom tint table |
+| `sec2` (`.pool`) | `0x6068f790..0x6068f800` | `31 / 112 B` | `pool_gate_hook`: gated SDRAM pool hook (stock at boot; 196 MB after `LOOKS.BIN` + a Picture Mode change) |
+| `sec2` (`.stub3`) | `0x605f62f0..0x605f63c6` | `214 / 994 B` | 7 pipeline entry stubs, in the **freed `avm` debug-shell help string** (see below) |
+| `sec1` (`.stub2`) | `0x603b9e84..0x603b9e9e` | `26 / 107 B` | `nr_get` entry stub, in the **freed `api dbghist` debug-shell help string** |
+
+### Freed Code Space: Debug-Shell Help Strings
+
+The five free tails above are full, and the flash ladder showed two hard rules for anything flashed (see [`notes/23-flash-ladder.md`](notes/23-flash-ladder.md)):
+- **Boot loads block 0 one section at a time** (user start `0x60196f43 … 0x60197e0b`), and **only the section ranges**: a marker flashed in the gap between sections never reached RAM (canary L1b). A hook must only jump to code in its own or an earlier-loaded section; the first pipeline flash (L6) broke this and hung Live View at boot.
+- **No code may store into the loaded image** (upstream E-P7 lesson; our first `PATCH.BIN` loader crashed this way).
+
+The firmware packs its functions back to back (36 B of real padding in boot loads 1–3), and its large zero runs are data tables. The usable space is in the **hidden U_SHELL debug-shell help texts**: each long help string is referenced **only at its start**, by `mov <string>,a0; call 0x60023043` (the firmware's print routine, 3,133 call sites), and nothing points into its body. Shortening the string with an early NUL frees the rest; the only visible effect is a shorter help message in a debug shell that ordinary users never see.
+
+- **Found with a full reference map:** every 32-bit value at every byte offset of the image (both the `0x6…` cached and `0xa…` uncached aliases) plus every hex/decimal immediate and branch target in the disassembly. Strings ≥ 60 B referenced only at their start: **≈ 10.4 KB in load 1, ≈ 12.9 KB in load 2, ≈ 14.1 KB in load 3**.
+- **In use:** `"avm debug print tools …"` (`0x605f62eb`, 999 B, load 3; printed by `0x60486dbd`) → kept as `"avm\n"`, holds the 7 load-3 stubs. `"api dbghist size <val> …"` (`0x603b9e7c`, 115 B, load 2; printed at `0x602c9edc`) → kept as `"api\n"`, holds the `nr_get` stub (its site is in load 2).
+- **Checked at every build:** `build_and_patch.py` requires the exact stock string bytes and that the print site loads exactly that start; `flash_ladder.py` re-scans the stock image for any pointer into the freed parts (0 found) and that both starts are still referenced.
+- **Entry stubs:** each pipeline hook site now jumps to a small stub placed here. It tests the `LOOKS.BIN` pointer's top byte (`btst 0x80,(0xa1c18aff)`, no register; `.bss` is 0 at boot): before the looks load it replays the site's original instructions and continues stock; after the half-press, when every section is loaded, it jumps to the real hook. `verify_stubs.mjs` checks all 8 against stock (3,072 cases each, image read-only).
 
 Runtime state is strictly **5 bytes** of verified zero-reference uncached `.bss` (`0xa1c18afb` latch, `0xa1c18afc` `pack_ptr`) plus one `8,192 B` uncached `scheap_phyalloc` buffer (`LOOKS.BIN` + split-tone cache + two alternating `3 × 512 B` RGB gamma slots + OSD UTF-16LE buffers + 10 immutable 64-B B&W preset records at `P+6400..7039`).
 
@@ -75,10 +91,10 @@ Runtime state is strictly **5 bytes** of verified zero-reference uncached `.bss`
 | 14–15 | `0x604a9ff7`, `0x604ad9b7` | Job ctor Hue/Vivid pre-cache + `job[12]=1` SDRAM-pool & LV guards + Soft Focus `0x80` + Block-2 composable Grain+Bloom worklist | **Camera-tested (RAM)** |
 | 16 | `0x6023fb30` | Grain-aware Noise Filter override (Fine → Low `-1`, Film → Off `-2`) | **Camera-tested (RAM)** |
 | 17 | `0x604ab138` | `req_mode_hook`: keeps `REQ[8..9] = 0` for `mode == 9` so Art-Filter LUTs stay bypassed while `job[12] = 1` runs Block 2 | **Camera-tested (RAM)** |
-| 18 | `0x60520b34` | `pool_mode_hook`: selects TruePic VII `196.65 MB` SDRAM Pool Mode `1` (`0xa1c2baec`) for `mode == 9` (preventing multi-pass Grain+Bloom pool exhaustion) | **Camera-tested (RAM)** |
+| 18 | `0x60520b34` | `pool_gate_hook` (sec2 tail): selects TruePic VII `196.65 MB` SDRAM Pool Mode `1` (`0xa1c2baec`) for `mode == 9` once `LOOKS.BIN` is loaded, on the next Picture Mode change; stock at boot | **Camera-tested (flash, L6a)** |
 
 ### Verification Status
-- **Offline real-ISA MN103 emulation ([`cc_profiles/verify_om_emu.mjs`](cc_profiles/verify_om_emu.mjs)):** **`120/120 PASS`** using `om-emu` with the entire firmware mapped `K_ROM` (read-only) against unmodified official `LOOKS.BIN` v4 (`v0.36.1`) and v3 (`v0.33a`) — covering loader frames & CRC rejections, 12-sector H/S/L, 3×3 matrices, WB shifts, all 7 base curves, split toning, tone curves, Live View idempotence, EXIF, SCP/Menu & Wheel OSD, all 10 B&W linear-RGB mono presets (`R == G == B` bit-exact), hardware grain combiners 35/36, composable Grain+Bloom/Halation/Clarity combiners 11/12, grain-aware Noise Filter, `pool_mode_hook`, and SDRAM-pool / Live View fail-safe guards.
+- **Offline real-ISA MN103 emulation ([`cc_profiles/verify_om_emu.mjs`](cc_profiles/verify_om_emu.mjs)):** **`122/122 PASS`** using `om-emu` with the entire firmware mapped `K_ROM` (read-only) against unmodified official `LOOKS.BIN` v4 (`v0.36.1`) and v3 (`v0.33a`) — covering loader frames & CRC rejections, 12-sector H/S/L, 3×3 matrices, WB shifts, all 7 base curves, split toning, tone curves, Live View idempotence, EXIF, SCP/Menu & Wheel OSD, all 10 B&W linear-RGB mono presets (`R == G == B` bit-exact), hardware grain combiners 35/36, composable Grain+Bloom/Halation/Clarity combiners 11/12, grain-aware Noise Filter, the gated pool hook in both boot and post-half-press states, and SDRAM-pool / Live View fail-safe guards. `verify_stubs.mjs` and `verify_pool_hook.mjs` check the entry stubs and the pool hook against stock exhaustively.
 - **On-device zero-flash RAM verification (real E-M5 II 4.1):** **100% of Tier 0, Tier 1, and Tier 2 verified live on real hardware** (full log and quantitative JPEG analysis in [`notes/19-caduceus-on-device-verification.md`](notes/19-caduceus-on-device-verification.md)) — including Wheel OSD, EXIF, B&W Mono (`R == G == B`), Grain-aware NR (`0 / -1 / -2`), Hardware Fine/Film Grain, Red Halation (`CineStill800`), Amber Bloom (`Polaroid`), Clarity (`Atrophy`), and clean Live View across all modes.
 
 ---
@@ -126,18 +142,24 @@ See [`cc_profiles/ON_DEVICE_TEST_PLAN.md`](cc_profiles/ON_DEVICE_TEST_PLAN.md) a
 
 ## 4. Next Steps & Permanent Firmware Loader
 
-Everything above is **live-verified on real E-M5 II 4.1 hardware in volatile RAM only** (loaded over Wi-Fi `U_SHELL` telnet; powering off reverts the camera to 100% stock). **No permanent flashable firmware release has been emitted yet.**
+The features above were first verified in volatile RAM over Wi-Fi `U_SHELL`. They are now being flashed **one feature group at a time** on branch `sd-patch-loader`, following upstream Caduceus's incremental rules. Full record: [`notes/23-flash-ladder.md`](notes/23-flash-ladder.md).
 
-### What Is Required for a Permanent (Flash) Install
-Because all 20 hooks and 5 code sections are static in ROM, a permanently flashed build will load Caduceus automatically at boot — including the `196.65 MB` SDRAM pool (`pool_mode_hook`) with no Wi-Fi `U_SHELL` session and no manual Picture Mode toggle.
+### Flash Ladder (main-only SD update, `DCOLYMP/E1184100.BIN` + `OK + Power`)
+Every step is built and checked by [`cc_profiles/flash_ladder.py`](cc_profiles/flash_ladder.py) before it goes near the camera: region/stock-site audit, byte equality with the RAM-tested image, container round trip, **restore file == official block 0**, the camera's **own updater validator run in om-emu** (accepts; corrupted copies rejected `0x3211` / `0x3202`), static store audit, **boot load-order audit**, and the freed-string audit. It writes an update file only with `--emit Lk --i-understand-brick-risk`.
 
-The container encoder ([`encode/repack.py`](encode/repack.py)) already round-trips the patched Block 0 image (`00_0100_40300020.cc.patched.bin`) cleanly back into the Olympus OE container format (`sum32` checksums verified, changes strictly localized to Block 0). Before publishing any permanent flash workflow, the **E-M5 II SD card updater (`DCOLYMP/` + `OK + Power`)** must be validated step by step on real hardware following Caduceus's 5-step safety ladder:
+| Step | Adds | Camera result |
+|---|---|---|
+| L0 / L2 | stock main-only restore | **PASS** — main-only packages accepted; LED ~20 s solid, then ~2 Hz blink = written; restore over a patched flash proven |
+| L1b | data markers only (sec2 tail + gap) | **PASS** — patched flashes are written; section tails load at boot, the inter-section gap does not |
+| L3 | core looks (hooks 1–5) | **PASS** — `LOOKS.BIN` loads; camera WB gains confirm the Color Creator tint strip vs stock |
+| L4 | tone (hooks 6–7) | **PASS** — tone cache shows the curve built on the selected slot |
+| L5 | UI/EXIF (hooks 8, 9, 9b) | **PASS** — look names in EXIF, wheel, SCP and menus |
+| L6 | pipeline (hooks 10–17), original | **FAIL** — Live View hang at boot (hooks jumped into later-loaded sections); **recovered to stock via SD** |
+| L6a | gated pool hook (18) | **PASS** — stock pool at boot (incl. power-on in Color Creator); 196 MB after half-press + Picture Mode change |
+| L6b–L6d | pipeline hooks via entry stubs in freed help strings | cleared offline; next on camera |
+| L7 | plugin layer | blocked (its code sits in the gap, which boot does not load) |
 
-1. **Stock SD update & restore round trip:** Confirm the E-M5 II `OK + Power` SD updater accepts the official stock `4.1` OE image and restores cleanly.
-2. **Updater erase-scope & recovery check:** Confirm the main-only OE container never touches the bootloader and that `OK + Power` reliably recovers back to stock `4.1`.
-3. **Harmless canary flash & restore:** Repack and flash a minimal text-only change (e.g., firmware version label on the setup screen), verify boot, then restore stock `4.1`.
-4. **No-op hook flash & restore:** Flash a single harmless hook in Block 0 and confirm normal boot, capture, shutdown, and stock restore.
-5. **Full Caduceus Block 0 flash & local builder:** Once steps 1–4 pass on hardware, test the full patched Block 0 flash image and provide a local builder script (like upstream Caduceus) that downloads official stock `4.1` on the user's machine and builds the SD update file locally without redistributing Olympus binaries.
+The SDRAM pool hook is gated: after power-on and the first half-press, **change Picture Mode once** (e.g. away from Color Creator and back) to give grain / bloom their 196 MB pool. Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).
 
 ### Other Planned Work
 - **Upstream Control Panel support:** Follow [`cakelesscoder/caduceus-ep7#74`](https://github.com/cakelesscoder/caduceus-ep7/pull/74) so users can select **Olympus E-M5 Mark II** directly in the shared Caduceus Control Panel and export `E118MOD/LOOKS.BIN`.
@@ -148,9 +170,9 @@ The container encoder ([`encode/repack.py`](encode/repack.py)) already round-tri
 
 ## 5. Repository Layout
 
-- **`cc_profiles/`** — Caduceus-compatible assembly stub, linker script, patcher, real-ISA `om-emu` verifier (`120/120`), RAM-only slice generator, and guarded `U_SHELL` client.
+- **`cc_profiles/`** — Caduceus-compatible assembly stub, linker script, patcher, real-ISA `om-emu` verifier (`122/122`), RAM-only slice generator, and guarded `U_SHELL` client; flash-ladder builder and checks ([`flash_ladder.py`](cc_profiles/flash_ladder.py)), the camera-updater validator harness ([`verify_updater.mjs`](cc_profiles/verify_updater.mjs)), entry-stub and pool-hook equivalence checks ([`verify_stubs.mjs`](cc_profiles/verify_stubs.mjs), [`verify_pool_hook.mjs`](cc_profiles/verify_pool_hook.mjs)), and the RAM-only SD plugin layer check ([`verify_plugin.mjs`](cc_profiles/verify_plugin.mjs)).
 - **`encode/`** — OE firmware container round-trip encoder (requires explicit `--i-understand-brick-risk` to emit any update file).
-- **`notes/`** — Reverse-engineering notes, independent audit ([`notes/18-independent-review.md`](notes/18-independent-review.md)), live hardware verification results ([`notes/19-caduceus-on-device-verification.md`](notes/19-caduceus-on-device-verification.md)), and upstream Control Panel PR blueprint ([`notes/20-upstream-caduceus-pr.md`](notes/20-upstream-caduceus-pr.md)).
+- **`notes/`** — Reverse-engineering notes, independent audit ([`notes/18-independent-review.md`](notes/18-independent-review.md)), live hardware verification results ([`notes/19-caduceus-on-device-verification.md`](notes/19-caduceus-on-device-verification.md)), upstream Control Panel PR blueprint ([`notes/20-upstream-caduceus-pr.md`](notes/20-upstream-caduceus-pr.md)), the SD plugin layer ([`notes/22-sd-patch-loader.md`](notes/22-sd-patch-loader.md)), and the flash ladder with its camera log, boot load order and freed code space ([`notes/23-flash-ladder.md`](notes/23-flash-ladder.md)).
 - **`archive/legacy-plugin-master` branch** — Archived earlier runtime-patching `stub/` + `plugin/` prototype.
 
 ---

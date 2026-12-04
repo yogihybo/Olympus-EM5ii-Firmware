@@ -25,6 +25,10 @@ BASE = 0x60021020
 SLICES = [
     # Plugin layer (.plug) in the sec1->sec2 gap: load BEFORE R_BLOB, whose hls_hook now exits via pl_post
     ("R_PLG.BIN",  "RY", "D_PLG.BIN",  "DY", 0x60404000, 1024, (1, 992)),  # gap claim @ +0x10 (.plug, notes/22)
+    # Boot-loaded targets of the flashed design (notes/23): load these BEFORE the site slices
+    ("R_POOL.BIN", "RU", "D_POOL.BIN", "DU", 0x6068F600,  512, (1,  31)),  # sec2 tail @ +0x190: pool_gate_hook
+    ("R_STB3.BIN", "RV", "D_STB3.BIN", "DV", 0x605F6200,  512, (1, 219)),  # avm help string @ +0xeb: "avm\n"+NUL, 7 stubs @ +0xf0
+    ("R_STB2.BIN", "RD", "D_STB2.BIN", "DD", 0x603B9E00,  512, (1,  31)),  # api help string @ +0x7c: "api\n"+NUL, nr_get stub @ +0x84
     ("R_BLOB.BIN", "RB", "D_BLOB.BIN", "B", 0x603F8000, 2048, (1, 1752)),  # sec1 tail @ +0x128
     ("R_PENF.BIN", "RP", "D_PENF.BIN", "P", 0x601D6C00, 1024, (1,  940)),  # sec0 tail @ +0x54 (592 B PEN-F builder + bw + pool)
     ("R_T1.BIN",   "RT", "D_T1.BIN",   "T", 0x60A5F200, 1536, (1, 1104)),  # sec3 tail @ +0x1b0 (Tier 1 gamma/tone/split)

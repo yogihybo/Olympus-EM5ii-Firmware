@@ -148,6 +148,34 @@ than its site.
   (`0x60532434..0x605327ac`), which is mode-generic. Pool 1 in Color Creator = the stock
   i-Enhance / Art configuration, and ran live after the RAM-test toggle (notes/19).
 
+### Code-space survey for the L6b–L6d entry stubs (2026-12-05)
+
+**Need.** Each of the 8 pipeline hooks needs an entry stub in a section loaded no later than
+its site: `btst 0x80,(0xa1c18aff)` (7 B, no register) + `beq` + `jmp real_hook`, then the
+original instructions replayed (branches re-encoded) + `jmp resume`. Sizes: `nr_get` 26 B
+(site load 2, so the stub must be in load 1–2), `req_mode` 27, `job_init` 30, `gr_alloc` /
+`gr_wl` / `gr_wl2` / `gr_sel` 32 each, `gr_comb` 29: **~240 B**. Available: 81 B left in the
+sec2 tail after `pool_gate_hook`, ~24 B of the dead ungated `pool_mode_hook` in `.penf`.
+
+**Filler / padding (scanned):** loads 1–3 hold ~123 KB of zero runs, but the large ones are
+data tables (they border tables and ASCII strings; e.g. `0x60335ea8` runs into `"CAM_SE…"`),
+not safe. True inter-function padding (filler right after an unconditional ret/jmp, ending at
+a function start, nothing pointing inside) totals **36 B** in runs of 4–8 B: functions are
+packed back to back. A linear-sweep "unreachable code" heuristic is swamped by data decoded as
+code (runs of `0xca` = `bra`); dead-code reclamation would need real function boundaries.
+
+**Load-padding lead (em10's technique).** The boot loader gets each section's end from
+`0x600420ad` (n → end; n = 2 → `mov 0x603f8800,d0` at `0x600420d7`, constant at `0x600420d9`),
+called by the per-section loader `0x6004216d` (DMA + loaded bit) and `0x600421f0`,
+`0x6004228c`. Flash is linear: port sec1's source `0x404f7000` + `0x1e0800` ends at
+`0x406d7800`, and the gap's bytes follow up to sec2's source `0x406f0000` (same 100 KB as the
+RAM gap). Raising that one constant (e.g. to `0x603fa000`) would make the boot copy load the
+first part of the gap as part of load 2, which is enough for every stub and the plugin layer.
+It is a **boot-loader edit** (highest risk: a mistake there may stop boot before the SD updater
+can run), with em10-fw's E-M10 as the only precedent. If pursued: its own probe step (constant
+change + a data marker in the newly loaded range, no code), after reading every user of
+`0x600420ad` and the DMA's length/alignment rules.
+
 ### Can om-emu reproduce the L6 hang? No (2026-12-05)
 
 om-emu supports the E-M5 II (`--model E118`, reaches the shooting screen). Run from a

@@ -80,6 +80,15 @@ Code caves are written from L3 on, but cave code only runs once a hook site jump
 | L7 | With `PLUGIN.BIN`: `plugin_ram_check.py` read-back passes as in notes/22 (no memloads). Without it: identical to L6. |
 | L8 | Power on directly in Color Creator: `0xa1c2baec == 1` with no toggle; 5 power cycles in Color Creator and in other modes; Grain + Bloom captures don't stall. |
 
+## Camera log
+
+| Step | Date | Package (SHA-256) | Result |
+|---|---|---|---|
+| L0 | 2026-12-04 | `DCOLYMP\E1184100.BIN`, stock main-only, `6584511295c4ad72…`, the only `E118*` file | **PASS.** OK held at power-on → orange LED solid (LCD blank) → orange LED blinking = done; switched off; normal boot, "all working perfectly" (user). First proof that this body's updater accepts a **main-only** package. Solid-phase duration and blink rate not recorded. Confirms upstream's E-P7 reading (steady = writing, then blink = success) on the E-M5 II. |
+
+Stock firmware backups (gitignored): `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` in the main
+checkout (full official package moved off the card + main-only restore + README).
+
 **Stop rule:** any boot problem, freeze, or wrong behaviour → flash the restore
 (`E1184100.BIN`) at once, record what happened, and bisect from the last good step.
 **E-M5 II-specific risk:** the SD updater lives in main and runs after boot (notes/09). SD

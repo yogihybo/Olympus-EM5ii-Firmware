@@ -108,6 +108,8 @@ Code caves are written from L3 on, but cave code only runs once a hook site jump
 
 | L6a v2 | 2026-12-05 | `DCOLYMP\E1184100.BIN`, + gated pool hook (`pool_gate_hook`), `cfdc47f8c1685575…` | **PASS.** Flashed (after a card error fixed by reseating the microSD adapter; card scan and full read-back clean). Booted in Natural; read-back before any half-press: pool word `0xa1c2baec = 2` (stock), latch 0, pack pointer 0. Half-press, switch to Color Creator: **pool `1`** (196 MB), latch 1, pack `0xa1438800`. **Power-on directly in Color Creator boots normally** (the L6 failure case). |
 
+| L6b | 2026-12-05 | `DCOLYMP\E1184100.BIN`, + NR override + REQ mode keeper via entry stubs, `d42c8641772a0161…` | **PASS.** First flash with entry stubs in freed help strings. User: "all working" (boot incl. Color Creator, L3–L6a features). EXIF (`0x0532` slot / `0x0527` NoiseFilter): `PC050069` CC 1/0 Velvia (no grain) → **0**; `PC050070` CC 4/−4 = B&W Pan F 50 (grain 0 in `bw_table`) → **0**; `PC050071` CC 14/0 CineStill800 (Film grain) → **−2**. Fine grain → −1 not shot this time (same path; RAM-proven in notes/19). |
+
 **L6 lead (notes/19 §Tier 2 fixes).** With Color Creator selected, the camera boots in SDRAM
 Pool Mode 2 (73.75 MB); multi-pass grain + bloom then waits forever in `0x60532634..0x605326df`.
 Hook 18 (`pool_mode_hook`, L8) is what selects the 196 MB pool for `mode == 9`, and **every RAM

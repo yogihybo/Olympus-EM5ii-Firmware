@@ -107,7 +107,7 @@
 	.global	cc_gamma_tier1, cc_tone_tier1, tier1_end
 	.global	exif_hook, osd_name_hook, cc_wheel_hook
 	.global	gr_alloc_hook, gr_wl_hook, gr_wl2_hook
-	.global	gr_sel_hook, gr_comb_hook, job_init_hook, nr_get_hook
+	.global	gr_sel_hook, gr_comb_hook, job_init_hook, req_mode_hook, pool_mode_hook, nr_get_hook
 	.global	bw_expand, tier2_end
 	.global	builder, gain_ptrs, gain_data, blob_end, penf_end
 
@@ -937,6 +937,14 @@ t2_prop0:
 
 	.balign	2
 t2_job_grain:
+	/* Full-res stills only: skip LV/small/thumb where job+13732 isn't allocated */
+	movhu	(20,a0),d0
+	mov	d0,d1
+	and	240,d1
+	bne	.Ljg_no
+	and	3840,d0
+	cmp	256,d0
+	beq	.Ljg_no
 	movbu	(JOB_CC_HUE,a0),d0
 	movbu	(JOB_CC_VIVID,a0),d1
 	call	find_look,[],4
@@ -951,6 +959,10 @@ t2_job_grain:
 .Ljg_no:
 	clr	d0
 	ret	[],4
+
+	.balign	2
+t2_bloom_w:
+	.hword	942, 881, 819, 748, 666      /* Caduceus Bloom strength 1..5 */
 
 	.balign	4
 blob_end:
@@ -1057,6 +1069,26 @@ bw_table:
 	.ascii	"Sepia Print "
 	.byte	58, 66,  4, 0,  0,  0, -1, 0x46, 0x37
 	.ascii	"Cyanotype   "
+
+/* ==========================================================================
+ * 18. pool_mode_hook — entered via jmp from 0x60520b34 (8 B) in sub_6052090d.
+ *     Stock gives Pool Mode 1 (196.65 MB Art/i-Enhance SDRAM scratch pool) to
+ *     Art Filters (>= 100), i-Enhance (8), and scene 67, leaving Color Creator
+ *     (9) in Pool Mode 0 (0 MB) or 2 (73.75 MB), which stalls/OOMs multi-pass
+ *     Grain + Bloom/Halation/Clarity stills. Include mode 9 cleanly here.
+ * ========================================================================== */
+	.balign	2
+pool_mode_hook:
+	cmp	8,a2
+	beq	.Lpm_art
+	cmp	MODE_CC,a2
+	beq	.Lpm_art
+	cmp	67,a3
+	bne	.Lpm_next
+.Lpm_art:
+	jmp	POOL_MODE_ART                /* 0x60520b6c: mov 1,d0 -> 0x6053240b(1) */
+.Lpm_next:
+	jmp	POOL_MODE_NEXT               /* 0x60520b3c */
 	.balign	4
 penf_end:
 
@@ -1567,6 +1599,26 @@ cc_tone_tier1:
 	movm	(sp),[d2,d3,a2,a3,other]
 	jmp	TONE_RESUME
 
+/* ==========================================================================
+ * 17. req_mode_hook — entered via jmp from 0x604ab138 (8 B) in sub_604ab128.
+ *     When job[12] was promoted to 1 for Color Creator (job[14..15] == 9),
+ *     keeps REQ[8..9] = 0 so ctx+48 remains 0x00000009 (MODE_CC) everywhere.
+ * ========================================================================== */
+	.balign	2
+req_mode_hook:
+	movhu	(2,a3),d0                    /* job[14..15] */
+	cmp	MODE_CC,d0
+	beq	1f
+	movhu	(a3),d0                      /* stock: REQ[8..9] = job[12..13] */
+	bra	2f
+1:
+	clr	d0                           /* Color Creator: REQ[8..9] = 0 */
+2:
+	mov	8,a2
+	add	a1,a2
+	movhu	d0,(a2)
+	jmp	REQ_MODE_RESUME              /* 0x604ab140 */
+
 	.balign	4
 tier1_end:
 
@@ -1643,6 +1695,31 @@ t2_ascii_to_u16:
 .Lu16_ret:
 	ret	[],4
 
+	.balign	2
+t2_memcpy:
+	movbu	(a1),d0
+	movbu	d0,(a0)
+	add	1,a1
+	add	1,a0
+	add	-1,d1
+	bne	t2_memcpy
+	ret	[],4
+
+	.balign	2
+t2_vprop:
+	add	-8,sp                        /* (0,sp) = calls ret PC, (4,sp) = obj */
+	mov	a0,(4,sp)
+	mov	(a0),a1
+	mov	(4,a1),a1
+	calls	(a1)
+	mov	(4,sp),a0
+	exthu	d0
+	mov	(a0),a1
+	mov	(16,a1),a1
+	calls	(a1)
+	add	8,sp
+	ret	[],4
+
 /* ==========================================================================
  * 8. exif_hook — entered via jmp from 0x60537de4 (7 B call 0x60076bc6).
  *    Stamps active Caduceus Colour OR B&W look name into JPEG/ORF EXIF:
@@ -1677,13 +1754,7 @@ exif_hook:
 	add	CAP_IMG_DESC,a0
 	mov	a3,a1
 	mov	d3,d1
-.Lex_id_cp:
-	movbu	(a1),d0
-	movbu	d0,(a0)
-	add	1,a1
-	add	1,a0
-	add	-1,d1
-	bne	.Lex_id_cp
+	call	t2_memcpy,[],4
 	mov	32,d1
 	sub	d3,d1
 	clr	d0
@@ -1698,23 +1769,10 @@ exif_hook:
 	add	CAP_USR_CMT,a0
 	mov	ex_prefix,a1
 	mov	9,d1
-.Lex_uc_pfx:
-	movbu	(a1),d0
-	movbu	d0,(a0)
-	add	1,a1
-	add	1,a0
-	add	-1,d1
-	bne	.Lex_uc_pfx
-
+	call	t2_memcpy,[],4
 	mov	a3,a1
 	mov	d3,d1
-.Lex_uc_cp:
-	movbu	(a1),d0
-	movbu	d0,(a0)
-	add	1,a1
-	add	1,a0
-	add	-1,d1
-	bne	.Lex_uc_cp
+	call	t2_memcpy,[],4
 
 	mov	108,d1                       /* 117 - 9 - d3 */
 	sub	d3,d1
@@ -1809,22 +1867,19 @@ osd_name_hook:
 	clr	d0
 	movhu	d0,(a0)                      /* UTF-16LE NUL terminator */
 	mov	a2,a0                        /* return wchar* in a0 */
-	mov	(12,sp),d0
-	mov	d0,mdr
-	mov	(8,sp),a1
-	mov	(4,sp),d1
-	add	16,sp
-	movm	(sp),[d3,a2,a3]
-	ret	[d2],8                       /* exit 0x60bc57e0 directly */
-
+	bra	.Losd_exit
 .Losd_fallback:
+	mov	0,a0
+.Losd_exit:
 	mov	(12,sp),d0
 	mov	d0,mdr
 	mov	(8,sp),a1
 	mov	(4,sp),d1
 	add	16,sp
 	movm	(sp),[d3,a2,a3]
-	bra	.Losd_stock
+	cmp	0,a0
+	beq	.Losd_stock
+	ret	[d2],8                       /* exit 0x60bc57e0 directly */
 
 /* ==========================================================================
  * 9b. cc_wheel_hook — entered via jmp from 0x60c77556 (6 B) inside Screen 129
@@ -1846,14 +1901,7 @@ cc_wheel_hook:
 	mov	(-12,a3),a0
 	cmp	0,a0
 	beq	.Lwh_stock
-	mov	(a0),a1
-	mov	(4,a1),a1
-	calls	(a1)
-	mov	(-12,a3),a0
-	exthu	d0
-	mov	(a0),a1
-	mov	(16,a1),a1
-	calls	(a1)
+	call	t2_vprop,[],4
 	mov	d0,d2                        /* d2 = live Hue (0..29) */
 	cmp	0,d2
 	beq	.Lwh_stock                   /* Slot 0 -> stock "Quit @A025@" */
@@ -1863,14 +1911,7 @@ cc_wheel_hook:
 	mov	(-8,a3),a0
 	cmp	0,a0
 	beq	.Lwh_got_viv
-	mov	(a0),a1
-	mov	(4,a1),a1
-	calls	(a1)
-	mov	(-8,a3),a0
-	exthu	d0
-	mov	(a0),a1
-	mov	(16,a1),a1
-	calls	(a1)
+	call	t2_vprop,[],4
 	mov	d0,d1
 .Lwh_got_viv:
 	extb	d1
@@ -1887,6 +1928,7 @@ cc_wheel_hook:
 	mov	wh_bw_hint,a1
 	mov	15,d1
 	call	t2_ascii_to_u16,[],4
+.Lwh_finish:
 	clr	d0
 	movhu	d0,(a0)
 	mov	5,d0
@@ -1936,17 +1978,10 @@ cc_wheel_hook:
 	mov	a3,a1                        /* &rec[48] */
 	mov	d3,d1                        /* name_len (1..12) */
 	call	t2_ascii_to_u16,[],4
-	clr	d0
-	movhu	d0,(a0)                      /* UTF-16LE NUL terminator */
-
-	mov	5,d0                         /* kind = 5 (inline UTF-16LE) */
-	movhu	d0,(a2)
-	mov	2,d0                         /* style = 2 */
-	movhu	d0,(6,a2)
-
+	mov	a2,a3                        /* a3 = &msg[4] */
 	add	4,sp
 	movm	(sp),[d3]
-	ret	[d2,a2,a3],24
+	bra	.Lwh_finish
 
 .Lwh_restore_stock:
 	mov	a2,a3
@@ -2008,18 +2043,30 @@ gr_wl2_hook:
 	jmp	GR_WL2_HASH                  /* 0x604ad9c2 */
 
 /* ==========================================================================
- * 14. job_init_hook — entered via jmp from 0x604aa016 (8 B) inside job ctor.
+ * 14. job_init_hook — entered via jmp from 0x604a9ff7 (9 B) inside job ctor.
+ *     Entry: a3 = job, a2 = job+12 (category byte), (16,sp) = &job[12192].
+ *     Stock skips 0x604aa000..0x604aa185 whenever job[12] != 1, and wl_wrap /
+ *     alloc_wrap / free_wrap all gate the Art/Grain/SoftFocus pipeline on
+ *     job[12] == 1. When Color Creator (mode 9) has Grain or Bloom/Halation/
+ *     Clarity active, promote job[12] = 1, pre-cache Hue/Vivid into job+5718/
+ *     5719, set job+16 bit 0x80 if Bloom/Halation/Clarity, and resume at
+ *     0x604aa116 (so the stock thumbnail guard clears 0x80 on thumbnails!).
  * ========================================================================== */
 	.balign	2
 job_init_hook:
-	cmp	MODE_CC,d2
-	bne	.Lji_not_cc
+	movbu	(a2),d0                      /* stock 0x604a9ff7: job[12] == 1? */
+	cmp	1,d0
+	beq	.Lji_art_enter
+	mov	(16,sp),a0                   /* &job[12192] */
+	mov	(a0),d0                      /* packed mode */
+	cmp	MODE_CC,d0
+	bne	.Lji_skip
 	mov	(BSS_PACK_PTR),a0
 	cmp	0,a0
-	beq	.Lji_done
-	mov	(a2),d0
-	and	-129,d0
-	mov	d0,(a2)
+	beq	.Lji_skip
+	movhu	(SDRAM_POOL_MODE),d0         /* 0xa1c2baec: 196 MB Art pool active? */
+	cmp	1,d0
+	bne	.Lji_skip                    /* fail-safe: never OOM/stall if pool != 1 */
 
 	mov	PROP_CC_HUE,d0
 	call	t2_prop0,[],4
@@ -2032,33 +2079,73 @@ job_init_hook:
 	movbu	(JOB_CC_HUE,a3),d0           /* d0 = hue */
 	call	find_look,[],4
 	cmp	0,a1
-	beq	.Lji_done
+	beq	.Lji_skip
+
+	clr	d2                           /* d2 = 0x80 if Bloom/Halation/Clarity */
 	movbu	(45,a1),d0                   /* Bloom/Halation/Clarity: colour only */
 	cmp	0,d0
-	bne	.Lji_done
+	bne	.Lji_chk_gr
 	movbu	(28,a1),d0                   /* effect_id: 1, 2, or 3 */
 	add	-1,d0
 	cmp	3,d0
-	bcc	.Lji_done
+	bcc	.Lji_chk_gr
 	movbu	(29,a1),d0                   /* effect_strength: 1..5 */
 	add	-1,d0
 	cmp	5,d0
-	bcc	.Lji_done
+	bcc	.Lji_chk_gr
+	mov	128,d2
+.Lji_chk_gr:
+	cmp	0,d2
+	bne	.Lji_promote
+	mov	a3,a0                        /* grain-only: full-res stills only (never LV!) */
+	call	t2_job_grain,[],4
+	cmp	0,d0
+	beq	.Lji_skip                    /* clean or LV/thumb -> keep job[12]=0! */
+.Lji_promote:
+	mov	1,d0
+	movbu	d0,(a2)                      /* promote job[12] = 1 */
+	mov	16,a2
+	add	a3,a2                        /* a2 = job+16 (expected by 0x604aa116) */
 	mov	(a2),d0
-	or	128,d0                       /* job flag 0x80: Soft Focus pipeline */
+	and	-393345,d0                   /* clear 0x40000 | 0x20000 | 0x80 */
+	or	d2,d0                        /* set 0x80 if Bloom/Halation/Clarity */
 	mov	d0,(a2)
-	bra	.Lji_done
-.Lji_not_cc:
-	cmp	MODE_SOFT_FOCUS,d2
-	bcc	.Lji_art
-.Lji_done:
 	jmp	JOB_INIT_DONE                /* 0x604aa116 (thumbnail guard!) */
-.Lji_art:
-	jmp	JOB_INIT_ART                 /* 0x604aa021 */
+.Lji_art_enter:
+	jmp	JOB_INIT_ART_ENTER           /* 0x604aa000 */
+.Lji_skip:
+	jmp	JOB_INIT_SKIP                /* 0x604aa186 */
+
+/* Shared REQ -> look lookup supporting both kind 0 (REQ+1074/1075) and
+ * kind 3 (REQ+572 == REQ-168 -> job = REQ-12228 -> job+5718/5719).
+ * In: a0 = REQ. Out: a1 = rec (or 0). Preserves d2, d3, a2, a3. */
+	.balign	2
+t2_req_look:
+	movbu	(16,a0),d0
+	cmp	0,d0
+	beq	.Lrl_k0
+	cmp	3,d0
+	bne	.Lrl_none
+	mov	(REQ_JOB_PTR_OFF,a0),d0      /* REQ+572 == job+12060 == REQ-168? */
+	mov	a0,a1
+	add	-168,a1
+	cmp	a1,d0
+	bne	.Lrl_none
+	add	-REQ_IN_JOB,a0               /* a0 = job */
+	movbu	(JOB_CC_HUE,a0),d0
+	movbu	(JOB_CC_VIVID,a0),d1
+	jmp	find_look                    /* tail-call leaf (ret [],4) */
+.Lrl_k0:
+	movbu	(REQ_CC_HUE,a0),d0
+	movbu	(REQ_CC_VIVID,a0),d1
+	jmp	find_look
+.Lrl_none:
+	mov	0,a1
+	ret	[],4
 
 /* ==========================================================================
  * 12. gr_sel_hook — entered via jmp from 0x604e35d3 (8 B).
- *     On mode == 9 grain pass (REQ+12 == 256), returns:
+ *     On mode == 9 grain pass (REQ+12 == 256, kind 0 or kind 3), returns:
  *       - combiner 35 (stock colour-preserving Y_gain = 256) for Fine (1)
  *       - combiner 36 (our colour-preserving   Y_gain = 512) for Film (2)
  * ========================================================================== */
@@ -2068,21 +2155,19 @@ gr_sel_hook:
 	beq	.Lgs_stock_grain
 	cmp	MODE_CC,d0
 	bne	.Lgs_next
-	mov	(a2),a1                      /* REQ */
-	movhu	(12,a1),d0                   /* stage */
+	mov	(a2),a0                      /* REQ */
+	movhu	(12,a0),d0                   /* stage */
 	cmp	256,d0
 	bne	.Lgs_miss
-	movbu	(16,a1),d0                   /* kind == 0 && REQ+1070 == 2 -> 0 */
+	movbu	(16,a0),d0                   /* kind == 0 && REQ+1070 == 2 -> 0 */
 	cmp	0,d0
 	bne	.Lgs_lookup
-	movbu	(1070,a1),d0
+	movbu	(1070,a0),d0
 	cmp	2,d0
 	beq	.Lgs_zero
 .Lgs_lookup:
-	movbu	(REQ_CC_HUE,a1),d0           /* ColorCreatorHue */
-	movbu	(REQ_CC_VIVID,a1),d1         /* ColorCreatorVivid */
 	add	-4,sp
-	call	find_look,[],4               /* preserves a2 */
+	call	t2_req_look,[],4             /* preserves a2; a1 = rec */
 	add	4,sp
 	cmp	0,a1
 	beq	.Lgs_miss
@@ -2160,15 +2245,7 @@ gr_comb_hook:
 	cmp	MODE_CC,d0
 	bne	.Lgc_bloom_stock
 	mov	(4,a2),a0                    /* a0 = REQ */
-	mov	(REQ_JOB_PTR_OFF,a0),d0      /* REQ+572 == job+12060 == REQ-168? */
-	mov	a0,a1
-	add	-168,a1
-	cmp	a1,d0
-	bne	.Lgc_bloom_stock
-	add	-REQ_IN_JOB,a0               /* a0 = job */
-	movbu	(JOB_CC_HUE,a0),d0
-	movbu	(JOB_CC_VIVID,a0),d1
-	call	find_look,[],4               /* a1 = rec (preserves d2,d3,a2) */
+	call	t2_req_look,[],4             /* a1 = rec (preserves d2,d3,a2) */
 	cmp	0,a1
 	beq	.Lgc_bloom_stock
 	movbu	(45,a1),d0                   /* colour looks only */
@@ -2324,15 +2401,8 @@ gr_comb_hook:
 
 /* Tier 2 read-only tables & ASCII templates */
 	.balign	2
-t2_bloom_w:
-	.hword	942, 881, 819, 748, 666      /* Caduceus Bloom strength 1..5 */
 t2_clarity_w:
 	.hword	1100, 1180, 1260, 1340, 1420 /* Caduceus Clarity strength 1..5 */
-t2_tint_k:
-	.byte	 4, 28                       /* 1: Red halation (0.5 / 3.5) */
-	.byte	16, 24                       /* 2: Amber        (2.0 / 3.0) */
-	.byte	10, 16                       /* 3: Warm         (1.25 / 2.0) */
-	.byte	24,  6                       /* 4: Cool         (3.0 / 0.75) */
 ex_prefix:
 	.ascii	"Caduceus "                  /* 9 B */
 osd_icon_pfx:
@@ -2500,6 +2570,12 @@ gr_wl_hook:
 	jmp	GR_WL_DEFAULT                /* 0x604ad9a5 */
 .Lgwl_hash:
 	jmp	GR_WL_HASH                   /* 0x604ad610 */
+
+t2_tint_k:
+	.byte	 4, 28                       /* 1: Red halation (0.5 / 3.5) */
+	.byte	16, 24                       /* 2: Amber        (2.0 / 3.0) */
+	.byte	10, 16                       /* 3: Warm         (1.25 / 2.0) */
+	.byte	24,  6                       /* 4: Cool         (3.0 / 0.75) */
 
 	.balign	4
 tier2b_end:

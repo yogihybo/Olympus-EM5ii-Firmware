@@ -58,12 +58,17 @@ GR_COMB_INIT      = 0x604d20e2;  /* signed YCbCr combiner bank init [d2,d3],8   
 GR_COMB_TAIL      = 0x604d2b2d;  /* clr d0; mov d0,(116,a2); bra 0x604d2b62      */
 GR_COMB_RANGE     = 0x604d240e;  /* cmp 156,d0 in combiner dispatcher            */
 GR_COMB_DEFAULT   = 0x604d2b33;  /* default pass-through combiner                */
-JOB_INIT_ART      = 0x604aa021;  /* art-filter range check in job ctor           */
+JOB_INIT_ART_ENTER = 0x604aa000; /* stock Art Filter job-init entry              */
 JOB_INIT_DONE     = 0x604aa116;  /* thumbnail flag guard in job ctor             */
+JOB_INIT_SKIP     = 0x604aa186;  /* stock non-Art post-init path in job ctor     */
+REQ_MODE_RESUME   = 0x604ab140;  /* movhu (2,a3),d0 in REQ header builder        */
 GR_WL2_HIT        = 0x604ada02;  /* Block 2 composable Grainy Film worklist      */
 GR_WL2_HASH       = 0x604ad9c2;  /* Block 2 art hash check                       */
 GR_WL2_DEFAULT    = 0x604addd3;  /* Block 2 normal develop -> Soft Focus         */
 NR_GET_RESUME     = 0x6023fb37;  /* mov d2,a0; movbu d0,(18518,a0)               */
+POOL_MODE_ART     = 0x60520b6c;  /* mov 1,d0 -> 0x6053240b(1) 196 MB Art pool    */
+POOL_MODE_NEXT    = 0x60520b3c;  /* movbu (4,sp),d3 after cmp 67,a3 in 0x6052090d */
+SDRAM_POOL_MODE   = 0xa1c2baec;  /* u16 live SDRAM pool mode (0=off, 1=196MB, 2=74MB) */
 
 COLOR_TABLE       = 0x60620f14;  /* 3,028-byte PEN-F-identical COLOR table       */
 SAT_GAIN_HALFWORD = 0x60621ae4;  /* COLOR_TABLE + 3024 (0xbd0) == 0x0fff         */
@@ -79,7 +84,7 @@ BSS_LATCH         = 0xa1c18afb;
 BSS_PACK_PTR      = 0xa1c18afc;
 
 BLOB_BASE         = 0x603f8128;  /* sec1 free tail: 0x603f8128..0x603f8800 (1752 B) */
-PENF_BASE         = 0x601d6c64;  /* sec0 free tail: 0x601d6c64..0x601d7000 ( 924 B) */
+PENF_BASE         = 0x601d6c54;  /* sec0 free tail: 0x601d6c54..0x601d7000 ( 940 B) */
 TIER1_BASE        = 0x60a5f3b0;  /* sec3 free tail: 0x60a5f3b0..0x60a5f800 (1104 B) */
 TIER2_BASE        = 0x60fe2200;  /* sec4 free tail: 0x60fe2200..0x60fe2800 (1536 B) */
 TIER2B_BASE       = 0x61123ea0;  /* sec5 free tail: 0x61123ea0..0x61124000 ( 352 B) */

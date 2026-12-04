@@ -49,11 +49,11 @@ No executable code is loaded from the SD card and no instructions are self-modif
 
 | Section | Free Tail Range | Used / Cap | Contents |
 |---|---|---|---|
-| `sec0` (`.penf`) | `0x601d6c64..0x601d7000` | `916 / 924 B` | Relocated PEN-F 3.1 12-sector builder (injected locally at build time) + 10 B&W film presets (`bw_table` + `bw_expand`) |
-| `sec1` (`.text`) | `0x603f8128..0x603f8800` | `1,724 / 1,752 B` | `LOOKS.BIN` v3/v4 half-press loader, CRC-32, shared `find_look`, H/S/L & split-tone LUTs, WB hooks, 3×3 matrix engine, Tier 1 trampolines |
-| `sec3` (`.tier1`) | `0x60a5f3b0..0x60a5f800` | `1,076 / 1,104 B` | v4 Base Tone Curve, 10-bit RGB Split Toning, Per-Look Tone Curve (H/S/M spline + Blacks/Whites cubic remap) |
-| `sec4` (`.tier2`) | `0x60fe2200..0x60fe2800` | `1,508 / 1,536 B` | EXIF look name, SCP/Menu OSD, Color Creator wheel live OSD, Job Init (`Hue/Vivid` cache + Soft Focus `0x80`), Grain alloc/WL2/selector, Combiner 36 Film Grain & Combiner 11/12 Bloom/Halation/Clarity |
-| `sec5` (`.tier2b`) | `0x61123ea0..0x61124000` | `340 / 352 B` | B&W linear-RGB channel mixer (`cc_mtx_mono`), Grain Block-1 worklist hook, Grain-aware Noise Filter override |
+| `sec0` (`.penf`) | `0x601d6c54..0x601d7000` | `940 / 940 B` | Relocated PEN-F 3.1 12-sector builder (injected locally at build time) + 10 B&W film presets (`bw_table` + `bw_expand`) + `pool_mode_hook` |
+| `sec1` (`.text`) | `0x603f8128..0x603f8800` | `1,752 / 1,752 B` | `LOOKS.BIN` v3/v4 half-press loader, CRC-32, shared `find_look`, H/S/L & split-tone LUTs, WB hooks, 3×3 matrix engine, `req_mode_hook`, Tier 1 trampolines |
+| `sec3` (`.tier1`) | `0x60a5f3b0..0x60a5f800` | `1,100 / 1,104 B` | v4 Base Tone Curve, 10-bit RGB Split Toning, Per-Look Tone Curve (H/S/M spline + Blacks/Whites cubic remap) |
+| `sec4` (`.tier2`) | `0x60fe2200..0x60fe2800` | `1,536 / 1,536 B` | EXIF look name, SCP/Menu OSD, Color Creator wheel live OSD, Job Init (`Hue/Vivid` cache + SDRAM pool & LV guards + Soft Focus `0x80`), Grain alloc/WL2/selector, Combiner 36 Film Grain & Combiner 11/12 Bloom/Halation/Clarity |
+| `sec5` (`.tier2b`) | `0x61123ea0..0x61124000` | `348 / 352 B` | B&W linear-RGB channel mixer (`cc_mtx_mono`), Grain Block-1 worklist hook, Grain-aware Noise Filter override, halation/bloom tint table |
 
 Runtime state is strictly **5 bytes** of verified zero-reference uncached `.bss` (`0xa1c18afb` latch, `0xa1c18afc` `pack_ptr`) plus one `8,192 B` uncached `scheap_phyalloc` buffer (`LOOKS.BIN` + split-tone cache + two alternating `3 × 512 B` RGB gamma slots + OSD UTF-16LE buffers + 10 immutable 64-B B&W preset records at `P+6400..7039`).
 
@@ -65,19 +65,21 @@ Runtime state is strictly **5 bytes** of verified zero-reference uncached `.bss`
 | 2 | `0x6062cbe0` | Color Creator chroma curve neutralize (`0x605fd9d9`) | **Camera-tested (RAM)** |
 | 3 | `0x604df2b6` | 12-sector H/S/L selector (PEN-F builder + Caduceus v0.36.1 H/L) | **Camera-tested (RAM)** |
 | 4a–b | `0x604e3a5d`, `0x604e3bd6` | Per-look WB shift (`A-B`, `G-M`) + strip Color Creator 30-step WB tint | **Camera-tested (RAM)** |
-| 5 | `0x604e0304` | v4 3×3 colour matrix (`N = L · M`) + B&W linear-RGB channel mixer (`N = W · M`) | **Colour camera-tested; B&W `om-emu` verified** |
+| 5 | `0x604e0304` | v4 3×3 colour matrix (`N = L · M`) + B&W linear-RGB channel mixer (`N = W · M`) | **Camera-tested (RAM)** |
 | 6 | `0x604de05f` | v4 Base Tone Curve (`standard..flat/log`) + 10-bit RGB Split Toning | **Camera-tested (RAM)** |
 | 7 | `0x604e036d` | Per-look Tone Curve (H/S/M spline + Blacks/Whites cubic remap) | **Camera-tested (RAM)** |
 | 8 | `0x60537de4` | EXIF `ImageDescription` (`0x010E`) & `UserComment` (`0x9286`) look name | **Camera-tested (RAM)** |
-| 9 | `0x60bc57e0` | Global OSD `GetString` (SCP & Picture Mode look name) | **`om-emu` verified** |
-| 9b | `0x60c77556` | Screen 129 Color Creator wheel live bottom-bar label (`"01: Velvia"` / `"BW 01: Acros"`) | **`om-emu` verified (staged)** |
-| 10–13 | `0x604ae733`, `0x604ad605`, `0x604e35d3`, `0x604d2406` | Hardware Film Grain (`0x8001` tile, Combiner 35 Fine / 36 Film) + Combiner 11/12 Bloom / Red Halation / Amber Bloom / Clarity | **`om-emu` verified (staged)** |
-| 14–15 | `0x604aa016`, `0x604ad9b7` | Job ctor Hue/Vivid pre-cache + Soft Focus `0x80` + Block-2 composable Grain+Bloom worklist | **`om-emu` verified (staged)** |
-| 16 | `0x6023fb30` | Grain-aware Noise Filter override (Fine → Low `-1`, Film → Off `-2`) | **`om-emu` verified (staged)** |
+| 9 | `0x60bc57e0` | Global OSD `GetString` (SCP & Picture Mode look name) | **Camera-tested (RAM)** |
+| 9b | `0x60c77556` | Screen 129 Color Creator wheel live bottom-bar label (`"01: Velvia"` / `"BW 01: Acros"`) | **Camera-tested (RAM)** |
+| 10–13 | `0x604ae733`, `0x604ad605`, `0x604e35d3`, `0x604d2406` | Hardware Film Grain (`0x8001` tile, Combiner 35 Fine / 36 Film) + Combiner 11/12 Bloom / Red Halation / Amber Bloom / Clarity | **Camera-tested (RAM)** |
+| 14–15 | `0x604a9ff7`, `0x604ad9b7` | Job ctor Hue/Vivid pre-cache + `job[12]=1` SDRAM-pool & LV guards + Soft Focus `0x80` + Block-2 composable Grain+Bloom worklist | **Camera-tested (RAM)** |
+| 16 | `0x6023fb30` | Grain-aware Noise Filter override (Fine → Low `-1`, Film → Off `-2`) | **Camera-tested (RAM)** |
+| 17 | `0x604ab138` | `req_mode_hook`: keeps `REQ[8..9] = 0` for `mode == 9` so Art-Filter LUTs stay bypassed while `job[12] = 1` runs Block 2 | **Camera-tested (RAM)** |
+| 18 | `0x60520b34` | `pool_mode_hook`: selects TruePic VII `196.65 MB` SDRAM Pool Mode `1` (`0xa1c2baec`) for `mode == 9` (preventing multi-pass Grain+Bloom pool exhaustion) | **Camera-tested (RAM)** |
 
 ### Verification Status
-- **Offline real-ISA MN103 emulation ([`cc_profiles/verify_om_emu.mjs`](cc_profiles/verify_om_emu.mjs)):** **`114/114 PASS`** using `om-emu` with the entire firmware mapped `K_ROM` (read-only) against unmodified official `LOOKS.BIN` v4 (`v0.36.1`) and v3 (`v0.33a`) — covering loader frames & CRC rejections, 12-sector H/S/L, 3×3 matrices, WB shifts, all 7 base curves, split toning, tone curves, Live View idempotence, EXIF, SCP/Menu & Wheel OSD, all 10 B&W linear-RGB mono presets (`R == G == B` bit-exact), hardware grain combiners 35/36, composable Grain+Bloom/Halation/Clarity combiners 11/12, and grain-aware Noise Filter.
-- **On-device zero-flash RAM verification (real E-M5 II 4.1):** Tier 0, Tier 1, and Tier 2 EXIF verified on live hardware (full log in [`notes/19-caduceus-on-device-verification.md`](notes/19-caduceus-on-device-verification.md)); Wheel OSD, B&W Mono, fixed Grain trigger, Bloom/Halation/Clarity, and Grain-aware NR are staged for the next volatile-RAM session.
+- **Offline real-ISA MN103 emulation ([`cc_profiles/verify_om_emu.mjs`](cc_profiles/verify_om_emu.mjs)):** **`120/120 PASS`** using `om-emu` with the entire firmware mapped `K_ROM` (read-only) against unmodified official `LOOKS.BIN` v4 (`v0.36.1`) and v3 (`v0.33a`) — covering loader frames & CRC rejections, 12-sector H/S/L, 3×3 matrices, WB shifts, all 7 base curves, split toning, tone curves, Live View idempotence, EXIF, SCP/Menu & Wheel OSD, all 10 B&W linear-RGB mono presets (`R == G == B` bit-exact), hardware grain combiners 35/36, composable Grain+Bloom/Halation/Clarity combiners 11/12, grain-aware Noise Filter, `pool_mode_hook`, and SDRAM-pool / Live View fail-safe guards.
+- **On-device zero-flash RAM verification (real E-M5 II 4.1):** **100% of Tier 0, Tier 1, and Tier 2 verified live on real hardware** (full log and quantitative JPEG analysis in [`notes/19-caduceus-on-device-verification.md`](notes/19-caduceus-on-device-verification.md)) — including Wheel OSD, EXIF, B&W Mono (`R == G == B`), Grain-aware NR (`0 / -1 / -2`), Hardware Fine/Film Grain, Red Halation (`CineStill800`), Amber Bloom (`Polaroid`), Clarity (`Atrophy`), and clean Live View across all modes.
 
 ---
 
@@ -96,7 +98,7 @@ mn10300-elf-as cc_profiles/cc_stub.s -o cc_profiles/build/cc_stub.o
 mn10300-elf-ld -T cc_profiles/em5ii_cc.ld cc_profiles/build/cc_stub.o -o cc_profiles/build/cc_stub.elf
 mn10300-elf-objcopy -O binary -j .text cc_profiles/build/cc_stub.elf cc_profiles/build/cc_stub.bin
 
-# 2. Splice PEN-F builder + 18 static hooks into a local copy of E-M5 II 4.1 main
+# 2. Splice PEN-F builder + 20 static hook sites into a local copy of E-M5 II 4.1 main
 python cc_profiles/build_and_patch.py \
   --image em5ii_4.1/00_0100_40300020.decoded.bin \
   --penf  penf_3.1/00_0100_403a0020.decoded.bin \
@@ -105,26 +107,26 @@ python cc_profiles/build_and_patch.py \
   --out   cc_profiles/build/00_0100_40300020.cc.patched.bin \
   --manifest cc_profiles/build/manifest.json
 
-# 3. Run real-ISA om-emu verification (114/114 checks against Caduceus v0.36.1 LOOKS.BIN)
+# 3. Run real-ISA om-emu verification (120/120 checks against Caduceus v0.36.1 LOOKS.BIN)
 node cc_profiles/verify_om_emu.mjs
 
-# 4. Stage zero-flash RAM-only SD test files (PARAMDT/, E118MOD/LOOKS.BIN, 21 512-B slices)
+# 4. Stage zero-flash RAM-only SD test files (PARAMDT/, E118MOD/LOOKS.BIN, 23 512-B slices)
 python cc_profiles/make_ram_test_files.py --looks caduceus-ep7/releases/v0.36.1/card/EP7MOD/LOOKS.BIN
 ```
 
 ### Make Your Own Looks
-1. Open the **[Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)**, choose or edit up to 29 colour looks, and export **`LOOKS.BIN`** (v3 or v4, E-P7 target — an upstream E-M5 II target PR is planned in [`notes/20-upstream-caduceus-pr.md`](notes/20-upstream-caduceus-pr.md)).
+1. Open the **[Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)**, choose or edit up to 29 colour looks, and export **`LOOKS.BIN`** (v3 or v4, E-P7 target — upstream E-M5 II target PR blueprint in [`notes/20-upstream-caduceus-pr.md`](notes/20-upstream-caduceus-pr.md)).
 2. Copy `LOOKS.BIN` to **`E118MOD/LOOKS.BIN`** on your SD card.
 3. Power on, **half-press the shutter once**, open **Color Creator** (`Fn2` + dial), and spin Slots **1–29** (Slot **0** = stock Color Creator; **Vivid `-4`** = 10 B&W film stocks on Slots **1–10**).
 
 ### Zero-Flash RAM Testing Over Wi-Fi (`U_SHELL`)
-See [`cc_profiles/ON_DEVICE_TEST_PLAN.md`](cc_profiles/ON_DEVICE_TEST_PLAN.md) and [`cc_profiles/ushell.py`](cc_profiles/ushell.py) (guarded telnet client that blocks `flash`/`format`/`rm`/`rmdir`/`umount` and handles E-M5 II's CRLF + single-connection `WIFI WSHELL` quirks). Powering off reverts volatile RAM to 100% stock firmware.
+See [`cc_profiles/ON_DEVICE_TEST_PLAN.md`](cc_profiles/ON_DEVICE_TEST_PLAN.md) and [`cc_profiles/ushell.py`](cc_profiles/ushell.py) (guarded telnet client that blocks `flash`/`format`/`rm`/`rmdir`/`umount` and handles E-M5 II's CRLF + single-connection `WIFI WSHELL` quirks). When testing volatile RAM slices, toggle Picture Mode away from Color Creator and back once after `U_SHELL` loads all 23 slices so `pool_mode_hook` activates the `196.65 MB` TruePic VII SDRAM pool (`0xa1c2baec = 1`). Powering off reverts volatile RAM to 100% stock firmware.
 
 ---
 
 ## 4. Repository Layout
 
-- **`cc_profiles/`** — Caduceus-compatible assembly stub, linker script, patcher, real-ISA `om-emu` verifier (`114/114`), RAM-only slice generator, and guarded `U_SHELL` client.
+- **`cc_profiles/`** — Caduceus-compatible assembly stub, linker script, patcher, real-ISA `om-emu` verifier (`120/120`), RAM-only slice generator, and guarded `U_SHELL` client.
 - **`encode/`** — OE firmware container round-trip encoder (requires explicit `--i-understand-brick-risk` to emit any update file).
 - **`notes/`** — Reverse-engineering notes, independent audit ([`notes/18-independent-review.md`](notes/18-independent-review.md)), live hardware verification results ([`notes/19-caduceus-on-device-verification.md`](notes/19-caduceus-on-device-verification.md)), and upstream Control Panel PR blueprint ([`notes/20-upstream-caduceus-pr.md`](notes/20-upstream-caduceus-pr.md)).
 - **`archive/legacy-plugin-master` branch** — Archived earlier runtime-patching `stub/` + `plugin/` prototype.

@@ -63,7 +63,7 @@ def recv_idle(sock: socket.socket, first_wait: float, idle_wait: float, max_wait
     return strip_telnet_iac(bytes(buf))
 
 
-def send_cmd(sock: socket.socket, cmd: str, wait: float, idle: float):
+def send_cmd(sock: socket.socket, cmd: str, wait: float, idle: float) -> str:
     if BLOCKED.search(cmd):
         raise SystemExit(f"REFUSED: dangerous command blocked by ushell.py: {cmd!r}")
     if len(cmd) > 30:
@@ -73,6 +73,7 @@ def send_cmd(sock: socket.socket, cmd: str, wait: float, idle: float):
     resp = recv_idle(sock, first_wait=wait, idle_wait=idle, max_wait=20.0)
     text = resp.decode("latin1", "replace")
     print(text, end="" if text.endswith("\n") else "\n", flush=True)
+    return text
 
 
 def main() -> int:
@@ -107,7 +108,14 @@ def main() -> int:
                 print("<<< [wake]", wake.decode("latin1", "replace").strip(), flush=True)
 
         for cmd in a.commands:
-            send_cmd(s, cmd, a.wait, a.idle)
+            resp = send_cmd(s, cmd, a.wait, a.idle)
+            if cmd.startswith(("file memload ", "file memdump ")) and "status = 0x0000" not in resp:
+                for attempt in (2, 3):
+                    print(f"[retrying #{attempt}: {cmd}]", flush=True)
+                    time.sleep(0.3)
+                    resp = send_cmd(s, cmd, a.wait, a.idle)
+                    if "status = 0x0000" in resp:
+                        break
 
         if a.interactive:
             print("[interactive ready — send commands on stdin, 'quit' to close]", flush=True)

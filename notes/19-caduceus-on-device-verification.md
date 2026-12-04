@@ -78,3 +78,63 @@ firmware flashing was performed.
   and loaded all 9 volatile RAM slices (`RP`, `RB`, `RT`, `RH`, `RJ`, `RS`, `RW`,
   `RM`, `RG`) in one `U_SHELL` session (`11/11 status = 0x0000`) — confirmed
   working live on the real E-M5 II across the Caduceus Standard 1.3 looks.
+
+### Stage 3g — Full Tier 2 Live Verification (EXIF, Wheel OSD, B&W Mono, Grain, Bloom/Halation/Clarity & Grain-Aware NR)
+- Expanded the static patch set across all five verified `0xFF` free tails
+  (`sec0` `940/940 B` @ `0x601d6c54`, `sec1` `1,752/1,752 B` @ `0x603f8128`,
+  `sec3` `1,100/1,104 B` @ `0x60a5f3b0`, `sec4` `1,536/1,536 B` @ `0x60fe2200`,
+  `sec5` `348/352 B` @ `0x61123ea0`) — 19 hook entries (20 static sites) total,
+  exported as **23** 512-byte RAM slices (`make_ram_test_files.py`, `RH` loaded
+  last) and verified **120/120 PASS** in real-ISA `om-emu`.
+- **Full stock baseline check:** All **23/23** `file memdump` baselines verified
+  byte-identical to `em5ii_4.1/00_0100_40300020.decoded.bin` (including
+  `DI` `0x604a9e00`, `DQ` `0x604ab000`, and `D1` `0x60520a00`).
+- **Two real-hardware issues uncovered & solved via live RAM diagnosis:**
+  1. **Capture stall on grained / bloomed stills (`job[12] = 1`):**
+     Live RAM dump `D:\PM` (`0xa1c2bae0..+64`) confirmed that Color Creator
+     (`mode == 9`) boots in TruePic VII SDRAM Pool Mode `2` (`73.75 MB`,
+     `*(u16*)0xa1c2baec == 2`), whereas Art Filters (`>= 100`) and `i-Enhance`
+     (`8`) select Pool Mode `1` (`196.65 MB`, chunk table `0x6064559c = [0, 8, 3]`
+     × `25,776,128 B` via `0x6052090d` -> `0x6053240b`). Multi-pass hardware
+     grain + bloom requires `~75–95 MB` peak, causing `0x60532634..0x605326df` to
+     wait indefinitely when Pool Mode `2` is active.
+     - **Fix:** Added **Hook 18 (`pool_mode_hook` @ `0x60520b34`, 8 B)** so
+       `mode == 9` activates Pool Mode `1` (`196.65 MB`), plus a fail-safe check
+       in `job_init_hook` requiring `*(u16*)0xa1c2baec == 1` before promoting
+       `job[12] = 1`. *(Note: during volatile-RAM testing, stock firmware has
+       already run `0x6052090d` at boot, so toggling Picture Mode away from Color
+       Creator and back once after `U_SHELL` load triggers
+       `api_rec_Notify_Rec_Mode_Change` and switches `0xa1c2baec` to `1`; in a
+       flashed build this occurs automatically at boot.)*
+  2. **Live View preview freeze on grain-only looks (e.g. `BW 01: Acros`, `Classic Neg`):**
+     When `eff == 0` and `grain != 0`, `job_init_hook` initially promoted
+     `job[12] = 1` for Live View jobs too (`(job+20) & 0xF0 != 0`). With
+     `gr_wl_hook` skipping Live View and Soft Focus `0x80` clear, Block 2 wrote
+     to scratch buffer `0x1000` instead of the LCD/EVF display buffer.
+     - **Fix:** Guarded the `eff == 0` branch in `job_init_hook` via
+       `t2_job_grain` so grain-only looks promote `job[12] = 1` **only on
+       full-res stills**, keeping Live View and thumbnails on `job[12] = 0`.
+- **Live on-camera results (`PC040026–0031.JPG`, ISO 200, plus final LV verification):**
+  - **Wheel OSD & EXIF:** Color Creator wheel bottom bar displays
+    `"01: Velvia"`..`"29: Atrophy"` and `"BW 01: Acros"`..`"BW 10: Cyanotype"`
+    live; EXIF stamps `ImageDescription` (`0x010E`) and `UserComment` (`0x9286`).
+  - **`PC040026.JPG` (`01: Velvia`, Clean):** `NoiseFilter = 0` (Standard),
+    smooth-wall high-pass RMS `1.48`, razor-sharp, zero grain.
+  - **`PC040027.JPG` & `PC040031.JPG` (`BW 01: Acros`, Fine Grain):**
+    `NoiseFilter = -1` (Low), exact neutral monochrome (`Chrm = 0.00`, `R == G == B`),
+    high-pass RMS `4.29` (`2.9×` vs clean), organic `0x8001` fine grain in 1:1 crops.
+  - **`PC040028.JPG` (`14: CineStill800`, Film Grain + Red Halation):**
+    `NoiseFilter = -2` (Off), high-pass RMS `4.92` (`3.3×`), distinct pink/red
+    halation glow along bright high-contrast roof/gutter edges + colour-preserving
+    Film grain in 1:1 crops.
+  - **`PC040029.JPG` (`27: Polaroid`, Fine Grain + Amber Bloom):**
+    `NoiseFilter = -1` (Low), high-pass RMS `3.95` (`2.7×`), warm golden bloom
+    halo on highlights + Fine grain.
+  - **`PC040030.JPG` (`29: Atrophy`, Clarity + Fine Grain):**
+    `NoiseFilter = -1` (Low), high-pass RMS `3.96` (`2.7×`), punchy unsharp-mask
+    micro-contrast (`A = 1260, B = -236`) on roof tiles + Fine grain.
+  - **Final Live View + Still run (`23/23` slices, `status = 0x0000`, zero retries):**
+    Smooth Live View and clean full-res capture verified across B&W (`Acros`,
+    `Tri-X 400`, `SFX 200`, `Sepia Print`, `Cyanotype`), colour grain-only
+    (`Classic Neg`), and Bloom/Halation/Clarity looks (`CineStill800`,
+    `Polaroid`, `Atrophy`).

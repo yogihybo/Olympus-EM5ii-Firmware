@@ -24,7 +24,7 @@ BASE = 0x60021020
 # (r_filename, short_r, d_filename, short_d, aligned_vma_start, byte_len, expected_changed_range)
 SLICES = [
     ("R_BLOB.BIN", "RB", "D_BLOB.BIN", "B", 0x603F8000, 2048, (1, 1752)),  # sec1 tail @ +0x128
-    ("R_PENF.BIN", "RP", "D_PENF.BIN", "P", 0x601D6C00, 1024, (1,  924)),  # sec0 tail @ +0x64 (592 B PEN-F builder)
+    ("R_PENF.BIN", "RP", "D_PENF.BIN", "P", 0x601D6C00, 1024, (1,  940)),  # sec0 tail @ +0x54 (592 B PEN-F builder + bw + pool)
     ("R_T1.BIN",   "RT", "D_T1.BIN",   "T", 0x60A5F200, 1536, (1, 1104)),  # sec3 tail @ +0x1b0 (Tier 1 gamma/tone/split)
     ("R_HLS.BIN",  "RH", "D_HLS.BIN",  "H", 0x606CD400,  512, (1,    7)),  # HLS Wait_Event hook @ +0xa8 (7 B)
     ("R_JTAB.BIN", "RJ", "D_JTAB.BIN", "J", 0x6062CA00,  512, (1,    4)),  # CC chroma jtab slot @ +0x1e0 (4 B)
@@ -42,9 +42,11 @@ SLICES = [
     ("R_GW.BIN",   "RL", "D_GW.BIN",   "DL", 0x604AD600,  512, (1,    8)), # Grain worklist hook @ +0x005 (8 B)
     ("R_GS.BIN",   "RE", "D_GS.BIN",   "DE", 0x604E3400,  512, (1,    8)), # Grain combiner selector hook @ +0x1d3 (8 B)
     ("R_GC.BIN",   "RC", "D_GC.BIN",   "DC", 0x604D2400,  512, (1,    8)), # Combiner 36 Film gain + 11/12 Bloom/Halation/Clarity hook @ +0x006 (8 B)
-    ("R_JI.BIN",   "RI", "D_JI.BIN",   "DI", 0x604AA000,  512, (1,    8)), # Job ctor Hue/Vivid pre-cache & Soft Focus 0x80 hook @ +0x016 (8 B)
+    ("R_JI.BIN",   "RI", "D_JI.BIN",   "DI", 0x604A9E00,  512, (1,    9)), # Job ctor job[12] promote + Hue/Vivid & SoftFocus 0x80 @ +0x1f7 (9 B)
+    ("R_RM.BIN",   "RQ", "D_RM.BIN",   "DQ", 0x604AB000,  512, (1,    8)), # REQ header mode keeper (REQ[8..9]=0 for mode 9) @ +0x138 (8 B)
     ("R_W2.BIN",   "R4", "D_W2.BIN",   "D4", 0x604AD800,  512, (1,    8)), # Block 2 composable Grain+SoftFocus worklist hook @ +0x1b7 (8 B)
     ("R_NR.BIN",   "RN", "D_NR.BIN",   "DN", 0x6023FA00,  512, (1,    7)), # Grain-aware Noise Filter override hook @ +0x130 (7 B)
+    ("R_PM.BIN",   "R1", "D_PM.BIN",   "D1", 0x60520A00,  512, (1,    8)), # SDRAM pool mode selector (mode 9 -> 196 MB Art pool) @ +0x134 (8 B)
 ]
 
 

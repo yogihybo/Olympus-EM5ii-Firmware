@@ -18,7 +18,7 @@ from pathlib import Path
 BASE = 0x60021020
 BLOB_BASE = 0x603F8128
 TAIL_END = 0x603F8800
-PENF_BASE = 0x601D6C64
+PENF_BASE = 0x601D6C54
 PENF_TAIL_END = 0x601D7000
 TIER1_BASE = 0x60A5F3B0
 TIER1_TAIL_END = 0x60A5F800
@@ -87,9 +87,9 @@ GR_SEL_ORIG = bytes.fromhex("fcc868000101c838")
 GR_COMB_HOOK = 0x604D2406
 GR_COMB_ORIG = bytes.fromhex("14a001c205cc2807")
 
-# Hook 14: Job ctor Hue/Vivid pre-cache & Soft Focus flag 0x80 `cmp 0x01010065,d2; bcc +5` (8 B)
-JOB_INIT_HOOK = 0x604AA016
-JOB_INIT_ORIG = bytes.fromhex("fcca65000101c605")
+# Hook 14: Job ctor job[12] promotion, Hue/Vivid pre-cache & Soft Focus 0x80 (9 B @ 0x604a9ff7)
+JOB_INIT_HOOK = 0x604A9FF7
+JOB_INIT_ORIG = bytes.fromhex("f042a001c805cc8901")
 
 # Hook 15: Block 2 composable Grain+SoftFocus worklist `cmp 0x01010068,d1; bcc +5` (8 B)
 GR_WL2_HOOK = 0x604AD9B7
@@ -98,6 +98,16 @@ GR_WL2_ORIG = bytes.fromhex("fcc968000101c605")
 # Hook 16: Grain-aware Noise Filter override `call 0x60076bc6,[d2,d3],12` (7 B)
 NR_GET_HOOK = 0x6023FB30
 NR_GET_ORIG = bytes.fromhex("dd9670e3ffc00c")
+
+# Hook 17: REQ header mode keeper `movhu (a3),d0; mov 8,a2; add a1,a2; movhu d0,(a2)` (8 B)
+REQ_MODE_HOOK = 0x604AB138
+REQ_MODE_ORIG = bytes.fromhex("f0639a08f176f072")
+
+# Hook 18: SDRAM pool mode selector `cmp 8,a2; beq +0x36; cmp 67,a3; beq +0x32` (8 B)
+# Gives Color Creator (mode 9) Pool Mode 1 (196.65 MB Art/i-Enhance pool) so
+# Grainy Film + Soft Focus / Bloom / Clarity intermediate buffers never OOM/stall.
+POOL_MODE_HOOK = 0x60520B34
+POOL_MODE_ORIG = bytes.fromhex("ba08c836bf43c832")
 
 # PEN-F 3.1 (decoded main block SHA-256 starts with a2eb1d1f)
 PENF_SHA_PREFIX = "a2eb1d1f"
@@ -177,7 +187,7 @@ def main() -> int:
                  "cc_gamma_tier1", "cc_tone_tier1", "tier1_end",
                  "exif_hook", "osd_name_hook", "cc_wheel_hook", "gr_alloc_hook",
                  "gr_wl_hook", "gr_wl2_hook", "gr_sel_hook", "gr_comb_hook",
-                 "job_init_hook", "nr_get_hook", "bw_expand", "tier2_end",
+                 "job_init_hook", "req_mode_hook", "pool_mode_hook", "nr_get_hook", "bw_expand", "tier2_end",
                  "builder", "gain_ptrs", "gain_data", "blob_end", "penf_end"):
         if need not in syms:
             sys.exit(f"missing symbol {need} in {a.elf}")
@@ -251,9 +261,11 @@ def main() -> int:
     assert bytes(img[GR_WL_HOOK - BASE:GR_WL_HOOK - BASE + 8]) == GR_WL_ORIG, "grain worklist hook mismatch"
     assert bytes(img[GR_SEL_HOOK - BASE:GR_SEL_HOOK - BASE + 8]) == GR_SEL_ORIG, "grain selector hook mismatch"
     assert bytes(img[GR_COMB_HOOK - BASE:GR_COMB_HOOK - BASE + 8]) == GR_COMB_ORIG, "grain combiner hook mismatch"
-    assert bytes(img[JOB_INIT_HOOK - BASE:JOB_INIT_HOOK - BASE + 8]) == JOB_INIT_ORIG, "job init hook mismatch"
+    assert bytes(img[JOB_INIT_HOOK - BASE:JOB_INIT_HOOK - BASE + 9]) == JOB_INIT_ORIG, "job init hook mismatch"
     assert bytes(img[GR_WL2_HOOK - BASE:GR_WL2_HOOK - BASE + 8]) == GR_WL2_ORIG, "grain wl2 hook mismatch"
     assert bytes(img[NR_GET_HOOK - BASE:NR_GET_HOOK - BASE + 7]) == NR_GET_ORIG, "NR get hook mismatch"
+    assert bytes(img[REQ_MODE_HOOK - BASE:REQ_MODE_HOOK - BASE + 8]) == REQ_MODE_ORIG, "REQ mode hook mismatch"
+    assert bytes(img[POOL_MODE_HOOK - BASE:POOL_MODE_HOOK - BASE + 8]) == POOL_MODE_ORIG, "pool mode hook mismatch"
     assert set(img[BLOB_BASE - BASE:BLOB_BASE - BASE + len(blob)]) <= {0x00, 0xFF}, "sec1 tail not free"
     assert set(img[PENF_BASE - BASE:PENF_BASE - BASE + len(penf_blob)]) <= {0x00, 0xFF}, "sec0 tail not free"
     assert set(img[TIER1_BASE - BASE:TIER1_BASE - BASE + len(tier1_blob)]) <= {0x00, 0xFF}, "sec3 tail not free"
@@ -281,9 +293,11 @@ def main() -> int:
     img[GR_WL_HOOK - BASE:GR_WL_HOOK - BASE + 8] = jmp_d32(GR_WL_HOOK, syms["gr_wl_hook"], 8)
     img[GR_SEL_HOOK - BASE:GR_SEL_HOOK - BASE + 8] = jmp_d32(GR_SEL_HOOK, syms["gr_sel_hook"], 8)
     img[GR_COMB_HOOK - BASE:GR_COMB_HOOK - BASE + 8] = jmp_d32(GR_COMB_HOOK, syms["gr_comb_hook"], 8)
-    img[JOB_INIT_HOOK - BASE:JOB_INIT_HOOK - BASE + 8] = jmp_d32(JOB_INIT_HOOK, syms["job_init_hook"], 8)
+    img[JOB_INIT_HOOK - BASE:JOB_INIT_HOOK - BASE + 9] = jmp_d32(JOB_INIT_HOOK, syms["job_init_hook"], 9)
     img[GR_WL2_HOOK - BASE:GR_WL2_HOOK - BASE + 8] = jmp_d32(GR_WL2_HOOK, syms["gr_wl2_hook"], 8)
     img[NR_GET_HOOK - BASE:NR_GET_HOOK - BASE + 7] = jmp_d32(NR_GET_HOOK, syms["nr_get_hook"], 7)
+    img[REQ_MODE_HOOK - BASE:REQ_MODE_HOOK - BASE + 8] = jmp_d32(REQ_MODE_HOOK, syms["req_mode_hook"], 8)
+    img[POOL_MODE_HOOK - BASE:POOL_MODE_HOOK - BASE + 8] = jmp_d32(POOL_MODE_HOOK, syms["pool_mode_hook"], 8)
 
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_bytes(img)
@@ -309,7 +323,7 @@ def main() -> int:
             "cc_gamma_tier1", "cc_tone_tier1", "tier1_end",
             "exif_hook", "osd_name_hook", "cc_wheel_hook", "gr_alloc_hook",
             "gr_wl_hook", "gr_wl2_hook", "gr_sel_hook", "gr_comb_hook",
-            "job_init_hook", "nr_get_hook", "bw_expand", "tier2_end",
+            "job_init_hook", "req_mode_hook", "pool_mode_hook", "nr_get_hook", "bw_expand", "tier2_end",
             "builder", "gain_ptrs", "gain_data", "blob_end",
         )},
         "hooks": {
@@ -331,6 +345,8 @@ def main() -> int:
             "job_init_hook": hex(JOB_INIT_HOOK),
             "gr_wl2_hook": hex(GR_WL2_HOOK),
             "nr_get_hook": hex(NR_GET_HOOK),
+            "req_mode_hook": hex(REQ_MODE_HOOK),
+            "pool_mode_hook": hex(POOL_MODE_HOOK),
         },
         "bss": {
             "latch": "0xa1c18afb",

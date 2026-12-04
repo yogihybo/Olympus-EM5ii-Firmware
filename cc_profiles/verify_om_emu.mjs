@@ -22,6 +22,7 @@ const LOOKS_V3 = path.join(ROOT, 'caduceus-ep7/releases/v0.33a/card/EP7MOD/LOOKS
 const BASE = 0x60021020;
 const BSS_LATCH = 0xa1c18afb;
 const BSS_PACK_PTR = 0xa1c18afc;
+const SDRAM_POOL_MODE = 0xa1c2baec;
 
 const FW = {
   WAIT_EVENT:      { addr: 0x602d4211, mask: 0xf0, frame: 0x54 },
@@ -1142,11 +1143,12 @@ check(`Official Caduceus v0.36.1 LOOKS.BIN has Clean/Fine/Film looks`,
       cleanSlot > 0 && fineSlot > 0 && filmSlot > 0,
       `clean=slot ${cleanSlot}, fine=slot ${fineSlot}, film=slot ${filmSlot}`);
 
-function testGrainAlloc(img, { mode, hue, packBytes = looksV4 }) {
+function testGrainAlloc(img, { mode, hue, jobFlags20 = 0, packBytes = looksV4 }) {
   const mem = setupMachine(img);
   if (packBytes) { mem.put(PHY_BUF_UNC, packBytes); mem.w32(BSS_PACK_PTR, PHY_BUF_UNC); }
   else mem.w32(BSS_PACK_PTR, 0);
   const JOB = 0x61910000, SP0 = 0x61a00000;
+  mem.w16(JOB + 20, jobFlags20 & 0xffff);
   mem.w32(JOB + 12192, mode >>> 0);
   mem.w8(JOB + 5718, hue & 0xff);
   C.resetCpu(5000);
@@ -1166,18 +1168,22 @@ function testGrainAlloc(img, { mode, hue, packBytes = looksV4 }) {
 check(`Grain alloc hook: Fine (slot ${fineSlot}) & Film (slot ${filmSlot}) -> 0x604ae74e (tile alloc)`,
       testGrainAlloc(patchedImg, { mode: 9, hue: fineSlot }).pc === 0x604ae74e &&
       testGrainAlloc(patchedImg, { mode: 9, hue: filmSlot }).pc === 0x604ae74e);
-check(`Grain alloc hook: Clean (slot ${cleanSlot}), Slot 0, pack_ptr==0 -> 0x604ae7ee (skip)`,
+check(`Grain alloc hook: Clean (slot ${cleanSlot}), Slot 0, pack_ptr==0, LV(0x10)/Thumb(0x40/0x100) -> 0x604ae7ee (skip)`,
       testGrainAlloc(patchedImg, { mode: 9, hue: cleanSlot }).pc === 0x604ae7ee &&
       testGrainAlloc(patchedImg, { mode: 9, hue: 0 }).pc === 0x604ae7ee &&
-      testGrainAlloc(patchedImg, { mode: 9, hue: filmSlot, packBytes: null }).pc === 0x604ae7ee);
+      testGrainAlloc(patchedImg, { mode: 9, hue: filmSlot, packBytes: null }).pc === 0x604ae7ee &&
+      testGrainAlloc(patchedImg, { mode: 9, hue: filmSlot, jobFlags20: 0x0010 }).pc === 0x604ae7ee &&
+      testGrainAlloc(patchedImg, { mode: 9, hue: filmSlot, jobFlags20: 0x0040 }).pc === 0x604ae7ee &&
+      testGrainAlloc(patchedImg, { mode: 9, hue: filmSlot, jobFlags20: 0x0100 }).pc === 0x604ae7ee);
 check('Grain alloc hook: stock Grainy Film I (0x01010068) -> 0x604ae74e untouched',
       testGrainAlloc(patchedImg, { mode: 0x01010068, hue: 0 }).pc === 0x604ae74e);
 
-function testGrainWl(img, { mode, hue = 0, vivid = 0, packBytes = looksV4, block2 = false }) {
+function testGrainWl(img, { mode, hue = 0, vivid = 0, jobFlags20 = 0, packBytes = looksV4, block2 = false }) {
   const mem = setupMachine(img);
   if (packBytes) { mem.put(PHY_BUF_UNC, packBytes); mem.w32(BSS_PACK_PTR, PHY_BUF_UNC); }
   else mem.w32(BSS_PACK_PTR, 0);
   const JOB = 0x61910000, SP0 = 0x61a00000;
+  mem.w16(JOB + 20, jobFlags20 & 0xffff);
   mem.w32(JOB + 12192, mode >>> 0);
   mem.w8(JOB + 5718, hue & 0xff);
   mem.w8(JOB + 5719, vivid & 0xff);
@@ -1196,15 +1202,17 @@ function testGrainWl(img, { mode, hue = 0, vivid = 0, packBytes = looksV4, block
   return C.R[C.PC] >>> 0;
 }
 
-check('Grain worklist Block 1: Fine/Film -> 0x604ad651; Clean/Slot0 -> 0x604ad9a5; Grainy I -> 0x604ad610',
+check('Grain worklist Block 1: Fine/Film -> 0x604ad651; Clean/Slot0/LV -> 0x604ad9a5; Grainy I -> 0x604ad610',
       testGrainWl(patchedImg, { mode: 9, hue: fineSlot }) === 0x604ad651 &&
       testGrainWl(patchedImg, { mode: 9, hue: filmSlot }) === 0x604ad651 &&
       testGrainWl(patchedImg, { mode: 9, hue: cleanSlot }) === 0x604ad9a5 &&
       testGrainWl(patchedImg, { mode: 9, hue: 0 }) === 0x604ad9a5 &&
+      testGrainWl(patchedImg, { mode: 9, hue: filmSlot, jobFlags20: 0x0020 }) === 0x604ad9a5 &&
       testGrainWl(patchedImg, { mode: 0x01010068, hue: 0 }) === 0x604ad610);
-check('Grain worklist Block 2 (composable Grain+SoftFocus): CineStill800 -> 0x604ada02; Clean -> 0x604addd3; Grainy I -> 0x604ad9c2',
+check('Grain worklist Block 2 (composable Grain+SoftFocus): CineStill800 still -> 0x604ada02; Clean/LV -> 0x604addd3; Grainy I -> 0x604ad9c2',
       testGrainWl(patchedImg, { mode: 9, hue: filmSlot, block2: true }) === 0x604ada02 &&
       testGrainWl(patchedImg, { mode: 9, hue: cleanSlot, block2: true }) === 0x604addd3 &&
+      testGrainWl(patchedImg, { mode: 9, hue: filmSlot, jobFlags20: 0x0010, block2: true }) === 0x604addd3 &&
       testGrainWl(patchedImg, { mode: 0x01010068, hue: 0, block2: true }) === 0x604ad9c2);
 
 function runCombinerFull(img, { mode, hue, stage = 256, kind = 0, flag1070 = 0, packBytes = looksV4 }) {
@@ -1394,25 +1402,29 @@ function runStageListWithBw(imgBytes, { mode, hue = 0, sat = 0, packBytes = look
         `ac=${rAc.text} cy=${rCy.text} hi=${rHi.text}`);
 }
 
-// 7c. Job Init Hook @ 0x604aa016 (Hue/Vivid cache + Soft Focus flag 0x80)
-function runJobInitHook(img, { mode, liveHue, liveVivid = 0, initFlags = 0, packBytes = looksV4 }) {
+// 7c. Job Init Hook @ 0x604a9ff7 (job[12] promote + Hue/Vivid cache + Soft Focus flag 0x80)
+function runJobInitHook(img, { catByte = 0, mode, liveHue, liveVivid = 0, initFlags = 0, jobFlags20 = 0, poolMode = 1, packBytes = looksV4 }) {
   const mem = setupMachine(img);
   if (packBytes) populatePackWithBw(mem, packBytes);
   else mem.w32(BSS_PACK_PTR, 0);
+  mem.w16(SDRAM_POOL_MODE, poolMode & 0xffff);
   const JOB = 0x61910000, SP0 = 0x61a00000;
-  mem.put(JOB, Buffer.alloc(6000, 0));
+  mem.put(JOB, Buffer.alloc(12400, 0));
+  mem.w8(JOB + 12, catByte & 0xff);
   mem.w32(JOB + 16, initFlags >>> 0);
+  mem.w16(JOB + 20, jobFlags20 & 0xffff);
+  mem.w32(JOB + 12192, mode >>> 0);
   C.resetCpu(50000);
   C.R[C.SP] = (SP0 - 20) | 0;
-  C.R[D2] = mode | 0;
+  mem.w32((SP0 - 20) + 16, JOB + 12192);
   C.R[D3] = (JOB + 20) | 0;
-  C.R[A2] = (JOB + 16) | 0;
+  C.R[A2] = (JOB + 12) | 0;
   C.R[A3] = JOB | 0;
-  C.R[C.PC] = 0x604aa016 | 0;
+  C.R[C.PC] = 0x604a9ff7 | 0;
   let fault = null, steps = 0;
   while (steps < 50000) {
     const pc = C.R[C.PC] >>> 0;
-    if (pc === 0x604aa116 || pc === 0x604aa021) break;
+    if (pc === 0x604aa116 || pc === 0x604aa000 || pc === 0x604aa186) break;
     if (pc === 0x60076bc6) {
       const key = C.R[D0] >>> 0;
       C.R[D0] = key === 59633 ? (liveHue & 0xff) : key === 59657 ? (liveVivid | 0) : 0;
@@ -1422,32 +1434,55 @@ function runJobInitHook(img, { mode, liveHue, liveVivid = 0, initFlags = 0, pack
     try { C.step(); } catch (e) { fault = e.message; break; }
     steps++;
   }
+  const exitPc = C.R[C.PC] >>> 0;
+  const expA2 = exitPc === 0x604aa116 ? (JOB + 16) : (JOB + 12);
   return {
     fault,
-    exitPc: C.R[C.PC] >>> 0,
+    exitPc,
+    catAfter: M.ld8(JOB + 12),
     flags: mem.r32(JOB + 16),
     hue: M.ld8(JOB + 5718),
     vivid: (M.ld8(JOB + 5719) << 24) >> 24,
-    regsOk: (C.R[D2] >>> 0) === (mode >>> 0) && (C.R[D3] >>> 0) === (JOB + 20) &&
-            (C.R[A2] >>> 0) === (JOB + 16) && (C.R[A3] >>> 0) === JOB,
+    regsOk: (C.R[D3] >>> 0) === (JOB + 20) && (C.R[A2] >>> 0) === expA2 && (C.R[A3] >>> 0) === JOB,
   };
 }
 
 {
-  const rCs = runJobInitHook(patchedImg, { mode: 9, liveHue: 14 });
+  const rCs = runJobInitHook(patchedImg, { mode: 9, liveHue: 14, initFlags: 0x60000 });
   const rAt = runJobInitHook(patchedImg, { mode: 9, liveHue: 29 });
-  const rVl = runJobInitHook(patchedImg, { mode: 9, liveHue: 1, initFlags: 0x80 });
-  const rBw = runJobInitHook(patchedImg, { mode: 9, liveHue: 2, liveVivid: -4, initFlags: 0x80 });
-  const rSf = runJobInitHook(patchedImg, { mode: 0x01010065, liveHue: 14 });
-  check('job_init_hook: CineStill800 & Atrophy set flag 0x80 + cache Hue/Vivid; Velvia & B&W clear stale 0x80; Soft Focus stock',
-        rCs.fault === null && rCs.regsOk && rCs.exitPc === 0x604aa116 && (rCs.flags & 0x80) === 0x80 && rCs.hue === 14 &&
-        rAt.fault === null && rAt.regsOk && (rAt.flags & 0x80) === 0x80 && rAt.hue === 29 &&
-        rVl.fault === null && rVl.regsOk && (rVl.flags & 0x80) === 0 && rVl.hue === 1 &&
-        rBw.fault === null && rBw.regsOk && (rBw.flags & 0x80) === 0 && rBw.hue === 2 && rBw.vivid === -4 &&
-        rSf.fault === null && rSf.regsOk && rSf.exitPc === 0x604aa021);
+  const rTx = runJobInitHook(patchedImg, { mode: 9, liveHue: 2, liveVivid: -4, initFlags: 0x80 });
+  const rVl = runJobInitHook(patchedImg, { mode: 9, liveHue: 1 });
+  const rPf = runJobInitHook(patchedImg, { mode: 9, liveHue: 4, liveVivid: -4 });
+  const r0  = runJobInitHook(patchedImg, { mode: 9, liveHue: 0 });
+  const rSf = runJobInitHook(patchedImg, { catByte: 1, mode: 0x01010065, liveHue: 14 });
+  const rPm = runJobInitHook(patchedImg, { catByte: 0, mode: 2, liveHue: 14 });
+  check('job_init_hook: CineStill800 & Atrophy promote job[12]=1 + flag 0x80 + clear 0x60000; Tri-X promotes job[12]=1 without 0x80',
+        rCs.fault === null && rCs.regsOk && rCs.exitPc === 0x604aa116 && rCs.catAfter === 1 && rCs.flags === 0x80 && rCs.hue === 14 &&
+        rAt.fault === null && rAt.regsOk && rAt.exitPc === 0x604aa116 && rAt.catAfter === 1 && (rAt.flags & 0x80) === 0x80 && rAt.hue === 29 &&
+        rTx.fault === null && rTx.regsOk && rTx.exitPc === 0x604aa116 && rTx.catAfter === 1 && (rTx.flags & 0x80) === 0 && rTx.hue === 2 && rTx.vivid === -4,
+        `cs=(cat=${rCs.catAfter},fl=0x${rCs.flags.toString(16)},pc=0x${rCs.exitPc.toString(16)}) tx=(cat=${rTx.catAfter},fl=0x${rTx.flags.toString(16)})`);
+  check('job_init_hook: Velvia / Pan F 50 / Slot 0 / mode 2 stay job[12]=0 -> 0x604aa186; stock Art Filter -> 0x604aa000',
+        rVl.fault === null && rVl.regsOk && rVl.exitPc === 0x604aa186 && rVl.catAfter === 0 &&
+        rPf.fault === null && rPf.regsOk && rPf.exitPc === 0x604aa186 && rPf.catAfter === 0 &&
+        r0.fault  === null && r0.regsOk  && r0.exitPc  === 0x604aa186 && r0.catAfter  === 0 &&
+        rPm.fault === null && rPm.regsOk && rPm.exitPc === 0x604aa186 && rPm.catAfter === 0 &&
+        rSf.fault === null && rSf.regsOk && rSf.exitPc === 0x604aa000 && rSf.catAfter === 1);
+  const rP0 = runJobInitHook(patchedImg, { mode: 9, liveHue: 14, poolMode: 0 });
+  const rP2 = runJobInitHook(patchedImg, { mode: 9, liveHue: 2, liveVivid: -4, poolMode: 2 });
+  check('job_init_hook fail-safe: SDRAM pool mode 0 or 2 refuses job[12]=1 promotion (prevents OOM/stall)',
+        rP0.fault === null && rP0.regsOk && rP0.exitPc === 0x604aa186 && rP0.catAfter === 0 &&
+        rP2.fault === null && rP2.regsOk && rP2.exitPc === 0x604aa186 && rP2.catAfter === 0);
+  const rBwLv = runJobInitHook(patchedImg, { mode: 9, liveHue: 1, liveVivid: -4, jobFlags20: 0x10 }); // Acros LV
+  const rTxLv = runJobInitHook(patchedImg, { mode: 9, liveHue: 2, liveVivid: -4, jobFlags20: 0x30 }); // Tri-X LV
+  const rCsLv = runJobInitHook(patchedImg, { mode: 9, liveHue: 14, jobFlags20: 0x10 }); // CineStill800 LV (has 0x80!)
+  check('job_init_hook Live View guard: grain-only B&W LV stays job[12]=0 (no LV freeze); Bloom LV promotes with 0x80',
+        rBwLv.fault === null && rBwLv.regsOk && rBwLv.exitPc === 0x604aa186 && rBwLv.catAfter === 0 &&
+        rTxLv.fault === null && rTxLv.regsOk && rTxLv.exitPc === 0x604aa186 && rTxLv.catAfter === 0 &&
+        rCsLv.fault === null && rCsLv.regsOk && rCsLv.exitPc === 0x604aa116 && rCsLv.catAfter === 1 && (rCsLv.flags & 0x80) === 0x80);
 }
 
 // 7d. Combiner 11 (Stills) & Combiner 12 (LV/small): Bloom, Red Halation, Amber Bloom, Clarity
+//     + kind-3 gr_sel_hook (composable Grain + SoftFocus)
 function runBloomCombiner(img, { combId, mode, hue, vivid = 0, packBytes = looksV4 }) {
   const mem = setupMachine(img);
   if (packBytes) populatePackWithBw(mem, packBytes);
@@ -1456,6 +1491,7 @@ function runBloomCombiner(img, { combId, mode, hue, vivid = 0, packBytes = looks
   mem.w32(CTX + 4, REQ);
   mem.w32(CTX + 8, G);
   mem.w32(CTX + 48, mode >>> 0);
+  mem.w8(REQ + 16, 3);             // kind = 3 (Soft Focus / composable)
   mem.w32(REQ + 572, JOB + 12060); // REQ - 168 proof of job-embedded kind-3 REQ!
   mem.w8(JOB + 5718, hue & 0xff);
   mem.w8(JOB + 5719, vivid & 0xff);
@@ -1513,6 +1549,86 @@ function runBloomCombiner(img, { combId, mode, hue, vivid = 0, packBytes = looks
         rA12.bYC === ((1024 << 16) | 1024) && rA12.bCr === 1024);
   check('Stock Soft Focus (0x01010065) Comb 11: exact stock A=600 / B=424 untouched',
         rSf.fault === null && rSf.aYC === ((600 << 16) | 600) && rSf.bYC === ((424 << 16) | 424));
+
+  // Kind-3 grain combiner selection (composable Grain + Bloom, e.g. CineStill800 -> 36, Polaroid -> 35)
+  const testKind3Sel = (hue) => {
+    const mem = setupMachine(patchedImg);
+    populatePackWithBw(mem, looksV4);
+    const JOB = 0x61910000, REQ = JOB + 12228, CTX = 0x61900000, SP0 = 0x61a00000, STOP = 0x61b00000;
+    mem.w32(CTX + 4, REQ); mem.w32(CTX + 48, 9);
+    mem.w16(REQ + 12, 256); mem.w8(REQ + 16, 3);
+    mem.w32(REQ + 572, JOB + 12060);
+    mem.w8(JOB + 5718, hue); mem.w8(JOB + 5719, 0);
+    C.resetCpu(50000);
+    mem.w32(SP0, STOP);
+    C.R[C.SP] = (SP0 - 8) | 0; C.R[A0] = CTX | 0; C.R[C.PC] = 0x604e353b | 0;
+    while ((C.R[C.PC] >>> 0) !== STOP) C.step();
+    return C.R[D0] & 0xff;
+  };
+  check('gr_sel_hook kind-3 composable Grain+Bloom: CineStill800 -> Comb 36, Polaroid -> Comb 35',
+        testKind3Sel(14) === 36 && testKind3Sel(27) === 35,
+        `cs=${testKind3Sel(14)} pol=${testKind3Sel(27)}`);
+}
+
+// 7f. req_mode_hook @ 0x604ab138 inside sub_604ab128
+{
+  const runReqHdr = (cat, subcat, mode) => {
+    const mem = setupMachine(patchedImg);
+    const JOB = 0x61910000, REQ = 0x61918000, SP0 = 0x61a00000, STOP = 0x61b00000;
+    mem.w8(JOB + 12, cat); mem.w8(JOB + 13, subcat); mem.w16(JOB + 14, mode); mem.w16(JOB + 20, 0x0002);
+    C.resetCpu(5000);
+    mem.w32(SP0, STOP);
+    C.R[C.SP] = (SP0 - 8) | 0; C.R[C.MDR] = STOP | 0; C.R[A0] = JOB | 0; C.R[A1] = REQ | 0; C.R[C.PC] = 0x604ab128 | 0;
+    while ((C.R[C.PC] >>> 0) !== STOP) C.step();
+    return { catSub: M.ld16(REQ + 8), modeOut: M.ld16(REQ + 10) };
+  };
+  const rCc = runReqHdr(1, 0, 9);
+  const rAf = runReqHdr(1, 2, 104);
+  check('req_mode_hook @ 0x604ab138: promoted CC (job[12]=1, mode=9) -> REQ[8..11]=(0, 9); stock Art (1,2,104) untouched',
+        rCc.catSub === 0 && rCc.modeOut === 9 && rAf.catSub === 0x0201 && rAf.modeOut === 104,
+        `cc=(0x${rCc.catSub.toString(16)},${rCc.modeOut}) af=(0x${rAf.catSub.toString(16)},${rAf.modeOut})`);
+}
+
+// 7g. pool_mode_hook @ 0x60520b34 inside sub_6052090d (Color Creator -> Pool Mode 1 / 196.65 MB)
+{
+  const runPoolHook = (picMode, sceneMode) => {
+    setupMachine(patchedImg);
+    const SP0 = 0x61a00000;
+    C.resetCpu(5000);
+    C.R[C.SP] = SP0 | 0;
+    C.R[A2] = picMode | 0;
+    C.R[A3] = sceneMode | 0;
+    C.R[D0] = 0x11111111 | 0;
+    C.R[D1] = 0x22222222 | 0;
+    C.R[D2] = 0x33333333 | 0;
+    C.R[D3] = 0x44444444 | 0;
+    C.R[C.PC] = 0x60520b34 | 0;
+    let fault = null, steps = 0;
+    while (steps < 100) {
+      const pc = C.R[C.PC] >>> 0;
+      if (pc === 0x60520b6c || pc === 0x60520b3c) break;
+      try { C.step(); } catch (e) { fault = e.message; break; }
+      steps++;
+    }
+    const regsOk = (C.R[A2] >>> 0) === (picMode >>> 0) &&
+                   (C.R[A3] >>> 0) === (sceneMode >>> 0) &&
+                   (C.R[D0] >>> 0) === 0x11111111 &&
+                   (C.R[D1] >>> 0) === 0x22222222 &&
+                   (C.R[D2] >>> 0) === 0x33333333 &&
+                   (C.R[D3] >>> 0) === 0x44444444 &&
+                   (C.R[C.SP] >>> 0) === SP0;
+    return { fault, exitPc: C.R[C.PC] >>> 0, regsOk };
+  };
+  const rCc = runPoolHook(9, 3);
+  const rIe = runPoolHook(8, 3);
+  const rSc = runPoolHook(2, 67);
+  const rNm = runPoolHook(2, 3);
+  check('pool_mode_hook @ 0x60520b34: CC (9), i-Enhance (8), scene 67 -> 0x60520b6c (196 MB Art pool); Natural (2) -> 0x60520b3c',
+        rCc.fault === null && rCc.regsOk && rCc.exitPc === 0x60520b6c &&
+        rIe.fault === null && rIe.regsOk && rIe.exitPc === 0x60520b6c &&
+        rSc.fault === null && rSc.regsOk && rSc.exitPc === 0x60520b6c &&
+        rNm.fault === null && rNm.regsOk && rNm.exitPc === 0x60520b3c,
+        `cc=0x${rCc.exitPc.toString(16)} nm=0x${rNm.exitPc.toString(16)}`);
 }
 
 // 7e. Grain-Aware Noise Filter Hook @ 0x6023fb30

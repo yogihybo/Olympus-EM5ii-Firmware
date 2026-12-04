@@ -106,6 +106,8 @@ Code caves are written from L3 on, but cave code only runs once a hook site jump
 
 | L6 | 2026-12-05 | `DCOLYMP\E1184100.BIN`, + pipeline (hooks 10–17, no pool hook 18), `750e713c3d4c6428…` | **FAIL — hard crash / hang.** After flashing: shutter mechanism sound but **LCD stays blank** (Live View never comes up). No L6 JPEGs were written, so it fails before any capture. **Recovered:** battery out → card with only the stock main-only restore (`6584511295c4ad72…`) → OK held at power-on → ~20 s solid + ~2 Hz blink → camera back to stock. **This proves SD recovery works on the E-M5 II from a firmware that cannot start Live View.** |
 
+| L6a v2 | 2026-12-05 | `DCOLYMP\E1184100.BIN`, + gated pool hook (`pool_gate_hook`), `cfdc47f8c1685575…` | **PASS.** Flashed (after a card error fixed by reseating the microSD adapter; card scan and full read-back clean). Booted in Natural; read-back before any half-press: pool word `0xa1c2baec = 2` (stock), latch 0, pack pointer 0. Half-press, switch to Color Creator: **pool `1`** (196 MB), latch 1, pack `0xa1438800`. **Power-on directly in Color Creator boots normally** (the L6 failure case). |
+
 **L6 lead (notes/19 §Tier 2 fixes).** With Color Creator selected, the camera boots in SDRAM
 Pool Mode 2 (73.75 MB); multi-pass grain + bloom then waits forever in `0x60532634..0x605326df`.
 Hook 18 (`pool_mode_hook`, L8) is what selects the 196 MB pool for `mode == 9`, and **every RAM

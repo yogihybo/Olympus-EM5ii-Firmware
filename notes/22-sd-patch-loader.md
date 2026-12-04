@@ -2,8 +2,9 @@
 
 **Body:** Olympus E-M5 Mark II (`0x1180`), firmware 4.1. "Caduceus" in this repo means **our
 E-M5 II port** of the upstream E-P7 project, never E-P7 firmware.
-**Branch:** `sd-patch-loader` · **Status:** plugin layer built + om-emu verified
-(port 120/120, plugin layer 24/24); not yet run on the camera. Nothing flashable emitted.
+**Branch:** `sd-patch-loader` · **Status:** plugin layer om-emu verified (port 120/120, plugin
+layer 24/24) **and run live on the E-M5 II in volatile RAM (2026-12-04, all checks PASS)**.
+Nothing flashable emitted.
 
 ## Decision: follow upstream's model, no runtime code patching
 
@@ -89,15 +90,28 @@ Upstream's caveat applies: static scans cannot exclude computed or DMA access.
 - `encode/repack.py` dry run: round-trip OK, changes localized to block 0; checksum
   `a7d3bc58 → 2bd86118`, main-only SHA-256 `fb908ee6…`.
 
-## Live RAM test (next)
+## Live RAM test 2 — plugin layer ran on the camera (2026-12-04)
 
-Same method as notes/19, which already proved `file memload` into image RAM on this body:
-fresh power-on, Wi-Fi `U_SHELL`, **Menu open**, load the 24 slices from
-`make_ram_test_files.py` with `RY` first and `RH` (HLS trigger) last, with `E118MOD\LOOKS.BIN`
-and `E118MOD\PLUGIN.BIN` on the card. Half-press once. Proof without card writes: dump the
-pack pointer (`0xa1c18afc`), then `P+8160..8171` (`E11T`, B, `E11K`) and `B+0x74..0x83`
-(`RAN1`, PictureMode, api pointer, `0x00020001`). Expect the camera to behave exactly as in
-the notes/19 runs otherwise.
+Method as notes/19: fresh power-on, Wi-Fi `U_SHELL`, Menu open, one session. 24 memloads from
+`make_ram_test_files.py`, `RY` (gap) first and `RH` (HLS trigger) last: all `status = 0x0000`
+(`RM` needed one retry). Card: `E118MOD\LOOKS.BIN` (v0.36.1), `E118MOD\PLUGIN.BIN` (hello, 132 B).
+Left the Menu, half-pressed once: **no crash; Color Creator looks worked as before.** Read-back
+in the same session (`plugin_ram_check.py --commands`): `ZZ` (.bss), `I` and `0` (phyalloc
+pools). `plugin_ram_check.py --dumps D:\` — **all PASS**:
+
+| Check | Live value |
+|---|---|
+| port latch / LOOKS pack P | `1` / `0xa1470b80` (large pool) |
+| `P+8160` attempted | `E11T` |
+| `P+8168` accepted | `E11K` |
+| plugin block B (header == PLUGIN.BIN) | `0xa1478c00` |
+| `B+0x74` init ran | `RAN1` |
+| `api_prop_get` → live PictureMode | `9` (Color Creator) |
+| plugin saw `pl_api` / ABI word | `0x60404160` / `0x00020001` |
+
+This is the first execution of code in the sec1→sec2 gap claim, of heap code run through the
+cached alias, and of the `api_prop_get` thunk on this body. All runtime state stayed in the
+heap; nothing was stored into image RAM.
 
 ## Remaining risks
 

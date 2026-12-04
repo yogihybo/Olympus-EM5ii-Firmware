@@ -34,6 +34,7 @@ PLUG_END = PLUG_CLAIM[1] - 16
 # Hook 1: HLS_EVENT `call appevent::Wait_Event,[d2,d3,a2,a3],0x54` (7 B)
 HLS_HOOK = 0x606CD4A8
 HLS_ORIG = bytes.fromhex("dd696dc0fff054")
+HLS_RESUME = 0x606CD4AF   # `mov d0,(a2)` after the displaced Wait_Event call
 
 # Hook 2: Color Creator chroma jump-table slot in sub_604da4d2 (4 B pointer)
 CC_JTAB_SLOT = 0x6062CBE0
@@ -169,6 +170,24 @@ def jmp_d32(src: int, dst: int, pad_to: int) -> bytes:
     return out
 
 
+# Feature groups for the incremental flash ladder (notes/23). Each hook site
+# belongs to exactly one group; a build patches only the sites of the groups it
+# is given. Code caves are written whenever any code group is selected (they
+# are unreachable unless a hook site jumps in); .plug only with "plug".
+GROUP_ORDER = ("core", "tone", "ui", "pipeline", "plug", "pool")
+HOOK_GROUPS = {
+    "core":     ("hls", "cc_jtab", "sel", "wb_shift", "wb", "mtx"),
+    "tone":     ("gamma", "tone"),
+    "ui":       ("exif", "osd", "wheel"),
+    "pipeline": ("gr_alloc", "gr_wl", "gr_sel", "gr_comb", "job_init", "gr_wl2", "nr_get", "req_mode"),
+    "plug":     (),
+    "pool":     ("pool_mode",),
+}
+# Canary (ladder L1): a data-only marker in the gap claim, no code at all.
+CANARY_ADDR = PLUG_CLAIM[0] + 0x3C0
+CANARY_BYTES = b"E-M5II CANARY L1 " + b"\0" * 15          # 32 B, inside the claim's tail
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--image", required=True, type=Path)
@@ -177,7 +196,19 @@ def main() -> int:
     ap.add_argument("--blob", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
     ap.add_argument("--manifest", type=Path)
+    ap.add_argument("--groups", default=",".join(GROUP_ORDER),
+                    help=f"comma list of feature groups to hook ({','.join(GROUP_ORDER)})")
+    ap.add_argument("--canary", action="store_true",
+                    help="ladder L1: stock image + a 32-B data marker in the gap claim, no code")
     a = ap.parse_args()
+    groups = [g for g in a.groups.split(",") if g]
+    for g in groups:
+        if g not in HOOK_GROUPS:
+            sys.exit(f"unknown group {g!r}; choose from {GROUP_ORDER}")
+    if a.canary and groups != list(GROUP_ORDER) and groups:
+        sys.exit("--canary takes no --groups")
+    if a.canary:
+        groups = []
 
     penf = a.penf.read_bytes()
     penf_sha = sha256(penf)
@@ -193,7 +224,7 @@ def main() -> int:
                  "gr_wl_hook", "gr_wl2_hook", "gr_sel_hook", "gr_comb_hook",
                  "job_init_hook", "req_mode_hook", "pool_mode_hook", "nr_get_hook", "bw_expand", "tier2_end",
                  "builder", "gain_ptrs", "gain_data", "blob_end", "penf_end",
-                 "pl_post", "pl_api", "api_prop_get", "plug_end"):
+                 "pl_post", "pl_api", "api_prop_get", "plug_end", "hls_exit"):
         if need not in syms:
             sys.exit(f"missing symbol {need} in {a.elf}")
 
@@ -303,33 +334,71 @@ def main() -> int:
         if (v >> 29) in (3, 5) and PLUG_CLAIM[0] <= (v & 0x1FFFFFFF | 0x60000000) < PLUG_CLAIM[1]:
             assert BASE + off in plug_fp, f"abs32 ref to gap claim at {BASE + off:#x}"
 
-    # --- apply sec1 + sec0 + sec3 + sec4 + sec5 blobs and all 18 static hook patches ---
-    img[BLOB_BASE - BASE:BLOB_BASE - BASE + len(blob)] = blob
-    img[PENF_BASE - BASE:PENF_BASE - BASE + len(penf_blob)] = penf_blob
-    img[TIER1_BASE - BASE:TIER1_BASE - BASE + len(tier1_blob)] = tier1_blob
-    img[TIER2_BASE - BASE:TIER2_BASE - BASE + len(tier2_blob)] = tier2_blob
-    img[TIER2B_BASE - BASE:TIER2B_BASE - BASE + len(tier2b_blob)] = tier2b_blob
-    img[PLUG_BASE - BASE:PLUG_BASE - BASE + len(plug_bytes)] = plug_bytes
-    img[HLS_HOOK - BASE:HLS_HOOK - BASE + 7] = jmp_d32(HLS_HOOK, syms["hls_hook"], 7)
-    img[CC_JTAB_SLOT - BASE:CC_JTAB_SLOT - BASE + 4] = struct.pack("<I", syms["cc_chroma_hook"])
-    img[SEL_HOOK - BASE:SEL_HOOK - BASE + 9] = jmp_d32(SEL_HOOK, syms["cc_selector_hook"], 9)
-    img[WB_SHIFT_HOOK - BASE:WB_SHIFT_HOOK - BASE + 6] = jmp_d32(WB_SHIFT_HOOK, syms["cc_wb_shift_hook"], 6)
-    img[WB_HOOK - BASE:WB_HOOK - BASE + 7] = jmp_d32(WB_HOOK, syms["cc_wb_hook"], 7)
-    img[MTX_HOOK - BASE:MTX_HOOK - BASE + 5] = jmp_d32(MTX_HOOK, syms["cc_mtx_hook"], 5)
-    img[GAMMA_HOOK - BASE:GAMMA_HOOK - BASE + 5] = jmp_d32(GAMMA_HOOK, syms["cc_gamma_hook"], 5)
-    img[TONE_HOOK - BASE:TONE_HOOK - BASE + 5] = jmp_d32(TONE_HOOK, syms["cc_tone_hook"], 5)
-    img[EXIF_HOOK - BASE:EXIF_HOOK - BASE + 7] = jmp_d32(EXIF_HOOK, syms["exif_hook"], 7)
-    img[OSD_HOOK - BASE:OSD_HOOK - BASE + 6] = jmp_d32(OSD_HOOK, syms["osd_name_hook"], 6)
-    img[WHEEL_HOOK - BASE:WHEEL_HOOK - BASE + 6] = jmp_d32(WHEEL_HOOK, syms["cc_wheel_hook"], 6)
-    img[GR_ALLOC_HOOK - BASE:GR_ALLOC_HOOK - BASE + 8] = jmp_d32(GR_ALLOC_HOOK, syms["gr_alloc_hook"], 8)
-    img[GR_WL_HOOK - BASE:GR_WL_HOOK - BASE + 8] = jmp_d32(GR_WL_HOOK, syms["gr_wl_hook"], 8)
-    img[GR_SEL_HOOK - BASE:GR_SEL_HOOK - BASE + 8] = jmp_d32(GR_SEL_HOOK, syms["gr_sel_hook"], 8)
-    img[GR_COMB_HOOK - BASE:GR_COMB_HOOK - BASE + 8] = jmp_d32(GR_COMB_HOOK, syms["gr_comb_hook"], 8)
-    img[JOB_INIT_HOOK - BASE:JOB_INIT_HOOK - BASE + 9] = jmp_d32(JOB_INIT_HOOK, syms["job_init_hook"], 9)
-    img[GR_WL2_HOOK - BASE:GR_WL2_HOOK - BASE + 8] = jmp_d32(GR_WL2_HOOK, syms["gr_wl2_hook"], 8)
-    img[NR_GET_HOOK - BASE:NR_GET_HOOK - BASE + 7] = jmp_d32(NR_GET_HOOK, syms["nr_get_hook"], 7)
-    img[REQ_MODE_HOOK - BASE:REQ_MODE_HOOK - BASE + 8] = jmp_d32(REQ_MODE_HOOK, syms["req_mode_hook"], 8)
-    img[POOL_MODE_HOOK - BASE:POOL_MODE_HOOK - BASE + 8] = jmp_d32(POOL_MODE_HOOK, syms["pool_mode_hook"], 8)
+    # --- hook table: (name, site, length, stock bytes, patch bytes) ---
+    hooks = {
+        "hls":      (HLS_HOOK, HLS_ORIG, jmp_d32(HLS_HOOK, syms["hls_hook"], 7)),
+        "cc_jtab":  (CC_JTAB_SLOT, CC_JTAB_ORIG, struct.pack("<I", syms["cc_chroma_hook"])),
+        "sel":      (SEL_HOOK, SEL_ORIG, jmp_d32(SEL_HOOK, syms["cc_selector_hook"], 9)),
+        "wb_shift": (WB_SHIFT_HOOK, WB_SHIFT_ORIG, jmp_d32(WB_SHIFT_HOOK, syms["cc_wb_shift_hook"], 6)),
+        "wb":       (WB_HOOK, WB_ORIG, jmp_d32(WB_HOOK, syms["cc_wb_hook"], 7)),
+        "mtx":      (MTX_HOOK, MTX_ORIG, jmp_d32(MTX_HOOK, syms["cc_mtx_hook"], 5)),
+        "gamma":    (GAMMA_HOOK, GAMMA_ORIG, jmp_d32(GAMMA_HOOK, syms["cc_gamma_hook"], 5)),
+        "tone":     (TONE_HOOK, TONE_ORIG, jmp_d32(TONE_HOOK, syms["cc_tone_hook"], 5)),
+        "exif":     (EXIF_HOOK, EXIF_ORIG, jmp_d32(EXIF_HOOK, syms["exif_hook"], 7)),
+        "osd":      (OSD_HOOK, OSD_ORIG, jmp_d32(OSD_HOOK, syms["osd_name_hook"], 6)),
+        "wheel":    (WHEEL_HOOK, WHEEL_ORIG, jmp_d32(WHEEL_HOOK, syms["cc_wheel_hook"], 6)),
+        "gr_alloc": (GR_ALLOC_HOOK, GR_ALLOC_ORIG, jmp_d32(GR_ALLOC_HOOK, syms["gr_alloc_hook"], 8)),
+        "gr_wl":    (GR_WL_HOOK, GR_WL_ORIG, jmp_d32(GR_WL_HOOK, syms["gr_wl_hook"], 8)),
+        "gr_sel":   (GR_SEL_HOOK, GR_SEL_ORIG, jmp_d32(GR_SEL_HOOK, syms["gr_sel_hook"], 8)),
+        "gr_comb":  (GR_COMB_HOOK, GR_COMB_ORIG, jmp_d32(GR_COMB_HOOK, syms["gr_comb_hook"], 8)),
+        "job_init": (JOB_INIT_HOOK, JOB_INIT_ORIG, jmp_d32(JOB_INIT_HOOK, syms["job_init_hook"], 9)),
+        "gr_wl2":   (GR_WL2_HOOK, GR_WL2_ORIG, jmp_d32(GR_WL2_HOOK, syms["gr_wl2_hook"], 8)),
+        "nr_get":   (NR_GET_HOOK, NR_GET_ORIG, jmp_d32(NR_GET_HOOK, syms["nr_get_hook"], 7)),
+        "req_mode": (REQ_MODE_HOOK, REQ_MODE_ORIG, jmp_d32(REQ_MODE_HOOK, syms["req_mode_hook"], 8)),
+        "pool_mode": (POOL_MODE_HOOK, POOL_MODE_ORIG, jmp_d32(POOL_MODE_HOOK, syms["pool_mode_hook"], 8)),
+    }
+    assert sorted(hooks) == sorted(h for g in HOOK_GROUPS.values() for h in g)
+    for name, (site, orig, patch) in hooks.items():
+        assert len(orig) == len(patch), name
+
+    # Without the plug group, hls_hook exits straight to stock (same 5-byte jmp).
+    if "plug" not in groups:
+        x = syms["hls_exit"] - BLOB_BASE
+        assert blob[x] == 0xDC, "hls_exit is not a jmp d32"
+        blob[x:x + 5] = jmp_d32(syms["hls_exit"], HLS_RESUME, 5)
+
+    # --- apply: caves when any code group is selected, then the selected hook sites ---
+    applied, regions = [], []
+    if groups:
+        for base, data in ((BLOB_BASE, blob), (PENF_BASE, penf_blob), (TIER1_BASE, tier1_blob),
+                           (TIER2_BASE, tier2_blob), (TIER2B_BASE, tier2b_blob)):
+            img[base - BASE:base - BASE + len(data)] = data
+            regions.append((base, len(data)))
+    if "plug" in groups:
+        img[PLUG_BASE - BASE:PLUG_BASE - BASE + len(plug_bytes)] = plug_bytes
+        regions.append((PLUG_BASE, len(plug_bytes)))
+    for g in GROUP_ORDER:
+        if g not in groups:
+            continue
+        for name in HOOK_GROUPS[g]:
+            site, orig, patch = hooks[name]
+            img[site - BASE:site - BASE + len(patch)] = patch
+            applied.append(name)
+            regions.append((site, len(patch)))
+    if a.canary:
+        img[CANARY_ADDR - BASE:CANARY_ADDR - BASE + len(CANARY_BYTES)] = CANARY_BYTES
+        regions.append((CANARY_ADDR, len(CANARY_BYTES)))
+
+    # --- audit: every changed byte lies in a written region; unselected sites are stock ---
+    stock_img = a.image.read_bytes()
+    allowed = bytearray(len(img))
+    for base, n in regions:
+        allowed[base - BASE:base - BASE + n] = bytes((1,)) * n
+    stray = [i for i in range(len(img)) if img[i] != stock_img[i] and not allowed[i]]
+    assert not stray, f"changed bytes outside written regions, first at {BASE + stray[0]:#x}"
+    for name, (site, orig, _p) in hooks.items():
+        if name not in applied:
+            assert bytes(img[site - BASE:site - BASE + len(orig)]) == orig, f"unselected hook {name} not stock"
 
     a.out.parent.mkdir(parents=True, exist_ok=True)
     a.out.write_bytes(img)
@@ -337,6 +406,9 @@ def main() -> int:
     report = {
         "target": "E-M5 II 4.1 (0x1180) — Caduceus-compatible LOOKS.BIN (v3/v4) Color Creator port",
         "flashable": False,
+        "groups": groups,
+        "canary": bool(a.canary),
+        "hooks_applied": applied,
         "stock_main_sha256": stock_sha,
         "patched_main_sha256": sha256(img),
         "blob_base": hex(BLOB_BASE),
@@ -357,7 +429,7 @@ def main() -> int:
             "gr_wl_hook", "gr_wl2_hook", "gr_sel_hook", "gr_comb_hook",
             "job_init_hook", "req_mode_hook", "pool_mode_hook", "nr_get_hook", "bw_expand", "tier2_end",
             "builder", "gain_ptrs", "gain_data", "blob_end",
-            "pl_post", "pl_load_plugin", "pl_api", "api_prop_get", "plug_end",
+            "pl_post", "pl_load_plugin", "pl_api", "api_prop_get", "plug_end", "hls_exit",
         )},
         "plug_claim": [hex(PLUG_CLAIM[0]), hex(PLUG_CLAIM[1])],
         "plug_bytes": len(plug_bytes),

@@ -1,0 +1,88 @@
+# Note 23 — Incremental SD-Flash Ladder for the E-M5 II Port
+
+**Body:** Olympus E-M5 Mark II (`0x1180`), firmware 4.1. "Caduceus" = our E-M5 II port.
+**Branch:** `sd-patch-loader` · **Status:** all 9 steps **cleared by static + emulator checks**.
+No update file has been emitted or flashed. Each flash needs an explicit go-ahead.
+
+Tool: [`cc_profiles/flash_ladder.py`](../cc_profiles/flash_ladder.py) (verify-only by default),
+[`cc_profiles/verify_updater.mjs`](../cc_profiles/verify_updater.mjs) (the camera's own updater
+validator in om-emu), and `build_and_patch.py --groups/--canary`.
+
+## Upstream rules this follows (caduceus-ep7 `docs/FIRMWARE_GUIDE.md` §1, §10; `WORKLOG.md`)
+
+| Upstream rule / incident | How the E-M5 II ladder applies it |
+|---|---|
+| Every package has a **restore file** = exact stock bytes of the same components; check restore == stock | One main-only restore (`E1184100.BIN`), checked equal to block 0 of the official file (SHA-256 `c03050db…`) at every step |
+| Settle hardware behaviour with a **harmless probe** (the OSD-string LED probe, lesson 13) | L0 (stock main-only) settles the E-M5 II updater's LED/screen/time; L1 is a data-only canary |
+| **One feature group per flash**; test 3 put seven groups in one flash and bootlooped (lesson 1) | L3–L8 add exactly one group each, in the order they were RAM-proven |
+| **Anything that runs before the first shot is high risk** | Each step lists its boot-time/pre-half-press code; `pool_mode_hook`, the only hook inside boot, is last and alone |
+| **Never store into the loaded image** (test 7a, lesson 2) | Static store audit (0 hits); both om-emu suites map the image read-only |
+| Hook targets in the same or an earlier-loaded section (lesson 5) | E-M5 II loads block 0 in one contiguous DMA (notes/06, notes/20 §1) |
+| "Cleared to flash" only after verification; bisect from the last good build | `flash_ladder.py` gates each step; any camera failure → restore, then bisect |
+| The updater accepts same version / downgrades; picks one file by name | E-M5 II validator has no version lock (notes/20 §2). Selection among several `E118*` files is **unknown**, so keep exactly one in `DCOLYMP` |
+
+## The ladder
+
+All packages are **main-only** (`kind 0x100` → partition `0x40300000`; bootloader and settings
+partitions are never touched, notes/11). "Before first half-press" = code that runs before the
+`LOOKS.BIN` load; all hooks except `pool_mode_hook` take the stock path until then.
+
+| Step | Package | Before first half-press | Changed B | main-only SHA-256 |
+|---|---|---|---:|---|
+| L0 | stock block 0 (restore round trip) | stock | 0 | `6584511295c4ad72…` |
+| L1 | stock + 32-B marker at `0x604043c0` (gap claim), **no code** | nothing new | 32 | `46e5d34125c3b119…` |
+| L2 | stock block 0 again (revert from a patched flash) | stock | 0 | `6584511295c4ad72…` |
+| L3 | + **core** (hooks 1–5: LOOKS loader, chroma, 12-sector, WB, matrix) | `hls_hook` per HLS event; colour hooks per LV frame | 5,536 | `88d7d7670b98cfe0…` |
+| L4 | + **tone** (hooks 6–7) | gamma/tone per LV frame | 5,546 | `31927ad0c35d6a1f…` |
+| L5 | + **UI/EXIF** (hooks 8, 9, 9b) | OSD GetString / wheel label in every menu draw, incl. boot UI | 5,564 | `ed486c0aa0522f5e…` |
+| L6 | + **pipeline** (hooks 10–17) | job ctor / worklists / NR / REQ per LV job | 5,628 | `750e713c3d4c6428…` |
+| L7 | + **plugin layer** (`pl_post`, `.plug`) | `pl_post` gate per HLS event (no file I/O) | 6,003 | `ddd98ea28c2b0a76…` |
+| L8 | + **`pool_mode_hook`** (hook 18) | **runs inside SDRAM pool init during boot** | 6,011 | `fb908ee67e65d84e…` (= full build) |
+
+Code caves are written from L3 on, but cave code only runs once a hook site jumps in. In L3–L6,
+`hls_exit` is rewritten to `jmp HLS_RESUME`, so the plugin layer is unreachable until L7.
+
+## Per-step verification (`flash_ladder.py`, 2m40s for all 9) — ALL CLEARED
+
+1. Build with `build_and_patch.py` and its audit: every changed byte lies in a written region,
+   and every unselected hook site is byte-identical to stock.
+2. Reference: in **L3–L6 every changed byte equals the image whose 23 slices ran live in RAM**
+   (SHA-256 `6de0660b…`, notes/19). L7–L8 equal the current full build (port 120/120, plugin
+   layer 24/24, plugin layer run live in RAM, notes/22).
+3. Container: payload round-trips through decode(encode()), `sum32 == 0`, 21,364,736 B.
+4. Restore file == official block 0 container, byte for byte.
+5. **Camera updater, emulated:** E-M5 II 4.1's own `sub_60b5eea6` in dry-check mode 2 accepts
+   (`0x0000`, logs `[firmup]DeSecramble` → `[firmup]...USR Gets`), rejects a 1-bit payload flip
+   (`0x3211 checksum_error`) and a header/trailer mismatch (`0x3202`).
+6. Static store audit: no absolute store from our code into `0x60020000..0x61b00000`.
+
+## Before any flash (every step)
+
+- Fully charged battery. Never power off or open the battery door until the updater finishes.
+- Card: `DCOLYMP\` contains **exactly one** `E118*.BIN`. Remove the other files only after
+  copying them off the card. The full stock package currently on the card
+  (`DCOLYMP\E1184100.BIN`, 89,522,176 B, = official file) must be moved to the PC before L0.
+- Keep `restore/E1184100.BIN` (stock main-only) on the PC for every step.
+- Emit a step only with `flash_ladder.py --emit Lk --i-understand-brick-risk`. The flash itself
+  is done by you on the camera (OK held while switching on).
+
+## Camera pass criteria and stop rule
+
+| Step | Pass on the camera |
+|---|---|
+| L0 | Updater starts, runs, reports done; note the LED/screen pattern and duration. Boots normally; Setup shows firmware 4.1; a JPEG saves; the Wi-Fi shell still connects. |
+| L1 | As L0, plus `file memdump` of `0xa0404000` (1024 B): marker `E-M5II CANARY L1` at `+0x3c0`, everything else `0xFF`. This proves a patched main flashes, boots, and the gap is RAM-resident. |
+| L2 | As L0, plus the same dump is all `0xFF` (revert proven before any code is flashed). |
+| L3 | Boots; menus, LV and capture are stock **without** `E118MOD\`. With `LOOKS.BIN`: half-press, Color Creator Slot ≥ 1 changes colour vs Slot 0; 3 power cycles. |
+| L4 | L3 plus visible base curve / split tone on a v4 look. |
+| L5 | Wheel shows look names, SCP/Picture Mode show names, EXIF has the look name; browse every menu page with and without `LOOKS.BIN`. |
+| L6 | Grain / bloom / halation / clarity looks render; NR follows the grain rule; LV never freezes (Picture Mode toggle for the pool, as in the RAM tests). |
+| L7 | With `PLUGIN.BIN`: `plugin_ram_check.py` read-back passes as in notes/22 (no memloads). Without it: identical to L6. |
+| L8 | Power on directly in Color Creator: `0xa1c2baec == 1` with no toggle; 5 power cycles in Color Creator and in other modes; Grain + Bloom captures don't stall. |
+
+**Stop rule:** any boot problem, freeze, or wrong behaviour → flash the restore
+(`E1184100.BIN`) at once, record what happened, and bisect from the last good step.
+**E-M5 II-specific risk:** the SD updater lives in main and runs after boot (notes/09). SD
+recovery from a camera that does not boot is **unproven on this body** (the E-P7 recovered
+once). The ladder is ordered so that each code step adds as little new pre-shot code as
+possible, and boot-time code comes last.

@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""flash_ladder.py — incremental SD-flash ladder for the E-M5 II (0x1180) fw 4.1
+Caduceus port (notes/23), following upstream caduceus-ep7's rules: one feature
+group per flash, a stock restore for every package, a harmless probe first,
+and "cleared to flash" only after static + emulator checks.
+
+Default run is VERIFY-ONLY: it builds every step's decoded block 0, wraps it as
+a main-only OE container IN MEMORY, and checks it. Nothing flashable is written.
+
+  python -I cc_profiles/flash_ladder.py                 # verify all steps
+  python -I cc_profiles/flash_ladder.py --step L3       # verify one step
+  python -I cc_profiles/flash_ladder.py --emit L3 --i-understand-brick-risk
+        # writes cc_profiles/build/ladder/L3/DCOLYMP/E1184101.BIN (or E1184100.BIN
+        # for restore steps) + restore/E1184100.BIN. Flashing is a manual step.
+
+Checks per step:
+  1. build (build_and_patch.py --groups/--canary) with its region/stock-site audit
+  2. reference: code bytes equal the live-RAM-tested image (no-plug steps) or
+     the current full build (plug steps), byte for byte at every written site
+  3. container: payload round-trips through decode(encode()), sum32 == 0
+  4. restore: the stock main-only container equals block 0 of the official file
+  5. camera updater (om-emu, sub_60b5eea6 mode 2): accepts (0x0000, "USR Gets");
+     a 1-bit flip is rejected 0x3211; a header/trailer mismatch is rejected
+  6. static store audit: no absolute store from our code into the image range
+"""
+import argparse
+import json
+import re
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "encode"))
+import repack  # noqa: E402
+
+BASE = 0x60021020
+B = ROOT / "cc_profiles/build"
+OUT = B / "ladder"
+STOCK = ROOT / "em5ii_4.1/00_0100_40300020.decoded.bin"
+PENF = ROOT / "penf_3.1/00_0100_403a0020.decoded.bin"
+OFFICIAL = ROOT / "firmware/OLY_E_118_4100_0000_0000.BIN"
+OFFICIAL_SHA = "c03050db130b051e446fa08dec1ad6f29afc890308888383428f4938a57edef0"
+# The image whose 23 slices ran live in RAM on 2026-12-04 (notes/19), before the plugin layer.
+RAM_TESTED = ROOT.parents[2] / "cc_profiles/build/00_0100_40300020.cc.patched.bin" \
+    if (ROOT.parents[2] / "cc_profiles/build/00_0100_40300020.cc.patched.bin").exists() else None
+RAM_TESTED_SHA = "6de0660be02073298ec5846896779964503c20688fb82fea32cc03763c9b61a3"
+MN = Path("C:/msys64/opt/mn10300/bin")
+
+# (id, kind, groups, title, runs before the first half-press)
+STEPS = [
+    ("L0", "restore", None, "stock main-only package (restore round trip)", "stock only"),
+    ("L1", "canary", None, "stock + 32-B data marker in the gap claim (no code)", "nothing new"),
+    ("L2", "restore", None, "stock again: revert from a patched flash", "stock only"),
+    ("L3", "code", "core", "core looks: hooks 1-5 (LOOKS loader, 12-sector, WB, matrix)",
+     "hls_hook on every HLS event; colour hooks per LV frame, all stock until LOOKS loads"),
+    ("L4", "code", "core,tone", "+ tone: hooks 6-7 (base curve, split tone, tone curve)",
+     "gamma/tone hooks per LV frame, stock until LOOKS loads"),
+    ("L5", "code", "core,tone,ui", "+ UI/EXIF: hooks 8, 9, 9b",
+     "OSD GetString / wheel label in every menu draw incl. boot UI, stock until LOOKS loads"),
+    ("L6", "code", "core,tone,ui,pipeline", "+ pipeline: hooks 10-17 (grain, bloom, NR, job/REQ)",
+     "job ctor / worklist / NR / REQ per LV job, stock until LOOKS loads"),
+    ("L7", "code", "core,tone,ui,pipeline,plug", "+ plugin layer (pl_post, .plug in the gap)",
+     "pl_post gate on every HLS event (no file I/O before a half-press)"),
+    ("L8", "code", "core,tone,ui,pipeline,plug,pool", "+ pool_mode_hook (hook 18): runs DURING BOOT",
+     "pool_mode_hook inside TruePic SDRAM pool init at power-on"),
+]
+STEP_IDS = [s[0] for s in STEPS]
+
+
+def run(cmd, **kw):
+    r = subprocess.run(cmd, capture_output=True, text=kw.pop("text", True), **kw)
+    if r.returncode:
+        sys.exit(f"command failed: {' '.join(map(str, cmd))}\n{r.stdout}\n{r.stderr}")
+    return r
+
+
+def build_step(sid, kind, groups):
+    d = OUT / sid
+    d.mkdir(parents=True, exist_ok=True)
+    if kind == "restore":
+        return STOCK.read_bytes(), {"groups": [], "hooks_applied": [], "canary": False}
+    args = ["--canary"] if kind == "canary" else ["--groups", groups]
+    run([sys.executable, "-I", str(ROOT / "cc_profiles/build_and_patch.py"),
+         "--image", str(STOCK), "--penf", str(PENF), "--elf", str(B / "cc_stub.elf"),
+         "--blob", str(B / "cc_stub.bin"), "--out", str(d / "block0.decoded.bin"),
+         "--manifest", str(d / "manifest.json"), *args])
+    return (d / "block0.decoded.bin").read_bytes(), json.loads((d / "manifest.json").read_text())
+
+
+def container_for(block0_payload):
+    official = repack.parse(OFFICIAL.read_bytes())[0]
+    return repack.reconstruct([repack.replace_payload(official, block0_payload)])
+
+
+def updater(container):
+    r = subprocess.run(["node", str(ROOT / "cc_profiles/verify_updater.mjs")], input=container,
+                       capture_output=True)
+    if r.returncode:
+        sys.exit(f"verify_updater failed:\n{r.stderr.decode(errors='replace')}")
+    return json.loads(r.stdout.decode().splitlines()[0])
+
+
+def store_audit():
+    """Absolute stores from our code into the loaded image range (upstream rule)."""
+    dis = run([str(MN / "mn10300-elf-objdump.exe"), "-d", str(B / "cc_stub.elf")]).stdout
+    bad = []
+    for line in dis.splitlines():
+        m = re.search(r"\tmov(?:bu|hu)?\t[ad][0-3],\((0x[0-9a-f]{8})\)", line)
+        if m:
+            v = int(m.group(1), 16) & 0x1FFFFFFF | 0x60000000
+            if 0x60020000 <= v < 0x61B00000:
+                bad.append(line.strip())
+    return bad
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--step", choices=STEP_IDS, action="append")
+    ap.add_argument("--emit", choices=STEP_IDS)
+    ap.add_argument("--i-understand-brick-risk", action="store_true")
+    a = ap.parse_args()
+    if a.emit and not a.i_understand_brick_risk:
+        sys.exit("Refusing to emit an update image without --i-understand-brick-risk")
+
+    import hashlib
+    off = OFFICIAL.read_bytes()
+    assert hashlib.sha256(off).hexdigest() == OFFICIAL_SHA, "official E-M5 II 4.1 file hash mismatch"
+    stock = STOCK.read_bytes()
+    full = (B / "00_0100_40300020.cc.patched.bin").read_bytes()
+    ram = RAM_TESTED.read_bytes() if RAM_TESTED else None
+    if ram is not None:
+        assert hashlib.sha256(ram).hexdigest() == RAM_TESTED_SHA, "RAM-tested reference image changed"
+    official0 = repack.parse(off)[0]
+    restore = repack.reconstruct([official0])
+    assert repack.decode(repack.encode(stock)) == stock and official0.payload == stock
+
+    bad_stores = store_audit()
+    print(f"static store audit: {'PASS' if not bad_stores else 'FAIL'}  "
+          f"({len(bad_stores)} absolute stores into image)")
+    for l in bad_stores:
+        print("   ", l)
+
+    ok_all = not bad_stores
+    report = []
+    steps = [s for s in STEPS if not a.step or s[0] in a.step]
+    if a.emit:
+        steps = [s for s in STEPS if s[0] == a.emit]
+    for sid, kind, groups, title, boot in steps:
+        print(f"\n== {sid}: {title}")
+        payload, man = build_step(sid, kind, groups)
+        checks = []
+
+        def chk(name, cond, detail=""):
+            checks.append((name, bool(cond), detail))
+            print(f"  [{'PASS' if cond else 'FAIL'}] {name}{'  ' + detail if detail else ''}")
+
+        changed = sum(1 for x, y in zip(payload, stock) if x != y)
+        chk("build + region/stock-site audit", True,
+            f"{changed} B changed; hooks {len(man['hooks_applied'])}: {','.join(man['hooks_applied']) or '-'}")
+        if kind == "code":
+            ref, refname = (full, "current full build") if "plug" in man["groups"] or ram is None \
+                else (ram, "live-RAM-tested image")
+            diffs = [i for i in range(len(payload)) if payload[i] != stock[i] and payload[i] != ref[i]]
+            chk(f"every changed byte equals the {refname}", not diffs,
+                f"{len(diffs)} mismatches" + (f", first {BASE + diffs[0]:#x}" if diffs else ""))
+        cont = container_for(payload)
+        blk = repack.parse(cont)[0]
+        chk("container round trip + sum32 == 0", blk.payload == payload and len(cont) == 21364736)
+        chk("restore file == official block 0 container", restore == off[:len(restore)] and
+            repack.parse(restore)[0].payload == stock)
+        u = updater(cont)
+        chk("camera updater accepts (mode 2)", u["ret"] == "0x0000" and u["done"] and "[firmup]...USR Gets" in u["logs"],
+            f"ret {u['ret']} logs {u['logs']}")
+        flip = bytearray(cont); flip[64 + len(payload) // 2] ^= 1
+        uf = updater(bytes(flip))
+        chk("negative: 1-bit payload flip rejected", uf["ret"] == "0x3211", f"ret {uf['ret']}")
+        mism = bytearray(cont); mism[-32 + 4] ^= 1
+        um = updater(bytes(mism))
+        chk("negative: header/trailer mismatch rejected", um["ret"] not in ("0x0000",), f"ret {um['ret']}")
+        ok = all(c[1] for c in checks) and not bad_stores
+        ok_all &= ok
+        sha = hashlib.sha256(cont).hexdigest()
+        print(f"  => {'CLEARED (emulator/static)' if ok else 'NOT CLEARED'}  main-only sha256 {sha[:16]}…  "
+              f"before first half-press: {boot}")
+        report.append({"step": sid, "kind": kind, "groups": man["groups"], "title": title,
+                       "boot_time_code": boot, "hooks": man["hooks_applied"], "changed_bytes": changed,
+                       "container_sha256": sha, "checks": [{"name": n, "ok": o, "detail": d} for n, o, d in checks],
+                       "cleared": ok})
+        if a.emit and ok:
+            name = "E1184100.BIN" if kind == "restore" else "E1184101.BIN"
+            dst = OUT / sid / "DCOLYMP" / name
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_bytes(cont)
+            (OUT / sid / "restore").mkdir(exist_ok=True)
+            (OUT / sid / "restore" / "E1184100.BIN").write_bytes(restore)
+            print(f"  wrote {dst} and restore/E1184100.BIN (NOT flashed)")
+
+    (OUT / "LADDER.json").write_text(json.dumps(report, indent=2) + "\n")
+    print(f"\n{'ALL STEPS CLEARED' if ok_all else 'SOME STEPS NOT CLEARED'} (static + emulator only; "
+          f"camera pass criteria in notes/23)")
+    return 0 if ok_all else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

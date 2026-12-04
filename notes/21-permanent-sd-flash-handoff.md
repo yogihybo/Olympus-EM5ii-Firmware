@@ -94,6 +94,11 @@ Before any real flash, inspect `0x60b5f180..0x60b5f500` in `disasm/em5ii.db` to 
 2. Optionally place a temporary volatile-RAM return stub on the NAND write call in `sub_60b5eea6`, copy a test `DCOLYMP\E1184101.BIN` onto the SD card, and confirm the real E-M5 II updater discovers, reads, descrambles, checksums, and accepts the container live without writing a single byte to NAND.
 
 ### Track C — 5-Step Permanent SD Flash Ladder (Explicit User Approval + Full Battery Only)
+> **Superseded by [`notes/23-flash-ladder.md`](23-flash-ladder.md):** a 9-step ladder (L0–L8) that
+> follows upstream's one-feature-group-per-flash rule, with a data-only canary instead of a
+> version-string edit, and per-step emulator verification through the camera's own updater
+> validator (`cc_profiles/flash_ladder.py`).
+
 Never emit a flashable image without explicit user request and `--i-understand-brick-risk`. Always keep an unmodified stock `4.1` main-only `E1184100.BIN` on hand.
 1. **Step 1 (Stock SD update):** Emit unmodified stock Block 0 (`--patched em5ii_4.1/00_0100_40300020.decoded.bin --out-main DCOLYMP\E1184100.BIN`), test `OK + Power` SD update on E-M5 II with a full battery, confirm clean completion and boot.
 2. **Step 2 (Stock restore verification):** Confirm repeating `OK + Power` with `E1184100.BIN` works reliably (establishes the revert path).

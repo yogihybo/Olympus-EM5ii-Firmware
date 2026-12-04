@@ -134,6 +134,8 @@ hls_hook:
 	add	8,sp
 
 .Lhls_resume:
+	.global	hls_exit
+hls_exit:                                    /* build_and_patch rewrites this to jmp HLS_RESUME without the plug group */
 	jmp	pl_post                      /* plugin layer (.plug), then HLS_RESUME */
 
 /* ==========================================================================

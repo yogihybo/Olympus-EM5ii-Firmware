@@ -120,6 +120,7 @@ function runHlsTest(imgBytes, fileBytes, opts = {}) {
   const mem = setupMachine(imgBytes);
   mem.w8(BSS_LATCH, opts.latch ?? 0);
   mem.w32(BSS_PACK_PTR, opts.packPtr ?? 0);
+  if (opts.plTry) mem.w32(((opts.packPtr ?? 0) + 8160) >>> 0, 0x54313145);   // plugin layer 'E11T'
 
   const SP0 = 0x61a00000;
   const SENT = { d2: 0x22222222, d3: 0x33333333, a2: 0x61a00800, a3: 0x61a00900 };
@@ -471,8 +472,9 @@ let r = runHlsTest(patchedImg, looksV4);
 check('v4 LOOKS.BIN (v0.36.1, 2624 B): zero faults, regs/sp intact, published',
       r.fault === null && r.regsOk && r.latch === 1 && r.packPtr === PHY_BUF_UNC,
       r.fault || `${r.steps} steps, ptr=0x${r.packPtr.toString(16)}`);
-check('v4 LOOKS.BIN: exact call sequence FSIZE -> PHYALLOC(8192) -> FOPEN -> FREAD -> FCLOSE',
-      r.calls.map((c) => c.split('(')[0]).join(',') === 'WAIT_EVENT,FSIZE,PHYALLOC,FOPEN,FREAD,FCLOSE',
+check('v4 LOOKS.BIN: exact call sequence FSIZE -> PHYALLOC(8192) -> FOPEN -> FREAD -> FCLOSE, then plugin probe',
+      r.calls.map((c) => c.split('(')[0]).join(',') === 'WAIT_EVENT,FSIZE,PHYALLOC,FOPEN,FREAD,FCLOSE,FSIZE' &&
+      r.calls[6] === 'FSIZE(C:\\E118MOD\\PLUGIN.BIN)',
       r.calls.join(' -> '));
 
 r = runHlsTest(patchedImg, looksV3);
@@ -480,8 +482,9 @@ check('v3 LOOKS.BIN (v0.33a, 2112 B): zero faults, regs/sp intact, published',
       r.fault === null && r.regsOk && r.latch === 1 && r.packPtr === PHY_BUF_UNC,
       r.fault || `${r.steps} steps`);
 
-r = runHlsTest(patchedImg, looksV4, { latch: 1, packPtr: PHY_BUF_UNC });
-check('second half-press: latch skips loader', r.fault === null && r.regsOk && r.calls.length === 1);
+r = runHlsTest(patchedImg, looksV4, { latch: 1, packPtr: PHY_BUF_UNC, plTry: true });
+check('second half-press: latch skips loader (and plugin try-mark skips plugin probe)',
+      r.fault === null && r.regsOk && r.calls.length === 1, r.calls.join(' -> '));
 
 r = runHlsTest(patchedImg, looksV4, { event: 0x02000101 });
 check('non-halfpress event: loader skipped, latch=0', r.fault === null && r.regsOk && r.latch === 0 && r.packPtr === 0);

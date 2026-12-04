@@ -1,111 +1,109 @@
-# Note 22 — Track E: SD `PATCH.BIN` Loader Hook (E-M5 II 4.1)
+# Note 22 — Track E: SD Loader for the E-M5 II Port (upstream plugin model)
 
-**Body:** Olympus E-M5 Mark II (`0x1180`), firmware 4.1. "Caduceus" below always means
-**our E-M5 II port** of the upstream E-P7 project, i.e. the image
-`cc_profiles/build/00_0100_40300020.cc.patched.bin`, never E-P7 firmware.
-**Branch:** `sd-patch-loader` · **Status:** v2 built + om-emu verified (38/38); v1 crashed live.
-Nothing flashable has been emitted.
+**Body:** Olympus E-M5 Mark II (`0x1180`), firmware 4.1. "Caduceus" in this repo means **our
+E-M5 II port** of the upstream E-P7 project, never E-P7 firmware.
+**Branch:** `sd-patch-loader` · **Status:** plugin layer built + om-emu verified
+(port 120/120, plugin layer 24/24); not yet run on the camera. Nothing flashable emitted.
 
-Implements Track E from [`notes/21`](21-permanent-sd-flash-handoff.md) §4: a small resident
-loader that, on the first half-press, reads `C:\E118MOD\PATCH.BIN` and installs the E-M5 II port
-(Tier 2: 5 caves + 20 hooks) into RAM. A volatile-RAM bring-up is **2** `U_SHELL` memloads
-instead of 23. If a 1-hook flash is ever chosen, the flashed bytes are exactly the ones tested here.
+## Decision: follow upstream's model, no runtime code patching
+
+Upstream caduceus-ep7 (E-P7) loads from the SD card like this (`patches/plugin_loader/pl.s.in`,
+`docs/PLUGINS.md`, `docs/FIRMWARE_GUIDE.md` §2, §8, §10):
+- **Static code only.** Hooks, card loaders and the plugin loader are in the flashed image.
+  Nothing is ever written into code at runtime.
+- **Trigger:** the first shutter half-press, in the HLS_EVENT task. Nothing is read at boot.
+- **Data from the card** (`LOOKS.BIN`, bundles) goes into malloc'd heap blocks, range- and CRC-checked.
+- **Optional code from the card** (`PLUGIN.BIN`) is read into a heap block, header/CRC-checked,
+  and `init(a0 = api, d0 = B)` is called through the cached alias `B − 0x40000000 + 32`. The
+  block is never freed after that. Plugins reach firmware only through an API table.
+- **State lives in .bss or the heap, never in image RAM.** Upstream's test 7a: one byte store
+  into section-3 RAM crashed the E-P7 on the first half-press; the same store into .bss passed
+  (probe P2). Stock firmware makes zero stores into the loaded image (0 of 32,217).
+
+## Why the earlier runtime `PATCH.BIN` loader was dropped
+
+The first attempt (commits `3f57093`, `695c159`, files removed in this change) wrote all of
+Caduceus into the image at runtime from `E118MOD\PATCH.BIN`. Live test 1 (v1, 2026-12-04): the
+three `memload`s succeeded in the Menu; the **first half-press froze and rebooted** the camera,
+with no crash log. Its first store after the half-press check was a one-shot latch byte
+**inside image RAM** (`0xa03f83fa`), exactly upstream's test 7a pattern. Other suspects at the
+time (rewriting CPU2 pipeline hooks under Live View; executing from the uncached alias; a 16 KiB
+allocation) remain unproven. v2 was never run: it still stored its state byte and every patch
+byte into image RAM. Runtime code patching is incompatible with the "no stores into the image"
+rule, so this branch now implements upstream's plugin layer instead.
+
+## What is implemented
 
 | File | Role |
 |---|---|
-| [`cc_profiles/patch_loader.s`](../cc_profiles/patch_loader.s) + [`.ld`](../cc_profiles/patch_loader.ld) | Loader v2, 824 B @ `0x60404000` (sec1→sec2 gap) |
-| [`cc_profiles/make_patch_bin.py`](../cc_profiles/make_patch_bin.py) | Builds `PATCH.BIN`, loader image, 2 RAM slices, manifest; Python mirror of the loader rules |
-| [`cc_profiles/verify_patch_loader.mjs`](../cc_profiles/verify_patch_loader.mjs) | Runs the real loader bytes in om-emu: **38/38 PASS** |
-| [`cc_profiles/patch_ram_test.py`](../cc_profiles/patch_ram_test.py) | Live gap pre-check + read-back commands + dump verifier |
-| [`cc_profiles/build_patch_loader.sh`](../cc_profiles/build_patch_loader.sh) | Assemble → build → verify (run `build.sh` first) |
+| [`cc_profiles/cc_stub.s`](../cc_profiles/cc_stub.s) `.plug` | `pl_post`, `pl_load_plugin`, `pl_api`, `api_prop_get` (388 B) |
+| [`cc_profiles/em5ii_cc.ld`](../cc_profiles/em5ii_cc.ld) | `.plug` at `0x60404010`, claim `0x60404000..0x60404400` with 16-B guards |
+| [`cc_profiles/build_and_patch.py`](../cc_profiles/build_and_patch.py) | places `.plug`; asserts the claim is erased and unreferenced |
+| [`cc_profiles/verify_plugin.mjs`](../cc_profiles/verify_plugin.mjs) | om-emu, image **read-only**: 24/24 |
+| [`plugin/test_plugin.s`](../plugin/test_plugin.s), [`plugin/pack.py`](../plugin/pack.py) | "hello" plugin (100 B code, 132 B file) + packer |
+| [`cc_profiles/make_ram_test_files.py`](../cc_profiles/make_ram_test_files.py) | adds slice `RY` (gap) and stages `PLUGIN.BIN` |
 
-## Live test 1 (v1) — camera froze and restarted (2026-12-04)
+**Flow.** The port's `hls_hook` exit (`jmp HLS_RESUME`) now jumps to `pl_post`; same 5-byte
+instruction, so sec1 does not grow. `pl_post` runs on every HLS event, but only acts on a
+half-press when the LOOKS pack `P` is published and `P+8160 != 'E11T'`. It then writes `'E11T'`
+(heap store) and calls `pl_load_plugin`:
+`fsize` (34..8192 B) → `scheap_phyalloc(8192)` → `fopen/fread/fclose` → magic `E118`,
+`u16 abi = 1 / u16 flags = 0`, fw id `0x11800401`, size field, zlib CRC-32 of `[8..size)` →
+`calls (B − 0x40000000 + 32)` with `a0 = pl_api`, `d0 = B` → on `d0 == 0`: `P+8164 = B`, then
+`P+8168 = 'E11K'` (ready, written last). Any failure before `init` frees B. A declined or
+accepted plugin keeps B forever (it has been code). Then `jmp HLS_RESUME` with `d0` = event.
 
-v1 placed the loader at `0x603f8128` (the sec1 cave, same address as the port's `hls_hook`)
-and ran it **only through the uncached `0xa0…` alias**, with the copy loop in the sec2 tail
-(`0x6068f790`) and a 16 KiB buffer. All three memloads (`LM`/`LA`/`LT`) returned
-`status = 0x0000` while in the Menu, and the camera stayed up. On the first half-press
-(Live View running) it froze and rebooted. No crash log was written to the card.
+**State** lives only in `P` (the LOOKS heap block, 8192 B, bytes 7040.. unused by the port).
+Consequence, same as upstream: no `LOOKS.BIN` → no plugin.
 
-**Root-cause analysis** (static; no crash log available):
-1. **Patching CPU2 code under a running Live View.** Most likely. The image-pipeline hooks run on
-   CPU2 every frame. Two hooks straddle a 32-byte cache line (gamma `0x604de05f`, WB-shift
-   `0x604e3a5d`, plus tone `0x604e036d` on 16-byte lines), so a mix of a stale and a fresh line
-   on CPU2 is a corrupt instruction. This matches the CPU2 NMI already seen in the 23-slice
-   bring-up when the selector hook was written during Live View, and why loading in the Menu
-   worked there.
-2. **Instruction fetch from the uncached alias.** Unproven on this SoC: the stock firmware never
-   branches into `0xa0000000–0xbfffffff`, and all earlier live tests executed cached.
-3. **`scheap_phyalloc(16384)`.** Only 8192 had been exercised live (by the LOOKS loader).
-4. Ruled out: the `LA` window's stock bytes (`0x6068f600..0x6068f790`, a LUT + function-pointer
-   table, no direct references; memload rewrites identical values).
+**Plugin ABI v1** (`PLUGIN.BIN`, LE): `+0 "E118"`, `+4 crc32 [8..size)`, `+8 u16 abi 1`,
+`+10 u16 flags 0`, `+12 fwid 0x11800401`, `+16 size`, `+20` 8 B reserved, `+28` hook word (0,
+reserved), `+32 init`. API table `pl_api`: `+0 u16 abi 1, u16 count 2`, `+4` ASCII build tag,
+`+8 api_prop_get(d0 key, d1 index) → d0`. Plugins follow upstream's author rules
+(`docs/PLUGINS.md` §4): position-independent, firmware only through the table, no
+file/flash/settings writes, keep `d2,d3,a2,a3`, small stack.
 
-## v2 design (removes all three suspects)
+**Thunk fix.** MN103 `call` stores its return PC at `(sp)`. A thunk entered by `calls` must
+reserve stack before calling firmware, or it overwrites its own return slot. The legacy
+`stub/hls_loader.s` thunks (`call FILEIF_FOPEN,[],4; rets`) had this bug (never camera-run);
+`api_prop_get` reserves 8 B.
 
-1. **Resident loader in the sec1→sec2 gap, cached.** `0x603f8800..0x60411000` is 100 KB of
-   `0xFF` in the image, RAM-resident through the single boot DMA (`0x60130000→0x61136000`). The
-   firmware's only reference is the section-end boundary constant (two more hits are data
-   mis-decoded as code). The loader lives at `0x60404000` (1 KiB window) and runs from the
-   **cached** alias. `PATCH.BIN` may never write the gap, so the loader is never overwritten and
-   CPU1 never holds stale lines of it. The live test dumps the window first to prove it is still
-   `0xFF` at runtime.
-2. **3-state byte** `pl_state`: 0 idle, 1 done-stock, 2 applied. State 2 forwards every event to
-   `hls_hook + 7`, so a stale CPU1 I-cache copy of the HLS site (`jmp 0x60404000`) behaves
-   exactly like the rewritten site (`jmp hls_hook`).
-3. **8 KiB buffer** (`PATCH.BIN` is 6,196 B).
-4. **Procedure: half-press while the Menu is still open**, so the records land while CPU2 /
-   Live View is paused. Leaving the Menu then restarts Live View on the new code (the same
-   condition the working 23-slice tests had).
-5. Unchanged from v1: validate everything before writing (size, magic `E11P`, version, fw id
-   `0x11804100`, size field, zlib CRC-32, per-record window, **expected original bytes vs live
-   RAM** for hooks); writes go through `dst + 0x40000000`; PSW.IE masked during the copy; caves
-   first, then hooks, HLS site last; `hls_hook` chain check at `0x603f8128`.
-
-## `PATCH.BIN` format (LE)
-
-```
-+0  "E11P"  +4 u16 version=1  +6 u16 count (1..64)  +8 u32 fwid 0x11804100
-+12 u32 file size  +16 u32 crc32(zlib) of [0..16) || [20..size)  +20 12 B reserved
-+32 records, 4-aligned: u32 dst (0x60.. VMA), u16 len, u16 flags
-    flags=1 CAVE : new[len]              inside one of the 5 free tails
-    flags=0 HOOK : orig[len] new[len]    len <= 16, block 0, outside 0x603f8800..0x60411000
-```
+**Gap claim.** The sec1→sec2 gap `0x603f8800..0x60411000` is erased (`0xFF`) and RAM-resident
+via the single boot DMA (`0x60130000 → 0x61136000`, notes/06). Decoded instruction operands
+reference only the `0x603f8800` section-end constant. The build re-scans every 4-aligned word
+of the stock image on both aliases; eight aligned coincidences in the 1 KiB claim were checked
+in the disassembly (instruction bytes or a byte LUT) and are pinned in `build_and_patch.py`.
+Upstream's caveat applies: static scans cannot exclude computed or DMA access.
 
 ## Verification (offline)
 
-- `make_patch_bin.py`: loader image + `PATCH.BIN` == E-M5 II port image byte-for-byte (+ the
-  resident loader); the same file is rejected on stock RAM and on already-patched RAM.
-- `verify_patch_loader.mjs` (om-emu, image writable at both aliases): happy path (exact image,
-  LOOKS loaded on the same half-press, buffer freed, SP / callee-saved regs / PSW.IE restored,
-  IE masked during apply, **zero uncached instruction fetches**), next half-press, stale-site
-  entry, a positive CRC control, and 28 rejection cases. Each rejection leaves the image
-  identical except `pl_state = 1`, and later half-presses are no-ops.
-- Unchanged port build: `verify_om_emu.mjs` 120/120. `build.sh` now writes the
-  `manifest.json` the verifier reads.
+- `verify_om_emu.mjs` **120/120**. That harness also maps the image read-only, so the whole port
+  plus the plugin probe make no image stores. Two expectations were updated for the new plugin
+  probe after the LOOKS load.
+- `verify_plugin.mjs` **24/24**, image read-only on both aliases (a CPU store there faults;
+  checked with a RAM control). Covers: happy path (call order, `init` via the cached alias with
+  the right `a0`/`d0`, thunk args and clean `rets`, plugin result `RAN1` + PictureMode 9, state
+  in P only, no uncached instruction fetch), second half-press, 12 rejections (missing, CRC,
+  magic, ABI, flags, fw id, size field, too small, too big, fopen fail, short read, OOM), a
+  declining plugin, a plugin that clobbers `a2`, no LOOKS.BIN, non-half-press event.
+- `encode/repack.py` dry run: round-trip OK, changes localized to block 0; checksum
+  `a7d3bc58 → 2bd86118`, main-only SHA-256 `fb908ee6…`.
 
-## Live test 2 procedure (v2)
+## Live RAM test (next)
 
-Card root: `LM`, `LT`; `E118MOD\PATCH.BIN`, `E118MOD\LOOKS.BIN`. Fresh power-on (no other
-slices loaded), Wi-Fi shell, **Menu open**. One shell connection per power-on, so all steps run
-in one session:
-1. `file memdump LG a0404000 1024`. Card → PC is not needed: if the dump replies
-   `status = 0x0000`, continue. The gap is verified later from the card with `--gap`.
-2. `file memload LM a0404000` → `file memload LT a06cd400` (trigger last).
-3. Half-press **with the Menu still open**. Then leave the Menu and check the Color Creator wheel
-   (Slot ≥ 1 shows a look name).
-4. Read back: `patch_ram_test.py --commands` (25 dumps), then on the PC
-   `patch_ram_test.py --gap <card>/LG --verify <card>`.
+Same method as notes/19, which already proved `file memload` into image RAM on this body:
+fresh power-on, Wi-Fi `U_SHELL`, **Menu open**, load the 24 slices from
+`make_ram_test_files.py` with `RY` first and `RH` (HLS trigger) last, with `E118MOD\LOOKS.BIN`
+and `E118MOD\PLUGIN.BIN` on the card. Half-press once. Proof without card writes: dump the
+pack pointer (`0xa1c18afc`), then `P+8160..8171` (`E11T`, B, `E11K`) and `B+0x74..0x83`
+(`RAN1`, PictureMode, api pointer, `0x00020001`). Expect the camera to behave exactly as in
+the notes/19 runs otherwise.
 
-## Remaining risks / open items
+## Remaining risks
 
-- If half-press in the Menu does not reach the HLS task before Live View restarts, the CPU2
-  hazard remains. The next mitigation is a trigger that runs only while Live View is stopped.
-- Stale D-cache on the Color Creator jump-table slot (`0x6062cbe0`, read as data): stock
-  behaviour until the line is evicted (same as the shell test).
-- `pool_mode_hook` runs at boot, before the loader, so the manual Picture Mode toggle is still
-  needed in RAM tests and in a flashed **loader-only** image.
-- **This runs code from the SD card**, reversing the notes/18 property. CRC is integrity, not
-  authenticity: anyone who can write the card can install code. Treat it as a dev path unless
-  that trade-off is accepted.
-- **Flash:** `00_0100_40300020.loader.patched.bin` is the decoded 1-hook image; emitting or
-  flashing it still goes through the notes/21 Track C ladder.
+- The gap claim is new code space: unreferenced statically, never yet executed on the camera.
+  The RAM test is its first execution; a flash comes only after that and through the notes/21
+  Track C ladder.
+- `fread` into the heap from HLS_EVENT is the same path the LOOKS loader already uses live.
+- Plugins are unrestricted code: CRC is integrity, not authenticity. Treat `PLUGIN.BIN` as a
+  developer feature, like upstream (which shelved its own plugin UI work, not the loader).

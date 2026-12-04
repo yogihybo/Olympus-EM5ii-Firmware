@@ -26,6 +26,10 @@ TIER2_BASE = 0x60FE2200
 TIER2_TAIL_END = 0x60FE2800
 TIER2B_BASE = 0x61123EA0
 TIER2B_TAIL_END = 0x61124000
+# Plugin layer claim in the unused sec1->sec2 gap (notes/22), 16-B 0xFF guards each side
+PLUG_CLAIM = (0x60404000, 0x60404400)
+PLUG_BASE = PLUG_CLAIM[0] + 16
+PLUG_END = PLUG_CLAIM[1] - 16
 
 # Hook 1: HLS_EVENT `call appevent::Wait_Event,[d2,d3,a2,a3],0x54` (7 B)
 HLS_HOOK = 0x606CD4A8
@@ -188,7 +192,8 @@ def main() -> int:
                  "exif_hook", "osd_name_hook", "cc_wheel_hook", "gr_alloc_hook",
                  "gr_wl_hook", "gr_wl2_hook", "gr_sel_hook", "gr_comb_hook",
                  "job_init_hook", "req_mode_hook", "pool_mode_hook", "nr_get_hook", "bw_expand", "tier2_end",
-                 "builder", "gain_ptrs", "gain_data", "blob_end", "penf_end"):
+                 "builder", "gain_ptrs", "gain_data", "blob_end", "penf_end",
+                 "pl_post", "pl_api", "api_prop_get", "plug_end"):
         if need not in syms:
             sys.exit(f"missing symbol {need} in {a.elf}")
 
@@ -197,6 +202,10 @@ def main() -> int:
     tier1_addr, tier1_bytes = secs[".tier1"]
     tier2_addr, tier2_bytes = secs[".tier2"]
     tier2b_addr, tier2b_bytes = secs[".tier2b"]
+    plug_addr, plug_bytes = secs[".plug"]
+    assert plug_addr == PLUG_BASE and syms["pl_post"] == PLUG_BASE
+    assert PLUG_BASE + len(plug_bytes) <= PLUG_END, f".plug {len(plug_bytes)} B overruns its gap claim"
+    assert (syms["pl_api"] & 3) == 0, "pl_api not 4-byte aligned"
     assert text_addr == BLOB_BASE and syms["hls_hook"] == BLOB_BASE
     assert penf_addr == PENF_BASE and syms["builder"] == PENF_BASE
     assert tier1_addr == TIER1_BASE and syms["cc_gamma_tier1"] == TIER1_BASE
@@ -271,6 +280,28 @@ def main() -> int:
     assert set(img[TIER1_BASE - BASE:TIER1_BASE - BASE + len(tier1_blob)]) <= {0x00, 0xFF}, "sec3 tail not free"
     assert set(img[TIER2_BASE - BASE:TIER2_BASE - BASE + len(tier2_blob)]) <= {0x00, 0xFF}, "sec4 tail not free"
     assert set(img[TIER2B_BASE - BASE:TIER2B_BASE - BASE + len(tier2b_blob)]) <= {0x00, 0xFF}, "sec5 tail not free"
+    # Gap claim: whole claim (guards included) erased, and no abs32 reference to it
+    # in the stock image on either alias (upstream CODE_SPACE_MAP rule).
+    assert set(img[PLUG_CLAIM[0] - BASE:PLUG_CLAIM[1] - BASE]) == {0xFF}, "gap claim not erased"
+    # Data pointers on this firmware are 4-aligned words; instruction operands
+    # were scanned separately in disasm/em5ii.raw.s (no operand into the gap
+    # except the 0x603f8800 section-end constant). Aligned coincidences below
+    # were each checked in the disassembly and are instruction bytes or a byte LUT:
+    plug_fp = {
+        0x60227790,  # tail of `call 0x6022771d,[],16` + `mov d0,(64,sp)`
+        0x6047E4CC,  # `movbu (64,a0),d0`
+        0x605D1DA8,  # `movbu (64,a2),d0`
+        0x606119DC,  # byte LUT 00 40 40 60 50 60 70 80
+        0x606D9CB0,  # `add d3,a0; mov a0,(64,sp); mov d0,(a0)`
+        0x60B2BB98,  # `mov 96,a0` operand stream
+        0x60B57F20,  # `call 0x60b5bf60,[d2,a2],8` encoding (cd 40 40 a0)
+        0x61090974,  # instruction stream after `mov (100,a2),a2`
+    }
+    raw = bytes(img)
+    for off in range((-BASE) % 4, len(raw) - 3, 4):
+        v = struct.unpack_from("<I", raw, off)[0]
+        if (v >> 29) in (3, 5) and PLUG_CLAIM[0] <= (v & 0x1FFFFFFF | 0x60000000) < PLUG_CLAIM[1]:
+            assert BASE + off in plug_fp, f"abs32 ref to gap claim at {BASE + off:#x}"
 
     # --- apply sec1 + sec0 + sec3 + sec4 + sec5 blobs and all 18 static hook patches ---
     img[BLOB_BASE - BASE:BLOB_BASE - BASE + len(blob)] = blob
@@ -278,6 +309,7 @@ def main() -> int:
     img[TIER1_BASE - BASE:TIER1_BASE - BASE + len(tier1_blob)] = tier1_blob
     img[TIER2_BASE - BASE:TIER2_BASE - BASE + len(tier2_blob)] = tier2_blob
     img[TIER2B_BASE - BASE:TIER2B_BASE - BASE + len(tier2b_blob)] = tier2b_blob
+    img[PLUG_BASE - BASE:PLUG_BASE - BASE + len(plug_bytes)] = plug_bytes
     img[HLS_HOOK - BASE:HLS_HOOK - BASE + 7] = jmp_d32(HLS_HOOK, syms["hls_hook"], 7)
     img[CC_JTAB_SLOT - BASE:CC_JTAB_SLOT - BASE + 4] = struct.pack("<I", syms["cc_chroma_hook"])
     img[SEL_HOOK - BASE:SEL_HOOK - BASE + 9] = jmp_d32(SEL_HOOK, syms["cc_selector_hook"], 9)
@@ -325,7 +357,10 @@ def main() -> int:
             "gr_wl_hook", "gr_wl2_hook", "gr_sel_hook", "gr_comb_hook",
             "job_init_hook", "req_mode_hook", "pool_mode_hook", "nr_get_hook", "bw_expand", "tier2_end",
             "builder", "gain_ptrs", "gain_data", "blob_end",
+            "pl_post", "pl_load_plugin", "pl_api", "api_prop_get", "plug_end",
         )},
+        "plug_claim": [hex(PLUG_CLAIM[0]), hex(PLUG_CLAIM[1])],
+        "plug_bytes": len(plug_bytes),
         "hooks": {
             "hls_hook": hex(HLS_HOOK),
             "cc_chroma_jtab_slot": hex(CC_JTAB_SLOT),

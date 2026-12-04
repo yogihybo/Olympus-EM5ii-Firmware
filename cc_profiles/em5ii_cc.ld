@@ -88,6 +88,10 @@ PENF_BASE         = 0x601d6c54;  /* sec0 free tail: 0x601d6c54..0x601d7000 ( 940
 TIER1_BASE        = 0x60a5f3b0;  /* sec3 free tail: 0x60a5f3b0..0x60a5f800 (1104 B) */
 TIER2_BASE        = 0x60fe2200;  /* sec4 free tail: 0x60fe2200..0x60fe2800 (1536 B) */
 TIER2B_BASE       = 0x61123ea0;  /* sec5 free tail: 0x61123ea0..0x61124000 ( 352 B) */
+/* Plugin layer (notes/22): unused sec1->sec2 gap 0x603f8800..0x60411000, all
+ * 0xFF, RAM-resident via the single boot DMA, no firmware references. One
+ * 1 KiB claim with 16-B 0xFF guards on both sides: 0x60404010..0x604043f0.  */
+PLUG_BASE         = 0x60404010;
 
 ENTRY(hls_hook)
 SECTIONS
@@ -102,5 +106,8 @@ SECTIONS
   .tier2 : { *(.tier2) }
   . = TIER2B_BASE;
   .tier2b : { *(.tier2b) }
+  . = PLUG_BASE;
+  .plug : { *(.plug) }
+  ASSERT(. <= 0x604043f0, ".plug overflows its gap claim")
   /DISCARD/ : { *(.comment) *(.note*) *(.MMN10300*) }
 }

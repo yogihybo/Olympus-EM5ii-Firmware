@@ -31,6 +31,10 @@ python cc_profiles/pack_profiles.py \
 echo "== 4/4  verify in real om-emu MN103 CPU core (K_ROM image + PEN-F parity) =="
 node cc_profiles/verify_om_emu.mjs
 
+echo "== plugin layer: build hello PLUGIN.BIN + verify loader with the image mapped read-only =="
+bash plugin/build.sh
+node cc_profiles/verify_plugin.mjs
+
 echo "== bonus: OE container round-trip check (verify only, writes nothing) =="
 python -I encode/repack.py \
   --image firmware/OLY_E_118_4100_0000_0000.BIN \

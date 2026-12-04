@@ -23,6 +23,8 @@ BASE = 0x60021020
 
 # (r_filename, short_r, d_filename, short_d, aligned_vma_start, byte_len, expected_changed_range)
 SLICES = [
+    # Plugin layer (.plug) in the sec1->sec2 gap: load BEFORE R_BLOB, whose hls_hook now exits via pl_post
+    ("R_PLG.BIN",  "RY", "D_PLG.BIN",  "DY", 0x60404000, 1024, (1, 992)),  # gap claim @ +0x10 (.plug, notes/22)
     ("R_BLOB.BIN", "RB", "D_BLOB.BIN", "B", 0x603F8000, 2048, (1, 1752)),  # sec1 tail @ +0x128
     ("R_PENF.BIN", "RP", "D_PENF.BIN", "P", 0x601D6C00, 1024, (1,  940)),  # sec0 tail @ +0x54 (592 B PEN-F builder + bw + pool)
     ("R_T1.BIN",   "RT", "D_T1.BIN",   "T", 0x60A5F200, 1536, (1, 1104)),  # sec3 tail @ +0x1b0 (Tier 1 gamma/tone/split)
@@ -144,6 +146,8 @@ def main() -> int:
                     default=root / "caduceus-ep7/releases/v0.36.1/card/EP7MOD/LOOKS.BIN")
     ap.add_argument("--out", type=Path,
                     default=root / "cc_profiles/build/sd_ram_test")
+    ap.add_argument("--plugin", type=Path, default=root / "plugin/build/PLUGIN.BIN",
+                    help="optional E-M5 II plugin (notes/22); staged as E118MOD/PLUGIN.BIN if present")
     ap.add_argument("--verify-dumps", type=Path,
                     help="verify Stage-2/3a/3b memdump files in this directory instead of generating")
     a = ap.parse_args()
@@ -165,6 +169,9 @@ def main() -> int:
 
     # Stage 3b: Official Caduceus LOOKS.BIN (unmodified!)
     shutil.copy2(a.looks, a.out / "E118MOD/LOOKS.BIN")
+    if a.plugin and a.plugin.exists():
+        shutil.copy2(a.plugin, a.out / "E118MOD/PLUGIN.BIN")
+        print(f"  E118MOD/PLUGIN.BIN        ({a.plugin.stat().st_size} B, E-M5 II plugin layer test)")
 
     # Stage 3a–3d: 512-byte-aligned memload slices
     print(f"Staging RAM-only SD test files into {a.out}:")

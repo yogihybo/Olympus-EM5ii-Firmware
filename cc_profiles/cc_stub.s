@@ -134,7 +134,7 @@ hls_hook:
 	add	8,sp
 
 .Lhls_resume:
-	jmp	HLS_RESUME
+	jmp	pl_post                      /* plugin layer (.plug), then HLS_RESUME */
 
 /* ==========================================================================
  * loader — read C:\E118MOD\LOOKS.BIN (Caduceus v3 or v4) into uncached
@@ -2579,3 +2579,177 @@ t2_tint_k:
 
 	.balign	4
 tier2b_end:
+
+/* ==========================================================================
+ * .plug — SD-card plugin layer (E-M5 II 4.1), modelled on upstream
+ * caduceus-ep7 patches/plugin_loader (E-P7) and notes/22.
+ *
+ * Static code only: nothing here ever stores into the loaded image (the
+ * upstream E-P7 test 7a lesson). Runtime state lives in the LOOKS heap block
+ * P (uncached scheap_phyalloc, 8192 B, bytes 7040.. unused by the port):
+ *   P+8160 u32 'E11T'  plugin load attempted this power-on
+ *   P+8164 u32 B       plugin block (uncached)
+ *   P+8168 u32 'E11K'  plugin accepted (written last)
+ *
+ * pl_post  <- hls_hook's resume `jmp` (every HLS event). On the first
+ *             half-press with a published LOOKS pack P and no attempt yet:
+ *             scheap_phyalloc(8192) = B, read C:\E118MOD\PLUGIN.BIN, check
+ *             size / magic / ABI+flags / fw id / size field / CRC-32, then
+ *             init(a0 = pl_api, d0 = B) through the CACHED alias
+ *             B - 0x40000000 + 32. d0 == 0 accepts. From the init call on, B
+ *             is never freed (it has been code). Any earlier failure frees B.
+ *             Then resumes stock at HLS_RESUME with d0 = event.
+ *
+ * PLUGIN.BIN (LE): +0 "E118" +4 crc32(zlib) of [8..size) +8 u16 abi=1
+ *   +10 u16 flags=0 +12 fwid 0x11800401 +16 u32 size +20 8 B reserved
+ *   +28 hook word (0; reserved for later ABIs) +32 init.
+ * ========================================================================== */
+	.equ	PL_TRY_OFF,      8160
+	.equ	PL_B_OFF,        8164
+	.equ	PL_READY_OFF,    8168
+	.equ	PL_TRY_MAGIC,    0x54313145  /* "E11T" */
+	.equ	PL_READY_MAGIC,  0x4b313145  /* "E11K" */
+	.equ	PLUGIN_MAGIC,    0x38313145  /* "E118" */
+	.equ	PLUGIN_ABI_FLAGS, 0x00000001 /* u16 abi 1, u16 flags 0 */
+	.equ	PLUGIN_FWID,     0x11800401
+	.equ	PLUGIN_MIN_SZ,   34
+	.equ	PLUGIN_BUF_SZ,   8192        /* the phyalloc size LOOKS uses live */
+	.equ	PLUGIN_ENTRY,    0xc0000020  /* + B: cached alias, past header */
+
+	.section .plug,"ax"
+	.global	pl_post, pl_load_plugin, pl_api, api_prop_get, plug_end
+pl_post:
+	cmp	EVENT_HALFPRESS,d0
+	bne	.Lpp_out
+	mov	(BSS_PACK_PTR),a0            /* P (uncached) or 0 */
+	cmp	0,a0
+	beq	.Lpp_out
+	mov	(PL_TRY_OFF,a0),d1
+	cmp	PL_TRY_MAGIC,d1
+	beq	.Lpp_out                     /* attempted already */
+	mov	PL_TRY_MAGIC,d1
+	mov	d1,(PL_TRY_OFF,a0)           /* heap store, not image */
+	add	-8,sp
+	mov	d0,(4,sp)                    /* keep (0,sp) for call ret PC */
+	call	pl_load_plugin,[d2,d3,a2,a3],0x20
+	mov	(4,sp),d0
+	add	8,sp
+.Lpp_out:
+	jmp	HLS_RESUME
+
+/* pl_load_plugin — In: a0 = P.
+ * Frame 0x20: (28)d2 (24)d3 (20)a2 (16)a3 (12)size_lo (8)size_hi/P (4)B (0)ret */
+pl_load_plugin:
+	mov	a0,a2                        /* a2 = P (FSIZE keeps a2) */
+	mov	plugin_path,a0
+	mov	sp,a1
+	add	8,a1                         /* &size_hi */
+	mov	a1,d0
+	add	4,d0                         /* &size_lo */
+	call	FILEIF_FSIZE,[d2,d3,a2,a3],0x2c
+	cmp	0,d0
+	bne	.Lpl_ret
+	mov	(8,sp),d0
+	cmp	0,d0
+	bne	.Lpl_ret
+	mov	a2,(8,sp)                    /* spill P (fopen keeps nothing) */
+	mov	(12,sp),d2                   /* d2 = size */
+	cmp	PLUGIN_MIN_SZ,d2
+	bcs	.Lpl_ret
+	cmp	PLUGIN_BUF_SZ,d2
+	bhi	.Lpl_ret
+
+	mov	PLUGIN_BUF_SZ,d0
+	call	SCHEAP_PHYALLOC,[],4         /* a0 = uncached B */
+	cmp	0,a0
+	beq	.Lpl_ret
+	mov	a0,(4,sp)
+
+	mov	plugin_path,a0
+	mov	mode_r,a1
+	call	FILEIF_FOPEN,[],4
+	mov	a0,a3                        /* a3 = fp */
+	mov	(4,sp),a2                    /* a2 = B  */
+	mov	(12,sp),d2
+	cmp	0,a3
+	beq	.Lpl_free
+
+	mov	a2,a0
+	mov	1,d0
+	mov	d2,d1
+	mov	a3,a1
+	call	FILEIF_FREAD,[d2,d3,a2,a3],0x18
+	cmp	d2,d0
+	bne	.Lpl_close
+	mov	a3,a0
+	call	FILEIF_FCLOSE,[d2,a2,a3],0x10
+
+	mov	(a2),d0
+	cmp	PLUGIN_MAGIC,d0
+	bne	.Lpl_free
+	mov	(8,a2),d0
+	cmp	PLUGIN_ABI_FLAGS,d0
+	bne	.Lpl_free
+	mov	(12,a2),d0
+	cmp	PLUGIN_FWID,d0
+	bne	.Lpl_free
+	mov	(16,a2),d0
+	cmp	d2,d0
+	bne	.Lpl_free
+
+	mov	0xffffffff,d0                /* CRC-32 of [8..size) */
+	mov	a2,a0
+	add	8,a0
+	mov	d2,d1
+	add	-8,d1
+	call	crc32_upd,[d2,d3,a2],0x0c
+	mov	0xffffffff,d1
+	xor	d1,d0
+	mov	(4,a2),d1
+	cmp	d1,d0
+	bne	.Lpl_free
+
+	mov	a2,d0
+	add	PLUGIN_ENTRY,d0              /* B - 0x40000000 + 32 */
+	mov	d0,a1
+	mov	pl_api,a0
+	mov	a2,d0
+	calls	(a1)                         /* init(a0 api, d0 B) -> d0 */
+	cmp	0,d0
+	bne	.Lpl_ret                     /* declined: B stays allocated */
+	mov	(8,sp),a0                    /* P */
+	mov	(4,sp),d0                    /* B (plugin may not keep a2) */
+	mov	d0,(PL_B_OFF,a0)
+	mov	PL_READY_MAGIC,d0
+	mov	d0,(PL_READY_OFF,a0)         /* ready mark last */
+.Lpl_ret:
+	ret	[d2,d3,a2,a3],0x20
+.Lpl_close:
+	mov	a3,a0
+	call	FILEIF_FCLOSE,[d2,a2,a3],0x10
+.Lpl_free:
+	mov	a2,a0
+	call	SCHEAP_PHYFREE,[],4
+	bra	.Lpl_ret
+
+/* API thunks: entered by the plugin with a bare `calls`; each reserves the
+ * slots a firmware `call` writes (its ret PC at (sp)) so the plugin's own
+ * return address at the thunk's entry (sp) survives for `rets`. */
+api_prop_get:                                /* d0 = key, d1 = index -> d0 */
+	add	-8,sp
+	mov	0,a0
+	call	PROP_GET,[d2,d3],12
+	add	8,sp
+	rets
+
+	.balign	4
+pl_api:                                      /* ABI v1 (read-only) */
+	.hword	1, 2                         /* abi version, words that follow */
+	.long	pl_ver                       /* +4 ASCII build tag */
+	.long	api_prop_get                 /* +8 prop_get(d0 key, d1 index) */
+pl_ver:
+	.asciz	"E-M5II CC plug 1"
+plugin_path:
+	.asciz	"C:\\E118MOD\\PLUGIN.BIN"
+	.balign	4
+plug_end:

@@ -105,3 +105,35 @@ Never emit a flashable image without explicit user request and `--i-understand-b
 - Update PR [`cakelesscoder/caduceus-ep7#74`](https://github.com/cakelesscoder/caduceus-ep7/pull/74) / `docs/BODIES.md` once permanent SD flashing is verified on hardware.
 - Add a clean local end-user builder script (fetches stock E-M5 II `4.1` locally and builds `DCOLYMP/E1184101.BIN`, zero Olympus binaries redistributed).
 - Optionally replace the build-time relocated PEN-F `3.1` 12-sector builder (`592 B` in `sec0`) with a clean-room MN103 implementation so users only need E-M5 II `4.1` firmware.
+
+---
+
+## 4. Track E — RAM-Tested SD-Card Patch Loader Hook (`C:\E118MOD\PATCH.BIN`)
+
+An alternative/companion path to flashing full Caduceus Block 0 directly: build a **minimal 1-hook SD patch loader** and **validate the entire loader hook in volatile RAM first** via `U_SHELL` (loading only 2 slices — the tiny loader stub + its 1 trigger hook — and letting the loader itself pull the rest of Caduceus from `C:\E118MOD\PATCH.BIN` on the SD card!).
+
+### Why This Is Great to Test in RAM First
+- Cuts volatile-RAM bring-up from 23 `U_SHELL` commands down to **2 commands** (loader stub + trigger hook), proving the loader end-to-end on real hardware with **zero flash writes**.
+- If we ever choose to flash only a single tiny loader hook into Block 0 later, the exact same binary stub has already been proven in `om-emu` + live RAM.
+
+### Minimal Safe `PATCH.BIN` Format (Verify Entire File Before Writing Any Byte)
+- Header (`16 B`):
+  - `+0`: magic `"E11P"` (`u32`)
+  - `+4`: version (`u16 = 1`) + patch-record count (`u16`)
+  - `+8`: total payload byte length (`u32`)
+  - `+12`: **CRC-32** of `[0..12]` + entire payload (computed in a temporary `scheap_phyalloc` buffer **before** touching any code RAM; missing or bad-CRC file → free buffer and leave camera 100% stock!)
+- Records (each `{ u32 dst_vma, u32 len, u8 bytes[len] }`):
+  - **Order:** Write all 5 code-section blobs (`sec0`, `sec1`, `sec3`, `sec4`, `sec5`) **first**, then apply the 20 hook sites (with `hls_hook` **last**).
+  - **Address whitelist:** Reject any record outside `0x60130000..0x61136000`; write via uncached alias `dst_vma | 0x40000000`.
+  - **One-shot latch:** Uses a dedicated uncached `.bss` byte so the loader runs at most once per power-on.
+
+### Critical E-M5 II Hardware Hazards to Check First (Next Session)
+1. **CPU2 Live View race (observed live on `RS` @ `0x604df2b6`):**
+   - Overwriting `IMGPRO` hooks (`0x604df2b6`, etc.) while CPU2 is actively running Live View 30×/sec can tear a multi-byte jump or hit stale CPU2 I-cache (`[SYS WANA] Genba Ha CPU2 !`).
+   - **Check in `disasm/em5ii.db` first:**
+     - Locate the **post-SD-mount, pre-Live-View** boot hook candidate (and check whether SD mount completes before or after `0x6052090d` SDRAM pool init).
+     - Locate E-M5 II `4.1`'s **D-cache flush / I-cache invalidate** routines (for both CPU1 and CPU2 if cross-CPU cache sync exists).
+   - **During volatile-RAM testing:** Trigger the loader while the camera is in **Menu** (Live View paused, CPU2 idle) — or test with an explicit 1-shot trigger hook before enabling Live View hooks — and dump/verify all 23 slices back against `00_0100_40300020.cc.patched.bin` using `make_ram_test_files.py --verify-dumps`.
+2. **Prior art already in this repo:**
+   - See [`notes/05-sd-loader-design.md`](05-sd-loader-design.md), [`notes/08-loader-stub.md`](08-loader-stub.md), [`notes/17-ushell-command-table-and-cache.md`](17-ushell-command-table-and-cache.md), and the `archive/legacy-plugin-master` branch for earlier SD-loader / cache findings.
+

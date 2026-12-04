@@ -21,7 +21,7 @@ python cc_profiles/build_and_patch.py \
   --elf   "$OUT/cc_stub.elf" \
   --blob  "$OUT/cc_stub.bin" \
   --out   "$OUT/00_0100_40300020.cc.patched.bin" \
-  --manifest "$OUT/build.json"
+  --manifest "$OUT/manifest.json"
 
 echo "== 3/4  pack SD-editable C:\\E118MOD\\PROFILES.BIN =="
 python cc_profiles/pack_profiles.py \

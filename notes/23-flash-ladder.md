@@ -93,6 +93,8 @@ Code caves are written from L3 on, but cave code only runs once a hook site jump
 
 | L2 | 2026-12-04 | `DCOLYMP\E1184100.BIN`, stock main-only restore, `6584511295c4ad72…` (== backup) | **PASS.** Flashed over L1b; normal boot, Setup 4.1, JPEG saves. `S3` (`a068f600`, 512 B) **== stock**: the L1b marker is gone, so **revert from a patched flash is proven** before any code was flashed. |
 
+| L3 | 2026-12-04 | `DCOLYMP\E1184100.BIN`, core looks (hooks 1–5), `88d7d7670b98cfe0…` | **PASS (colour A/B pending).** First code flash. Normal boot, Setup 4.1, menus/LV/JPEG normal; **>3 power cycles OK**. Read-back after one half-press: HLS site in RAM == L3 bytes; latch `1`, pack `P = 0xa1410580`, pack == `LOOKS.BIN` byte-for-byte, B&W presets expanded. Wheel labels stock (expected until L5). JPEGs (`PC040057..60`: Natural, CC 0, CC 1, CC 4, low-saturation scene): CC 1 and CC 4 share the same small tint (a +5.2/+3.2, b −1.2/0.0) but differ ~2× in chroma (24.3 vs 13.1) and saturated pixels (15.9% vs 2.4%). Stock Color Creator rotates tint at constant saturation, so this indicates per-look sector/matrix processing. A same-firmware A/B (CC Slot 4 with and without `E118MOD`) is still to be shot. |
+
 **Settled by L1b:**
 - The E-M5 II SD updater writes patched main-only packages. **LED: ~20 s solid, then ~2 Hz
   blink = written** (matches upstream's camera-proven E-P7 reading). L0 and L1 were very

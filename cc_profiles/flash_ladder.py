@@ -60,12 +60,19 @@ STEPS = [
      "gamma/tone hooks per LV frame, stock until LOOKS loads"),
     ("L5", "code", "core,tone,ui", "+ UI/EXIF: hooks 8, 9, 9b",
      "OSD GetString / wheel label in every menu draw incl. boot UI, stock until LOOKS loads"),
-    ("L6", "code", "core,tone,ui,pipeline", "+ pipeline: hooks 10-17 (grain, bloom, NR, job/REQ)",
-     "job ctor / worklist / NR / REQ per LV job, stock until LOOKS loads"),
-    ("L7", "code", "core,tone,ui,pipeline,plug", "+ plugin layer (pl_post, .plug in the gap) [BLOCKED until gap residency is proven]",
-     "pl_post gate on every HLS event (no file I/O before a half-press)"),
-    ("L8", "code", "core,tone,ui,pipeline,plug,pool", "+ pool_mode_hook (hook 18): runs DURING BOOT",
-     "pool_mode_hook inside TruePic SDRAM pool init at power-on"),
+    # L6 (hooks 10-17 without hook 18) hung Live View at boot on the camera
+    # (notes/23); bisect it, pool hook first because every RAM test had it.
+    ("L6a", "code", "core,tone,ui,pool", "+ pool_mode_hook (hook 18) alone: runs DURING BOOT",
+     "pool_mode_hook inside TruePic SDRAM pool init at power-on (Color Creator -> 196 MB pool)"),
+    ("L6b", "code", "core,tone,ui,pool,nrreq", "+ NR override + REQ mode keeper (hooks 16, 17)",
+     "req_mode_hook on every Color Creator job (NOT gated on LOOKS.BIN); nr_get gated"),
+    ("L6c", "code", "core,tone,ui,pool,nrreq,jobwl", "+ job ctor, grain alloc, worklists (hooks 14, 10, 11, 15)",
+     "job ctor / alloc / worklist hooks per LV job, stock until LOOKS loads"),
+    ("L6d", "code", "core,tone,ui,pool,nrreq,jobwl,comb", "+ grain selector, combiner (hooks 12, 13): full RAM-tested set",
+     "combiner hooks per LV frame, stock until LOOKS loads"),
+    ("L7", "code", "core,tone,ui,pool,nrreq,jobwl,comb,plug",
+     "+ plugin layer [BLOCKED: .plug sits in the gap, which boot never loads (L1b)]",
+     "pl_post gate on every HLS event"),
 ]
 STEP_IDS = [s[0] for s in STEPS]
 
@@ -124,6 +131,8 @@ def main() -> int:
     a = ap.parse_args()
     if a.emit and not a.i_understand_brick_risk:
         sys.exit("Refusing to emit an update image without --i-understand-brick-risk")
+    if a.emit and "BLOCKED" in dict((s[0], s[3]) for s in STEPS)[a.emit]:
+        sys.exit(f"Refusing to emit {a.emit}: the step is marked BLOCKED (see notes/23)")
 
     import hashlib
     off = OFFICIAL.read_bytes()

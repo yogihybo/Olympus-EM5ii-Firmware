@@ -174,14 +174,18 @@ def jmp_d32(src: int, dst: int, pad_to: int) -> bytes:
 # belongs to exactly one group; a build patches only the sites of the groups it
 # is given. Code caves are written whenever any code group is selected (they
 # are unreachable unless a hook site jumps in); .plug only with "plug".
-GROUP_ORDER = ("core", "tone", "ui", "pipeline", "plug", "pool")
+# The former "pipeline" group (hooks 10-17) hung Live View at boot when flashed
+# without the pool hook (ladder L6, notes/23), so it is split for a bisect.
+GROUP_ORDER = ("core", "tone", "ui", "pool", "nrreq", "jobwl", "comb", "plug")
 HOOK_GROUPS = {
-    "core":     ("hls", "cc_jtab", "sel", "wb_shift", "wb", "mtx"),
-    "tone":     ("gamma", "tone"),
-    "ui":       ("exif", "osd", "wheel"),
-    "pipeline": ("gr_alloc", "gr_wl", "gr_sel", "gr_comb", "job_init", "gr_wl2", "nr_get", "req_mode"),
-    "plug":     (),
-    "pool":     ("pool_mode",),
+    "core":  ("hls", "cc_jtab", "sel", "wb_shift", "wb", "mtx"),        # hooks 1-5
+    "tone":  ("gamma", "tone"),                                          # hooks 6-7
+    "ui":    ("exif", "osd", "wheel"),                                   # hooks 8, 9, 9b
+    "pool":  ("pool_mode",),                                             # hook 18 (boot time)
+    "nrreq": ("nr_get", "req_mode"),                                     # hooks 16, 17
+    "jobwl": ("job_init", "gr_alloc", "gr_wl", "gr_wl2"),                # hooks 14, 10, 11, 15
+    "comb":  ("gr_sel", "gr_comb"),                                      # hooks 12, 13
+    "plug":  (),
 }
 # Canary (ladder L1b, notes/23): data-only markers, no code at all. One in the
 # unused sec2 free tail (boot-loaded: the T2 read-back equals stock) proves the

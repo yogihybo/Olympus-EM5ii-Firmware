@@ -35,9 +35,12 @@ partitions are never touched, notes/11). "Before first half-press" = code that r
 | L3 | + **core** (hooks 1–5: LOOKS loader, chroma, 12-sector, WB, matrix) | `hls_hook` per HLS event; colour hooks per LV frame | 5,536 | `88d7d7670b98cfe0…` |
 | L4 | + **tone** (hooks 6–7) | gamma/tone per LV frame | 5,546 | `31927ad0c35d6a1f…` |
 | L5 | + **UI/EXIF** (hooks 8, 9, 9b) | OSD GetString / wheel label in every menu draw, incl. boot UI | 5,564 | `ed486c0aa0522f5e…` |
-| L6 | + **pipeline** (hooks 10–17) | job ctor / worklists / NR / REQ per LV job | 5,628 | `750e713c3d4c6428…` |
-| L7 | + **plugin layer** (`pl_post`, `.plug`) — **BLOCKED**: the gap is not boot-loaded (L1b); `.plug` must move first | `pl_post` gate per HLS event (no file I/O) | 6,003 | `ddd98ea28c2b0a76…` |
-| L8 | + **`pool_mode_hook`** (hook 18) | **runs inside SDRAM pool init during boot** | 6,011 | `fb908ee67e65d84e…` (= full build) |
+| L6 | + pipeline (hooks 10–17) — **FAILED on camera** (LV hang at boot, see log); replaced by L6a–L6d | — | 5,628 | `750e713c3d4c6428…` |
+| L6a | + **`pool_mode_hook`** (hook 18) alone | **runs inside SDRAM pool init during boot** (Color Creator → 196 MB pool) | 5,572 | `fef50591d8fadd08…` |
+| L6b | + **NR override, REQ mode keeper** (hooks 16, 17) | `req_mode_hook` on every Color Creator job, **not gated on `LOOKS.BIN`** | 5,587 | `c94ec52f598a64a9…` |
+| L6c | + **job ctor, grain alloc, worklists** (hooks 14, 10, 11, 15) | per LV job, stock until `LOOKS.BIN` loads | 5,620 | `06aa513263067ba8…` |
+| L6d | + **grain selector, combiner** (hooks 12, 13) = full RAM-tested Tier 2 set | per LV frame, stock until `LOOKS.BIN` loads | 5,636 | `af69d359081fdc63…` (= notes/21 Tier 2 fingerprint) |
+| L7 | + **plugin layer** — **BLOCKED** (gap not boot-loaded, L1b); `flash_ladder.py` refuses to emit it | `pl_post` per HLS event | 6,011 | `fb908ee67e65d84e…` |
 
 Code caves are written from L3 on, but cave code only runs once a hook site jumps in. In L3–L6,
 `hls_exit` is rewritten to `jmp HLS_RESUME`, so the plugin layer is unreachable until L7.
@@ -76,9 +79,11 @@ Code caves are written from L3 on, but cave code only runs once a hook site jump
 | L3 | Boots; menus, LV and capture are stock **without** `E118MOD\`. With `LOOKS.BIN`: half-press, Color Creator Slot ≥ 1 changes colour vs Slot 0; 3 power cycles. |
 | L4 | L3 plus visible base curve / split tone on a v4 look. |
 | L5 | Wheel shows look names, SCP/Picture Mode show names, EXIF has the look name; browse every menu page with and without `LOOKS.BIN`. |
-| L6 | Grain / bloom / halation / clarity looks render; NR follows the grain rule; LV never freezes (Picture Mode toggle for the pool, as in the RAM tests). |
-| L7 | With `PLUGIN.BIN`: `plugin_ram_check.py` read-back passes as in notes/22 (no memloads). Without it: identical to L6. |
-| L8 | Power on directly in Color Creator: `0xa1c2baec == 1` with no toggle; 5 power cycles in Color Creator and in other modes; Grain + Bloom captures don't stall. |
+| L6a | **Power on with Color Creator selected** (the L6 hang case) and in another mode; LV appears every time; 5 power cycles. Read-back `0xa1c2baec == 1` in Color Creator with no toggle. L3–L5 features unchanged. |
+| L6b | As L6a; then EXIF `NoiseFilter` (makernote `0x0527`): Slot 1 Velvia → 0, Slot 4 Classic Neg (Fine) → −1, Slot 14 CineStill800 (Film) → −2. |
+| L6c | As L6b, booting in Color Creator; LV never freezes on grain/bloom looks (14, 27, 29); captures complete; full-res grain visible on Fine/Film looks. |
+| L6d | As L6c; bloom / halation / clarity visible (14 CineStill800, 27 Polaroid, 29 Atrophy); B&W Acros `R == G == B`. Matches the notes/19 RAM results. |
+| L7 | Blocked. |
 
 ## Camera log
 

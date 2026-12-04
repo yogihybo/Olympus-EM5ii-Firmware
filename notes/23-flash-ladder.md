@@ -113,6 +113,39 @@ test had hooks 10–17 and 18 present together**. Splitting 18 off into L8 creat
 untested combination. Next: identify which of hooks 10–17 acts before the first half-press
 (i.e. without `LOOKS.BIN`) and/or without pool mode 1, then re-cut the groups.
 
+### Pre-flash review of L6a and root cause of L6 (2026-12-05)
+
+**Boot loads block 0 one section at a time** (like upstream's E-P7): `c_start` checks section 1
+(`0x60041da2`), then the user start sequence loads sections 2…7 in turn (`0x60196f43`,
+`0x60197146`, `0x60197d4c`, `0x60197d76`, `0x60197dfb`, `0x60197e0b`), interleaved with
+initialisation. Load index = descriptor-table entry + 1: load 1 = port "sec0" (`.penf`),
+2 = sec1 (`.text`), 3 = sec2 (most hook sites), 4 = sec3 (`.tier1`), 5 = sec4 (`.tier2`),
+6 = sec5 (`.tier2b`). Loaded bits live in `0xa1c18af8` (read `0x7f` after boot).
+
+**L6 root cause (strong):** every L6 hook jumps from its site into code in a **later-loaded**
+section (upstream lesson 5, the OM-3 bootloop): `nr_get` 2→6, `gr_wl` 3→6, `gr_alloc`,
+`gr_wl2`, `gr_sel`, `gr_comb`, `job_init` 3→5, `req_mode` 3→4. Any of them running during
+boot before its target section loads jumps into unloaded RAM, which fits "shutter sound,
+blank LCD". The RAM tests could never see this (code memloaded after boot). `exif` is also
+3→5 but only runs at capture (camera-proven L5), so it is the one allowed exception.
+`flash_ladder.py` now checks this for every code step: **L3–L5 and L6a pass; L6b–L6d are
+blocked** until those hooks' code (or a safe entry stub) sits in a section loaded no later
+than its site.
+
+**L6a (pool_mode_hook alone) — cleared:**
+- Stock 8 B at `0x60520b34` = `cmp 8,a2; beq 0x60520b6c; cmp 67,a3; beq 0x60520b6c` (i-Enhance /
+  scene 67 → `mov 1,d0` = 196 MB pool). The hook = the same plus `cmp 9,a2` (Color Creator).
+  `a2` is the Picture Mode (the chain also tests `cmp 100,a2` for Art Filters). No memory
+  access, no stack, no calls; only flags, which both targets recompute.
+- Load order: site load 3, code `0x601d6fe8` load 1 (loaded first). Callers: the wrapper
+  `0x6052060d` (7 call sites: boot + record-mode changes).
+- `verify_pool_hook.mjs` (om-emu, image read-only): **133,128 input combinations** (a2 0..511 +
+  extremes × a3 0..255 + extremes) — identical branch target and registers as stock for every
+  input except a2 = 9, which goes to the 196 MB pool path; zero stack/memory changes.
+- All 14 readers of the pool word `0xa1c2baec` are inside the SDRAM pool allocator
+  (`0x60532434..0x605327ac`), which is mode-generic. Pool 1 in Color Creator = the stock
+  i-Enhance / Art configuration, and ran live after the RAM-test toggle (notes/19).
+
 **Settled by L1b:**
 - The E-M5 II SD updater writes patched main-only packages. **LED: ~20 s solid, then ~2 Hz
   blink = written** (matches upstream's camera-proven E-P7 reading). L0 and L1 were very

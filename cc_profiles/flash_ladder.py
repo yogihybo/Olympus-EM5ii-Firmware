@@ -110,6 +110,43 @@ def updater(container):
     return json.loads(r.stdout.decode().splitlines()[0])
 
 
+# Boot load order of block-0 sections (user start loads them one at a time:
+# 0x60041da2, 0x60196f43 ... 0x60197e0b; notes/23). Upstream lesson 5: a hook
+# must only jump to code in its own or an earlier-loaded section.
+LOAD_ORDER = [(1, 0x60130000, 0x601D7000), (2, 0x60218000, 0x603F8800), (3, 0x60411000, 0x6068F800),
+              (4, 0x606C6000, 0x60A5F800), (5, 0x60AAA000, 0x60FE2800), (6, 0x61042000, 0x61124000)]
+HOOK_SITES = {"hls": (0x606CD4A8, "hls_hook"), "cc_jtab": (0x6062CBE0, "cc_chroma_hook"),
+              "sel": (0x604DF2B6, "cc_selector_hook"), "wb_shift": (0x604E3A5D, "cc_wb_shift_hook"),
+              "wb": (0x604E3BD6, "cc_wb_hook"), "mtx": (0x604E0304, "cc_mtx_hook"),
+              "gamma": (0x604DE05F, "cc_gamma_hook"), "tone": (0x604E036D, "cc_tone_hook"),
+              "exif": (0x60537DE4, "exif_hook"), "osd": (0x60BC57E0, "osd_name_hook"),
+              "wheel": (0x60C77556, "cc_wheel_hook"), "gr_alloc": (0x604AE733, "gr_alloc_hook"),
+              "gr_wl": (0x604AD605, "gr_wl_hook"), "gr_sel": (0x604E35D3, "gr_sel_hook"),
+              "gr_comb": (0x604D2406, "gr_comb_hook"), "job_init": (0x604A9FF7, "job_init_hook"),
+              "gr_wl2": (0x604AD9B7, "gr_wl2_hook"), "nr_get": (0x6023FB30, "nr_get_hook"),
+              "req_mode": (0x604AB138, "req_mode_hook"), "pool_mode": (0x60520B34, "pool_mode_hook")}
+# Documented exception: the EXIF writer runs only at capture, after boot has
+# loaded every section; camera-proven in L5.
+LOAD_ORDER_EXCEPT = {"exif"}
+
+
+def load_index(addr):
+    for n, lo, hi in LOAD_ORDER:
+        if lo <= addr < hi:
+            return n
+    return 99
+
+
+def load_order_audit(hooks, syms):
+    bad = []
+    for h in hooks:
+        site, sym = HOOK_SITES[h]
+        s, c = load_index(site), load_index(int(syms[sym], 16))
+        if c > s and h not in LOAD_ORDER_EXCEPT:
+            bad.append(f"{h}: site loads {s}, code loads {c}")
+    return bad
+
+
 def store_audit():
     """Absolute stores from our code into the loaded image range (upstream rule)."""
     dis = run([str(MN / "mn10300-elf-objdump.exe"), "-d", str(B / "cc_stub.elf")]).stdout
@@ -175,6 +212,10 @@ def main() -> int:
             diffs = [i for i in range(len(payload)) if payload[i] != stock[i] and payload[i] != ref[i]]
             chk(f"every changed byte equals the {refname}", not diffs,
                 f"{len(diffs)} mismatches" + (f", first {BASE + diffs[0]:#x}" if diffs else ""))
+        if kind == "code":
+            lo_bad = load_order_audit(man["hooks_applied"], man["symbols"])
+            chk("boot load order: no hook jumps into a later-loaded section (upstream lesson 5)",
+                not lo_bad, "; ".join(lo_bad))
         cont = container_for(payload)
         blk = repack.parse(cont)[0]
         chk("container round trip + sum32 == 0", blk.payload == payload and len(cont) == 21364736)

@@ -33,7 +33,7 @@ The E-M5 Mark II (TruePic VII) predates the PEN-F / E-P7 `COLOR 1–4` picture m
 - **B&W Film Mode (`Vivid = -4`, rear dial all the way down):**
   - Unlocks **10 classic Caduceus B&W film stocks** on Slots `01..10`: `Acros` (Green filter, Fine grain), `Tri-X 400` (Yellow, Film grain), `HP5 Plus` (Neutral, Film grain), `Pan F 50` (Yellow), `T-Max 100` (Neutral), `SFX 200` (Red, Film grain), `Delta 3200` (Neutral, Film grain), `Red Contrast` (Red, Fine grain), `Sepia Print` (Neutral + warm darkroom split toning, Fine grain), and `Cyanotype` (Yellow + Prussian blue split toning).
   - Turning `Vivid` back up one click returns immediately to Colour Mode.
-- **Zero stock Picture Modes lost:** `i-Enhance`, `Vivid`, `Natural`, `Muted`, `Portrait`, `Monotone`, and all Art Filters remain bit-identical to stock.
+- **Zero stock Picture Modes lost:** `i-Enhance`, `Vivid`, `Natural`, `Muted`, `Portrait`, `Monotone`, and all Art Filters are unchanged: the hooks act only in Color Creator (`mode == 9`) with `LOOKS.BIN` loaded, and pass through to the stock code otherwise.
 - **Live On-Screen Names & EXIF:**
   - Color Creator wheel bottom bar displays **`"01: Velvia"` .. `"29: Atrophy"`** (or **`"BW 01: Acros"` .. `"BW 10: Cyanotype"`** on `Vivid = -4`), reverting to stock `"Quit [MENU]"` on Slot `0`.
   - Super Control Panel (`OK`) and Picture Mode menu display the active look name.
@@ -45,8 +45,8 @@ No executable code is loaded from the SD card in the flashed build and no instru
 | Section | Free Tail Range | Used / Cap | Contents |
 |---|---|---|---|
 | `sec0` (`.penf`) | `0x601d6c54..0x601d7000` | `940 / 940 B` | Relocated PEN-F 3.1 12-sector builder (injected locally at build time) + 10 B&W film presets (`bw_table` + `bw_expand`) + the original ungated `pool_mode_hook` (kept, no longer referenced) |
-| `sec1` (`.text`) | `0x603f8128..0x603f8800` | `1,752 / 1,752 B` | `LOOKS.BIN` v3/v4 half-press loader, CRC-32, shared `find_look`, H/S/L & split-tone LUTs, WB hooks, 3×3 matrix engine, `req_mode_hook`, Tier 1 trampolines |
-| `sec3` (`.tier1`) | `0x60a5f3b0..0x60a5f800` | `1,100 / 1,104 B` | v4 Base Tone Curve, 10-bit RGB Split Toning, Per-Look Tone Curve (H/S/M spline + Blacks/Whites cubic remap) |
+| `sec1` (`.text`) | `0x603f8128..0x603f8800` | `1,752 / 1,752 B` | `LOOKS.BIN` v3/v4 half-press loader, CRC-32, shared `find_look`, H/S/L & split-tone LUTs, WB hooks, 3×3 matrix engine, Tier 1 trampolines |
+| `sec3` (`.tier1`) | `0x60a5f3b0..0x60a5f800` | `1,100 / 1,104 B` | v4 Base Tone Curve, 10-bit RGB Split Toning, Per-Look Tone Curve (H/S/M spline + Blacks/Whites cubic remap), `req_mode_hook` |
 | `sec4` (`.tier2`) | `0x60fe2200..0x60fe2800` | `1,536 / 1,536 B` | EXIF look name, SCP/Menu OSD, Color Creator wheel live OSD, Job Init (`Hue/Vivid` cache + SDRAM pool & LV guards + Soft Focus `0x80`), Grain alloc/WL2/selector, Combiner 36 Film Grain & Combiner 11/12 Bloom/Halation/Clarity |
 | `sec5` (`.tier2b`) | `0x61123ea0..0x61124000` | `348 / 352 B` | B&W linear-RGB channel mixer (`cc_mtx_mono`), Grain Block-1 worklist hook, Grain-aware Noise Filter override, halation/bloom tint table |
 | `sec2` (`.pool`) | `0x6068f790..0x6068f800` | `31 / 112 B` | `pool_gate_hook`: gated SDRAM pool hook (stock at boot; 196 MB once `LOOKS.BIN` is loaded and the pool decision re-runs) |
@@ -68,32 +68,33 @@ The firmware packs its functions back to back (36 B of real padding in boot load
 - **Checked at every build:** `build_and_patch.py` requires the exact stock string bytes and that the print site loads exactly that start; `flash_ladder.py` re-scans the stock image for any pointer into the freed parts (0 found) and that both starts are still referenced.
 - **Entry stubs:** each pipeline hook site now jumps to a small stub placed here. It tests the `LOOKS.BIN` pointer's top byte (`btst 0x80,(0xa1c18aff)`, no register; `.bss` is 0 at boot): before the looks load it replays the site's original instructions and continues stock; after the half-press, when every section is loaded, it jumps to the real hook. `verify_stubs.mjs` checks all 8 against stock (3,072 cases each, image read-only).
 
-Runtime state is strictly **5 bytes** of verified zero-reference uncached `.bss` (`0xa1c18afb` latch, `0xa1c18afc` `pack_ptr`) plus one `8,192 B` uncached `scheap_phyalloc` buffer (`LOOKS.BIN` + split-tone cache + two alternating `3 × 512 B` RGB gamma slots + OSD UTF-16LE buffers + 10 immutable 64-B B&W preset records at `P+6400..7039`).
+Runtime state is strictly **5 bytes** of verified zero-reference uncached `.bss` (`0xa1c18afb` latch, `0xa1c18afc` `pack_ptr`) plus one `8,192 B` uncached `scheap_phyalloc` buffer `P` (`LOOKS.BIN` + split-tone cache + two alternating `3 × 512 B` RGB gamma slots + OSD UTF-16LE buffers + 10 immutable 64-B B&W preset records at `P+6400..7039` + the one-shot pool-switch marker `E1AP` at `P+8176`). `fw_val` uses only its own stack frame.
 
 ### Static Hook Map (E-M5 II 4.1, base `0x60021020`)
 
 | # | Site | Role | Status |
 |---|---|---|---|
-| 1 | `0x606cd4a8` | `HLS_EVENT` half-press loader (`C:\E118MOD\LOOKS.BIN` v3 & v4 + `bw_expand`) | **Camera-tested (RAM)** |
-| 2 | `0x6062cbe0` | Color Creator chroma curve neutralize (`0x605fd9d9`) | **Camera-tested (RAM)** |
-| 3 | `0x604df2b6` | 12-sector H/S/L selector (PEN-F builder + Caduceus v0.36.1 H/L) | **Camera-tested (RAM)** |
-| 4a–b | `0x604e3a5d`, `0x604e3bd6` | Per-look WB shift (`A-B`, `G-M`) + strip Color Creator 30-step WB tint | **Camera-tested (RAM)** |
-| 5 | `0x604e0304` | v4 3×3 colour matrix (`N = L · M`) + B&W linear-RGB channel mixer (`N = W · M`) | **Camera-tested (RAM)** |
-| 6 | `0x604de05f` | v4 Base Tone Curve (`standard..flat/log`) + 10-bit RGB Split Toning | **Camera-tested (RAM)** |
-| 7 | `0x604e036d` | Per-look Tone Curve (H/S/M spline + Blacks/Whites cubic remap) | **Camera-tested (RAM)** |
-| 8 | `0x60537de4` | EXIF `ImageDescription` (`0x010E`) & `UserComment` (`0x9286`) look name | **Camera-tested (RAM)** |
-| 9 | `0x60bc57e0` | Global OSD `GetString` (SCP & Picture Mode look name) | **Camera-tested (RAM)** |
-| 9b | `0x60c77556` | Screen 129 Color Creator wheel live bottom-bar label (`"01: Velvia"` / `"BW 01: Acros"`) | **Camera-tested (RAM)** |
-| 10–13 | `0x604ae733`, `0x604ad605`, `0x604e35d3`, `0x604d2406` | Hardware Film Grain (`0x8001` tile, Combiner 35 Fine / 36 Film) + Combiner 11/12 Bloom / Red Halation / Amber Bloom / Clarity | **Camera-tested (RAM)** |
-| 14–15 | `0x604a9ff7`, `0x604ad9b7` | Job ctor Hue/Vivid pre-cache + `job[12]=1` SDRAM-pool & LV guards + Soft Focus `0x80` + Block-2 composable Grain+Bloom worklist | **Camera-tested (RAM)** |
-| 16 | `0x6023fb30` | Grain-aware Noise Filter override (Fine → Low `-1`, Film → Off `-2`) | **Camera-tested (RAM)** |
-| 17 | `0x604ab138` | `req_mode_hook`: keeps `REQ[8..9] = 0` for `mode == 9` so Art-Filter LUTs stay bypassed while `job[12] = 1` runs Block 2 | **Camera-tested (RAM)** |
+| 1 | `0x606cd4a8` | `HLS_EVENT` half-press loader (`C:\E118MOD\LOOKS.BIN` v3 & v4 + `bw_expand`) | **Camera-tested (RAM, then flash L3)** |
+| 2 | `0x6062cbe0` | Color Creator chroma curve neutralize (`0x605fd9d9`) | **Camera-tested (RAM, then flash L3)** |
+| 3 | `0x604df2b6` | 12-sector H/S/L selector (PEN-F builder + Caduceus v0.36.1 H/L) | **Camera-tested (RAM, then flash L3)** |
+| 4a–b | `0x604e3a5d`, `0x604e3bd6` | Per-look WB shift (`A-B`, `G-M`) + strip Color Creator 30-step WB tint | **Camera-tested (RAM, then flash L3)** |
+| 5 | `0x604e0304` | v4 3×3 colour matrix (`N = L · M`) + B&W linear-RGB channel mixer (`N = W · M`) | **Camera-tested (RAM, then flash L3)** |
+| 6 | `0x604de05f` | v4 Base Tone Curve (`standard..flat/log`) + 10-bit RGB Split Toning | **Camera-tested (RAM, then flash L4)** |
+| 7 | `0x604e036d` | Per-look Tone Curve (H/S/M spline + Blacks/Whites cubic remap) | **Camera-tested (RAM, then flash L4)** |
+| 8 | `0x60537de4` | EXIF `ImageDescription` (`0x010E`) & `UserComment` (`0x9286`) look name | **Camera-tested (RAM, then flash L5)** |
+| 9 | `0x60bc57e0` | Global OSD `GetString` (SCP & Picture Mode look name) | **Camera-tested (RAM, then flash L5)** |
+| 9b | `0x60c77556` | Screen 129 Color Creator wheel live bottom-bar label (`"01: Velvia"` / `"BW 01: Acros"`) | **Camera-tested (RAM, then flash L5)** |
+| 10–13 | `0x604ae733`, `0x604ad605`, `0x604e35d3`, `0x604d2406` | Hardware Film Grain (`0x8001` tile, Combiner 35 Fine / 36 Film) + Combiner 11/12 Bloom / Red Halation / Amber Bloom / Clarity | **Camera-tested (RAM, then flash L6d)** |
+| 14–15 | `0x604a9ff7`, `0x604ad9b7` | Job ctor Hue/Vivid pre-cache + `job[12]=1` SDRAM-pool & LV guards + Soft Focus `0x80` + Block-2 composable Grain+Bloom worklist | **Camera-tested (RAM, then flash L6d)** |
+| 16 | `0x6023fb30` | Grain-aware Noise Filter override (Fine → Low `-1`, Film → Off `-2`) | **Camera-tested (RAM, then flash L6b)** |
+| 17 | `0x604ab138` | `req_mode_hook`: keeps `REQ[8..9] = 0` for `mode == 9` so Art-Filter LUTs stay bypassed while `job[12] = 1` runs Block 2 | **Camera-tested (RAM, then flash L6b)** |
 | 18 | `0x60520b34` | `pool_gate_hook` (sec2 tail): selects TruePic VII `196.65 MB` SDRAM Pool Mode `1` (`0xa1c2baec`) for `mode == 9` once `LOOKS.BIN` is loaded; stock at boot | **Camera-tested (flash, L6a)** |
 | — | `hls_exit` (`0x603f8158`) | `ap_post`: on the first half-press after `LOOKS.BIN` loads, in Color Creator with the small pool, calls stock `api_rec_Notify_Rec_Mode_Change` once, so the 196 MB pool is in place with no Picture Mode change | **Camera-tested (flash, L6e)** |
 | 19 | `0x60c198ab` | `fw_val`: the Firmware view's Body value call; appends `" CC"` (`Body 4.1 CC`) | **Camera-tested (flash, L6f)** |
 
 ### Verification Status
-- **Offline real-ISA MN103 emulation ([`cc_profiles/verify_om_emu.mjs`](../cc_profiles/verify_om_emu.mjs)):** **`128/128 PASS`** using `om-emu` with the entire firmware mapped `K_ROM` (read-only) against unmodified official `LOOKS.BIN` v4 (`v0.36.1`) and v3 (`v0.33a`) — covering loader frames & CRC rejections, 12-sector H/S/L, 3×3 matrices, WB shifts, all 7 base curves, split toning, tone curves, Live View idempotence, EXIF, SCP/Menu & Wheel OSD, all 10 B&W linear-RGB mono presets (`R == G == B` bit-exact), hardware grain combiners 35/36, composable Grain+Bloom/Halation/Clarity combiners 11/12, grain-aware Noise Filter, the gated pool hook in both boot and post-half-press states, and SDRAM-pool / Live View fail-safe guards. `verify_stubs.mjs` and `verify_pool_hook.mjs` check the entry stubs and the pool hook against stock exhaustively.
+- **Offline real-ISA MN103 emulation ([`cc_profiles/verify_om_emu.mjs`](../cc_profiles/verify_om_emu.mjs)):** **`128/128 PASS`** using `om-emu` with the entire firmware mapped `K_ROM` (read-only) against unmodified official `LOOKS.BIN` v4 (`v0.36.1`) and v3 (`v0.33a`) — covering loader frames & CRC rejections, 12-sector H/S/L, 3×3 matrices, WB shifts, all 7 base curves, split toning, tone curves, Live View idempotence, EXIF, SCP/Menu & Wheel OSD, all 10 B&W linear-RGB mono presets (`R == G == B` bit-exact), hardware grain combiners 35/36, composable Grain+Bloom/Halation/Clarity combiners 11/12, grain-aware Noise Filter, the gated pool hook in both boot and post-half-press states, and SDRAM-pool / Live View fail-safe guards. The 128 cases include the one-shot pool switch (`ap_post`). `verify_stubs.mjs` and `verify_pool_hook.mjs` check the entry stubs (3,072 cases each) and the pool hook (133,128 cases per state) against stock; `verify_fwver.mjs` checks the Firmware screen value (7/7); `verify_plugin.mjs` checks the parked plugin layer (24/24).
+- **Flashed on the camera:** every feature group was then flashed one at a time and passed (flash ladder L3–L6f, section 4). The user patch rebuilds the L6f update byte for byte.
 - **On-device zero-flash RAM verification (real E-M5 II 4.1):** **100% of Tier 0, Tier 1, and Tier 2 verified live on real hardware** (full log and quantitative JPEG analysis in [`notes/19-caduceus-on-device-verification.md`](../notes/19-caduceus-on-device-verification.md)) — including Wheel OSD, EXIF, B&W Mono (`R == G == B`), Grain-aware NR (`0 / -1 / -2`), Hardware Fine/Film Grain, Red Halation (`CineStill800`), Amber Bloom (`Polaroid`), Clarity (`Atrophy`), and clean Live View across all modes.
 
 ---
@@ -101,10 +102,19 @@ Runtime state is strictly **5 bytes** of verified zero-reference uncached `.bss`
 ## 3. Build, Verify & Zero-Flash RAM Test
 
 ### Prerequisites
-1. Official decoded firmware binaries placed locally (gitignored — never committed):
-   - `em5ii_4.1/00_0100_40300020.decoded.bin` (E-M5 II 4.1, SHA-256 prefix `ecd9603c`, base `0x60021020`)
-   - `penf_3.1/00_0100_403a0020.decoded.bin` (PEN-F 3.1, SHA-256 prefix `a2eb1d1f`, base `0x60021020`)
-2. `mn10300-elf-as` / `mn10300-elf-ld` toolchain, Python 3.10+, and Node.js 20+.
+Only needed to change the firmware; to install it, use the [README](../README.md). Everything below is
+gitignored and stays local.
+1. The official files in `firmware/`: `OLY_E_118_4100_0000_0000.BIN` (E-M5 II 4.1, SHA-256 `c03050db…`) and
+   `OLY_E_122_3101_0000_0000.BIN` (PEN-F 3.1, `77398610…`).
+2. Their decoded blocks, made with [fishcu/oly_fw_analysis](https://github.com/fishcu/oly_fw_analysis)
+   `tools/oly_container.py --code-base 0x60021020` ([`notes/01`](../notes/01-decode-and-first-scan.md)):
+   - `em5ii_4.1/00_0100_40300020.decoded.bin` (SHA-256 prefix `ecd9603c`, base `0x60021020`)
+   - `penf_3.1/00_0100_403a0020.decoded.bin` (SHA-256 prefix `a2eb1d1f`, base `0x60021020`)
+3. Checkouts next to the sources: `om-emu/` (the MN103 emulator the checks run on) and `caduceus-ep7/`
+   (the test `LOOKS.BIN` files).
+4. For `flash_ladder.py`: the live-RAM-tested reference image `cc_profiles/build/ram_tested/00_0100_40300020.cc.patched.bin`,
+   rebuilt from commit `e5fa92b`.
+5. `mn10300-elf-as` / `mn10300-elf-ld` toolchain, Python 3.10+, and Node.js 20+.
 
 ### Assemble, Patch & Verify Offline
 ```bash

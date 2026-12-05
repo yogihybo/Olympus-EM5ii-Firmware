@@ -1,6 +1,6 @@
 # Note 24 — Automatic 196 MB pool switch after `LOOKS.BIN` loads (investigation)
 
-**Body:** E-M5 Mark II (`0x1180`), firmware 4.1. **Status:** implemented as group `autopool`, ladder step **L6e**; cleared by emulator and static checks. **RAM test part 1 (Color Creator) PASSED; part 2 (Natural) pending.**
+**Body:** E-M5 Mark II (`0x1180`), firmware 4.1. **Status:** implemented as group `autopool`, ladder step **L6e**; cleared by emulator and static checks. **RAM test PASSED (2026-12-05); flash pending.**
 
 ## Problem
 
@@ -135,4 +135,23 @@ Camera on flashed L6d, powered on in Color Creator (CineStill800), one U_SHELL s
   now skips a refused command in `--interactive` mode instead of exiting. Right after the
   half-press, `memdump M2` returned `status 0x0e00` four times before succeeding (card busy).
 
-Remaining: part 2 (Natural: pool stays `2`; marker read; Art → CC still switches).
+### RAM test result, part 2: Natural, then Art → CC (2026-12-05) — PASS
+
+Power cycle, Picture Mode Natural, one U_SHELL session.
+
+- Pre-load dumps `L1`–`L3` equal the L6d bytes. `Q1`, `Q2`, `Q3` loaded, `status 0x0000`.
+- Pool word: `N0` `2`, `N1` (after the loads) `2`, `N2` (after a half-press in Natural) **`2`**:
+  no switch outside Color Creator. Live View smooth, focus normal.
+- Art Filter → Color Creator, half-press, one shot: `N3` **`1`**, so the stock path still
+  switches. `PC050089` grain 6.08.
+- Pack pointer `0xa143c840` this boot (part 1: `0xa14a8f00`). `LOOKS.BIN` lands at a different
+  heap address each boot, so the marker window `H1` (`a14aae00`, picked from part 1's pointer)
+  missed `P+8176`. The once-per-power-on marker is therefore checked only by the emulator
+  (`verify_om_emu.mjs`), not on camera. To read it on camera: dump `B` first, copy the card,
+  then dump `P+8176` (needs a second power-on, since each power-on allows one shell session).
+- Dumps right after a shot return `status 0x0e00` (card busy) for a few seconds; `H2` failed
+  all 5 retries. Wait before dumping after a capture.
+
+**Result:** the RAM test of L6e passes. The pool switches once on the first half-press in Color
+Creator, with no visible Live View or focus cost and no hangs. It does not switch in Natural,
+and the stock Art → CC switch is unchanged. L6e is ready to flash (needs the user's go).

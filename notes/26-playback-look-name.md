@@ -198,6 +198,31 @@ caller chain as text (the code return addresses found on the stack above `GetStr
 6 hex digits each) instead of the look name. The INFO screen then shows which code asks for its
 label; the Super Control Panel shows its own chain for comparison. Trace statically from there.
 
+### Probe build (2026-12-06)
+
+- `cc_profiles/probe_pbcaller.s` (220 B), spliced by `cc_profiles/make_pb_probe.py` in place of
+  `.pbn` (all other sections checked byte-identical to `cc_stub.elf`). Probe image = L6f + probe
+  `.pbn` + the L6g GetString site jump; the table word stays 1270. Delta from L6f: 2 blocks.
+- For id 1270 with `LOOKS.BIN` loaded: snapshot at `P+7040` (`PRB1`, counter, `mdr`, entry `sp`,
+  64 stack words), label at `P+7312` = the first two image addresses on the stack other than
+  `mdr`, 7 hex digits with the leading `6` dropped (`0C2091A` = `0x60c2091a`); `?` if none. Every
+  other id, and no `LOOKS.BIN`: the L6f path.
+- `cc_profiles/verify_pb_probe.mjs`: 8/8 (label text, snapshot, stores only `P+7040..7345`,
+  registers/`mdr`/`sp` kept, one / no code word, no `LOOKS.BIN`, ids 2323 and 310 identical to L6f).
+- Staged in `cc_profiles/build/sd_ram_test_probe/` (`Q1` = probe code, `Q2` = site, identical to
+  the L6g `Q2`). On the card as `Q5` (probe code) next to the existing `Q2`.
+
+Session (one U_SHELL connection, after a half-press):
+
+```
+file memload Q5 a05f6400 512    probe code
+file memload Q2 a0bc5600 512    site -> probe (last)
+  user: playback INFO on Color Creator photos, photo of the label; then the SCP
+file memdump Z3 a1c18af0 16     pack pointer (offset 0xc)
+file memdump Z4 a140e800 720896 large pool, holds P (snapshot at P+7040)
+file memdump Z5 a15d1800 45056  mid pool, in case P is there
+```
+
 Never load 3 before 2: stock `GetString` would index its string table with `0x0cc0`, past the
 2,699 strings, and read a garbage pointer. Dump each sector before loading and compare it with
 L6f. Then do the camera checks below; power-off undoes everything.

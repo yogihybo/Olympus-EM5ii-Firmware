@@ -6,6 +6,14 @@ to the E-M5 Mark II (firmware 4.1). It reads the same `LOOKS.BIN` files the
 [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/) makes, so you can design and share looks in
 your browser.
 
+<p align="center">
+  <img src="docs/img/color_creator_selection.gif" width="480"
+       alt="Through the E-M5 Mark II viewfinder: the Color Creator dial goes from stock (Quit) to 01 Velvia, 02 Astia, 03 Classic Chrome, 04 Classic Neg and 05 Provia 400; with Vivid at -4 it shows BW 05 T-Max 100 down to BW 01 Acros; then 01 Velvia again, live view, and Velvia named in the Super Control Panel and Live Control">
+  <br>
+  <sub>Through the viewfinder: turning the Color Creator dial through the colour looks, then Vivid −4 for the
+  B&W stocks, and the chosen look named in the Super Control Panel and Live Control.</sub>
+</p>
+
 > [!WARNING]
 > **Modified camera firmware. Use at your own risk.** Every build was flashed and tested on a real E-M5 Mark II,
 > and you can always flash back to stock, but flashing modified firmware can still fail. Provided "as is", without

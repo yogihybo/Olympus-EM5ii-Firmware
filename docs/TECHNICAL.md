@@ -5,32 +5,6 @@ using it, see the [README](../README.md). Detailed research logs are in [`notes/
 
 ## Overview
 
-**How the project fits together:** the firmware is built and camera-tested here, published as a recipe of
-this project's own bytes, turned into an update file on the user's computer from the official firmware,
-and flashed. The looks themselves are data the camera reads from the card.
-
-```mermaid
-flowchart TB
-    subgraph DEV["1 · This repository: build and test"]
-        direction LR
-        SRC["cc_stub.s<br/>hooks + look engine"] --> BUILD["build.sh<br/>assemble, patch,<br/>emulator checks"] --> LADDER["flash_ladder.py checks<br/>+ camera tests (RAM, then flash),<br/>one feature at a time"] -->|"make_patch.py"| RECIPE["patch/L6f.json<br/>our bytes only"]
-    end
-
-    subgraph PC["2 · User's computer: em5ii_patch.py"]
-        direction LR
-        OLY["Official files<br/>E-M5 II 4.1 + PEN-F 3.1"] --> PATCH["check both files<br/>copy 544 B PEN-F colour code<br/>apply recipe"] --> OUT["DCOLYMP/E1184100.BIN<br/>+ restore file"]
-    end
-
-    subgraph CAM["3 · Camera"]
-        direction LR
-        FLASH["Hold OK + power on<br/>firmware flashed"] --> HALF["First half-press<br/>loads E118MOD/LOOKS.BIN"] --> SHOT["Color Creator slot = look<br/>colour, tone, grain, names"]
-    end
-
-    RECIPE --> PATCH
-    OUT --> FLASH
-    CP["Caduceus Control Panel<br/>(browser)"] -->|"LOOKS.BIN"| HALF
-```
-
 **What the firmware adds:** small hooks in the stock firmware jump to new code placed in unused space.
 The look hooks pass straight through to the stock code until `LOOKS.BIN` has loaded, and in modes other
 than Color Creator; only the `4.1 CC` Firmware screen marker is always on. Nothing on the card is ever run
@@ -61,6 +35,32 @@ flowchart LR
     POOL -.->|"hook"| GATE
     LOAD --> LOOK
     LOAD --> GATE
+```
+
+**How the project fits together:** the firmware is built and camera-tested here, published as a recipe of
+this project's own bytes, turned into an update file on the user's computer from the official firmware,
+and flashed. The looks themselves are data the camera reads from the card.
+
+```mermaid
+flowchart TB
+    subgraph DEV["1 · This repository: build and test"]
+        direction LR
+        SRC["cc_stub.s<br/>hooks + look engine"] --> BUILD["build.sh<br/>assemble, patch,<br/>emulator checks"] --> LADDER["flash_ladder.py checks<br/>+ camera tests (RAM, then flash),<br/>one feature at a time"] -->|"make_patch.py"| RECIPE["patch/L6f.json<br/>our bytes only"]
+    end
+
+    subgraph PC["2 · User's computer: em5ii_patch.py"]
+        direction LR
+        OLY["Official files<br/>E-M5 II 4.1 + PEN-F 3.1"] --> PATCH["check both files<br/>copy 544 B PEN-F colour code<br/>apply recipe"] --> OUT["DCOLYMP/E1184100.BIN<br/>+ restore file"]
+    end
+
+    subgraph CAM["3 · Camera"]
+        direction LR
+        FLASH["Hold OK + power on<br/>firmware flashed"] --> HALF["First half-press<br/>loads E118MOD/LOOKS.BIN"] --> SHOT["Color Creator slot = look<br/>colour, tone, grain, names"]
+    end
+
+    DEV -->|"recipe"| PC
+    PC -->|"update file on the SD card"| CAM
+    CP["Caduceus Control Panel<br/>(browser)"] -->|"LOOKS.BIN on the SD card"| CAM
 ```
 
 ---

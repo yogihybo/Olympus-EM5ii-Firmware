@@ -1,7 +1,7 @@
 # Note 26 — Playback info screen shows the current look, not the photo's (bug + fix plan)
 
 **Body:** E-M5 Mark II (`0x1180`), firmware 4.1. **Status:** bug confirmed on camera (2026-12-05);
-fix designed, one trace open (playback gate). Nothing built or flashed.
+fix designed from a static trace (playback-only label table). Nothing built or flashed.
 
 ## Bug
 
@@ -44,40 +44,74 @@ IFD numbers, from the stock call sites (tag in brackets):
 
 So the photo's look name is `api_play_Get_ExifTag_ASCII(1, 0x010E, 0, 0)`.
 
-**Hook 9 change (about 60–80 B):** for id 1270 / 2323, **only when the playback screen is
-drawing** (see below), read ImageDescription:
-- length 1..12 → show it (for id 2323 with the `@A07D@` prefix, as now);
-- empty, missing or longer than 12 (stock writes "OLYMPUS DIGITAL CAMERA", 22 chars) → stock
-  label "Color Creator".
+## The playback label comes from its own table (static trace, 2026-12-05)
 
-The name is the one recorded at the shot, so it stays right after `LOOKS.BIN` changes. B&W
-photos show the bare name (EXIF has no "BW " prefix); add the prefix only if UserComment is
-read too (UNDEFINED type; `api_play_dummy_Get_ExifTag_UNDEFINED` is a stub, so not that way).
+The playback detail screen does not share the SCP's label source. The chain:
 
-## Open: how the hook knows it is drawing playback
+1. `api_play_Get_StillInfo_ExifData` (`0x602e21ef`) fills the photo's info record. Its helper
+   `0x602e1836` turns maker-note PictureMode (`0x0520`, IFD 10) into a playback "colour tone"
+   code at info `+400` (jump table `0x603d205c`): 1 Vivid, 2 Natural, 3 Muted, 4 Portrait,
+   5 i-Enhance → 6, 6 e-Portrait → 21, **7 Color Creator → 22**, 8 → 25, 9–11 → 23,
+   12–14 → 24, Monotone (`0x100` bit) → 5.
+2. `Rec_View_Viewer` (debug strings `Rec_View_Viewer::Iso()`,
+   `"&this->PlayDetails.ucPicMode = %d"`) method `0x60ca8557` takes that code from object
+   `+304`, looks it up with `0x60c761f1` in a 24-entry (code, string id) table at
+   **`0x60f7a4c0`**, and stores the label id at object `+126`.
+3. Table `0x60f7a4c0` ends `(21, 114 e-Portrait)`, `(23, 2644 Underwater)`,
+   **`(22, 1270 Color Creator)` at `0x60f7a578`** (id word at **`0x60f7a57c`**). The only
+   reference to the table is `0x60ca8587`. The SCP and menus use other tables
+   (`0x60f6607c` / `0x60f68678`, icon labels; `0x60e8aa44`, read by a live-view screen with
+   UI data item 116).
+4. The label widget then calls `GetString` (`0x60bc57e0`, no range check: `a0 =
+   table[lang][id]`), where hook 9 sits.
 
-The reader keeps pointing at the last photo viewed after playback ends, so without a gate the
-SCP would show an old photo's name. Checked so far:
+English string ids were decoded from the OSD string list in block 1 (UTF-16LE, sequential;
+checked 310 Vivid, 311 Natural, 1270 Color Creator, 2323 `@A07D@Color Creator`).
 
-- **Current image handle `0x61876bec`:** rejected. It is swapped by ~40 call sites (set and
-  restore around bank/thumbnail work); one site clears it conditionally (`0x6078d8e6`). Not an
-  "in playback" flag.
-- **`GetString` callers:** 46 direct call sites, all generic label widgets
-  (`0x60bbcff8`, `0x60be3958..0x60bf63a8`, `0x60c073c9..0x60c49512`, `0x60cd932f..0x60cd9c6a`).
-  The immediate caller does not identify the screen.
-- **String-id tables holding 1270:** `0x60f6615c` and `0x60f68758` (identical (string id, value)
-  pairs, values 1..29) and four others. None is clearly playback-only.
-- **`play_rec_mode_change_notify` `0x60b3d42b`** (notes/24): calls the pool decision only;
-  no mode flag stored there.
+## Fix: a playback-only string id, resolved from the photo's EXIF
 
-**Next step: a RAM probe on the camera** (method as notes/16b, notes/19; no flash). In hook 9's
-id-1270 path, copy the first 64 B of the stack (return addresses of the screen's draw chain)
-into a ring buffer in `P` (our heap buffer, not image RAM). Open the SCP, the Picture Mode menu,
-then the playback info screen; read the buffer over U_SHELL. A return address that appears only
-for playback is the gate: compare it in the hook (stack depth fixed by the draw chain), or hook
-that playback function to set a flag in `.bss`. Then verify in the emulator, RAM-test, and flash
-as a new ladder step (hooks 8, 9 unchanged elsewhere).
+- **Data patch, 2 bytes:** the id word at `0x60f7a57c`, `1270` → a private id `PB_CC` (e.g.
+  `0x84F6`). Only the playback detail table changes; the SCP, menus and wheel keep 1270 and the
+  live-look behaviour.
+- **Hook 9, new branch (about 60–80 B):** if `id == PB_CC`, read
+  `api_play_Get_ExifTag_ASCII(1, 0x010E, 0, 0)`:
+  - length 1..12 → return it as UTF-16 (own buffer in `P`);
+  - otherwise (missing, empty, stock "OLYMPUS DIGITAL CAMERA", 22 chars) → set the id to 1270
+    and continue into stock `GetString`, so the label reads "Color Creator".
+  - `PB_CC` must never reach the stock table lookup (it has no range check).
+- **No playback gate needed:** the id only exists on the playback detail screen.
 
-**Camera checks for the fix:** playback info of a colour look, a B&W look, a slot-0 Color
-Creator photo, a Natural photo, a photo from before `LOOKS.BIN` changed; then SCP and Picture
-Mode menu still show the live look; also playback with no `LOOKS.BIN` (stock label).
+The name is the one recorded at the shot, so it stays right after `LOOKS.BIN` changes, and it
+works with no `LOOKS.BIN` on the card. B&W photos show the bare name (EXIF has no "BW " prefix);
+the prefix would need UserComment (UNDEFINED type; `api_play_dummy_Get_ExifTag_UNDEFINED` is a
+stub, so not that way).
+
+## Open checks
+
+- **Rec View.** `Rec_View_Viewer` also drives the review after a shot. If Rec View shows this
+  label, check the EXIF reader returns the new photo there and not the last played one. If it
+  doesn't, fall back to the live look when not in playback (the live settings are the photo's
+  during Rec View).
+- **Which image the reader uses** on the detail screen while scrolling (`0x61876bec` is swapped
+  by ~40 sites for bank/thumbnail work); confirm the label follows the photo shown.
+
+## Earlier gate candidates (not needed now)
+
+- **Current image handle `0x61876bec`:** not an "in playback" flag (set and restored by ~40 call
+  sites; one conditional clear at `0x6078d8e6`).
+- **`GetString` callers:** 46 generic label widgets; the caller does not identify the screen.
+- **`play_rec_mode_change_notify` `0x60b3d42b`** (notes/24): no mode flag stored.
+- A RAM probe logging the draw chain's return addresses stays the fallback if the table route
+  fails on the camera.
+
+## Next steps
+
+1. Implement: the data patch and the hook 9 branch; offline emulator cases for `PB_CC` with
+   a 1..12-char ImageDescription, the stock description, a missing tag, and plain 1270 / 2323
+   (unchanged).
+2. RAM test on the camera (notes/16b, notes/19 method), then flash as a new ladder step.
+
+**Camera checks:** playback detail of a colour look, a B&W look, a slot-0 Color Creator photo,
+a Natural photo, a photo from before `LOOKS.BIN` changed; scroll between them; Rec View with
+info on; then the SCP and Picture Mode menu still show the live look; also playback with no
+`LOOKS.BIN` on the card.

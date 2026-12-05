@@ -135,6 +135,44 @@ Three `file memload` blocks from the L6g image, **in this order**:
    all stock ids to `osd_name_hook`; nothing visible changes yet.
 3. Table word (sector `0x60f7a400`): playback starts using `0x0cc0`.
 
+**Staged 2026-12-06** (`make_ram_test_files.py --delta-base ladder/L6f --delta-target ladder/L6g
+--enable-last 0x60f7a57c`, copies in `cc_profiles/build/sd_ram_test_l6g/`; the dev card's old
+`Q1`–`Q3` backed up to `cc_profiles/build/card_backup_20261206/`). Dump names `Y4`–`Y6` (`D1`–`D3`
+and `L1`–`L3` are taken on the card). One U_SHELL session:
+
+```
+file memdump Y4 605f6400 512    (expect == V1, L6f)
+file memdump Y5 60bc5600 512    (expect == V2)
+file memdump Y6 60f7a400 512    (expect == V3)
+file memload Q1 a05f6400 512    165 B: .pbn
+file memload Q2 a0bc5600 512    4 B: GetString site -> pb_name_hook
+file memload Q3 a0f7a400 512    2 B: table word 1270 -> 0x0cc0 (last)
+```
+
+### RAM test result (2026-12-06): FAIL, wrong table
+
+- Pre-load dumps `Y4`–`Y6` = L6f. `Q1`, `Q2`, `Q3` loaded, `status 0x0000` (Q2 needed a retry).
+- **User: the playback info screen still shows the current look for every photo.** No hang.
+- Read-backs after the loads: `Y7` (cached `60f7a400`) and `Y8` (uncached `a0f7a400`) = L6g, table
+  word `0x0cc0`; `Y9` (`60bc5600`) = L6g, site jumps to `pb_name_hook`. So the loads took and the
+  CPU sees them: **the info screen does not get its label from `0x60f7a4c0`** (the static trace
+  picked a `Rec_View_Viewer` path the INFO screen does not use). Dumps kept in
+  `cc_profiles/build/live_dumps/l6g/`.
+
+Other places that hand out id 1270 (searched u16 and u32 next to other Picture Mode names):
+
+| Where | Shape | Used by |
+|---|---|---|
+| `0x60e8aa44` | u16[26] indexed by a mode code (9 = Color Creator, word at **`0x60e8aa56`**) | `0x60c208e9`: index = byte at `obj+808`, filled from UI data item 116; label set via `0x60cd8f46`. Prime candidate. |
+| `0x60fc1130` | (code, id) u32 pairs, 25 entries, CC at `0x60fc117c` | property-label descriptors `0x60fc1b70` (props `0x1f9`…, `0x1fa`…), chosen by menu item 213/214 at `0x60d13dab`: two settings banks, likely RAW Data Edit Custom. |
+| `0x60f625e6`, `0x60f8c222` | 12-B menu item records | Picture Mode menu lists |
+| `0x60f6615c`, `0x60f68758` | (code, id) u32 | SCP / icon labels (already known) |
+| `0x60efde84`, `0x60efdfec`, `0x60efe10c` | `0 ffff 7 7 4f6 ffff 7 7` | unknown widget records |
+
+The EXIF reader guards itself: it looks the handle up (`0x60b41b0b`) and returns 0 for a missing
+object, so a 0x0cc0 label reached outside playback falls back to "Color Creator" or a stale name,
+not a crash (static reading).
+
 Never load 3 before 2: stock `GetString` would index its string table with `0x0cc0`, past the
 2,699 strings, and read a garbage pointer. Dump each sector before loading and compare it with
 L6f. Then do the camera checks below; power-off undoes everything.

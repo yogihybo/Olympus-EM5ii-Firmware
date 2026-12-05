@@ -158,9 +158,10 @@ Every step is built and checked by [`cc_profiles/flash_ladder.py`](cc_profiles/f
 | L6a | gated pool hook (18) | **PASS** — stock pool at boot (incl. power-on in Color Creator); 196 MB after half-press + Picture Mode change |
 | L6b | NR override + REQ mode keeper via entry stubs in freed help strings | **PASS** — NoiseFilter 0 / −2 per look in EXIF |
 | L6c–L6d | grain/bloom pipeline (hooks 10–15) via entry stubs = full Tier 2 set | **PASS** — normal boot incl. Color Creator; CineStill800 flat-area grain 3.5× the L6b shot (6.4 vs 1.8), no-grain looks unchanged |
+| L6e | one-shot auto pool switch (stock `api_rec_Notify_Rec_Mode_Change` after `LOOKS.BIN` loads) | **PASS** — Color Creator power-on, first half-press: CineStill800 grain 6.0 with no Picture Mode change; Natural unchanged |
 | L7 | plugin layer | blocked (its code sits in the gap, which boot does not load) |
 
-The SDRAM pool hook is gated: after power-on and the first half-press, **change Picture Mode once** (e.g. away from Color Creator and back) to give grain / bloom their 196 MB pool. Until then, a Fine/Film-grain look still gets its lower noise reduction but no grain (notes/23, external review). Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).
+The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BIN` loads. Since L6e the first half-press in Color Creator makes the same call stock makes on a Picture Mode change, so grain / bloom get their 196 MB pool with no extra step (notes/24). Powering on in another mode and switching to Color Creator later uses the stock switch. Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).
 
 ### Other Planned Work
 - **Upstream Control Panel support:** Follow [`cakelesscoder/caduceus-ep7#74`](https://github.com/cakelesscoder/caduceus-ep7/pull/74) so users can select **Olympus E-M5 Mark II** directly in the shared Caduceus Control Panel and export `E118MOD/LOOKS.BIN`.

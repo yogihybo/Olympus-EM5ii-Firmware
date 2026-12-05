@@ -1,6 +1,6 @@
 # Note 24 — Automatic 196 MB pool switch after `LOOKS.BIN` loads (investigation)
 
-**Body:** E-M5 Mark II (`0x1180`), firmware 4.1. **Status:** implemented as group `autopool`, ladder step **L6e**; cleared by emulator and static checks. **RAM test PASSED (2026-12-05); flash pending.**
+**Body:** E-M5 Mark II (`0x1180`), firmware 4.1. **Status:** implemented as group `autopool`, ladder step **L6e**; cleared by emulator and static checks. **RAM test PASSED and flashed as L6e (2026-12-05): PASS on camera** (`PC050090` CineStill800 grain 6.03 after power-on + half-press; `PC050091` Natural stock).
 
 ## Problem
 

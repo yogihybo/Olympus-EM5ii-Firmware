@@ -1,7 +1,7 @@
 # Note 23 — Incremental SD-Flash Ladder for the E-M5 II Port
 
 **Body:** Olympus E-M5 Mark II (`0x1180`), firmware 4.1. "Caduceus" = our E-M5 II port.
-**Branch:** `sd-patch-loader` · **Status:** L0–L6d **flashed and PASSED on the camera** (L6c folded
+**Branch:** `sd-patch-loader` · **Status:** L0–L6e **flashed and PASSED on the camera** (L6c folded
 into L6d, see the camera log); L7 blocked. Each flash needs an explicit go-ahead.
 
 Tool: [`cc_profiles/flash_ladder.py`](../cc_profiles/flash_ladder.py) (verify-only by default),
@@ -88,7 +88,7 @@ Code caves are written from L3 on, but cave code only runs once a hook site jump
 | L6b | As L6a; then EXIF `NoiseFilter` (makernote `0x0527`): Slot 1 Velvia → 0, Slot 4 Classic Neg (Fine) → −1, Slot 14 CineStill800 (Film) → −2. |
 | L6c | As L6b, booting in Color Creator; LV never freezes on grain/bloom looks (14, 27, 29); captures complete; full-res grain visible on Fine/Film looks. |
 | L6d | As L6c; bloom / halation / clarity visible (14 CineStill800, 27 Polaroid, 29 Atrophy); B&W Acros `R == G == B`. Matches the notes/19 RAM results. |
-| L6e | As L6d, plus: Color Creator power-on, first half-press gives pool `1` and grain with no Art Filter round trip; Natural power-on stays pool `2`; Art → CC still switches. Live View smooth, focus normal, no hangs. |
+| L6e | As L6d, plus: Color Creator power-on, first half-press gives pool `1` and grain with no Art Filter round trip; Natural power-on stays pool `2`; Art → CC still switches. Live View smooth, focus normal, no hangs. **Flashed 2026-12-05: PASS** — power-on in Color Creator, half-press, `PC050090` CineStill800 grain 6.03 (no Art round trip); `PC050091` Natural: stock, no look, grain 0.70. |
 | L7 | Blocked. |
 
 ## Camera log

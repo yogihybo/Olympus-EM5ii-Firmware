@@ -19,6 +19,10 @@ your browser.
   checked with real photos: looks, grain, bloom and halation, the B&W stocks, on-screen names, EXIF, and the way
   back to stock. Each feature was added and camera-tested on its own before the next was added. The builder only
   produces that exact tested firmware, byte for byte.
+- **Picked with Color Creator:** the E-M5 Mark II has no PEN-F-style colour profile slots, so the looks use
+  Color Creator, the camera's own colour control. Its colour dial already has 30 positions, an on-screen
+  wheel and a live preview, so no new menus are needed and every other mode is left alone
+  ([why](docs/TECHNICAL.md#why-color-creator-is-the-look-selector)).
 - **Color Creator slots 1–29 are film looks:** Velvia, Astia, Classic Chrome, Classic Neg, Portra 400,
   CineStill 800, Polaroid and more (the 29 colour looks in Caduceus Standard 1.3). Slot 0 stays stock Color Creator.
 - **10 B&W film stocks:** turn Vivid all the way down (−4) and slots 1–10 become Acros, Tri-X 400, HP5 Plus,

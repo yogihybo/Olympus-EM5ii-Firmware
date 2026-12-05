@@ -47,6 +47,26 @@ and flashed. The looks themselves are data the camera reads from the card.
 
 The E-M5 Mark II (TruePic VII) predates the PEN-F / E-P7 `COLOR 1–4` picture modes, **but** shares the same underlying 12-sector TruePic colour hardware (`COLOR_TABLE` at `0x60620f14` is byte-identical to PEN-F 3.1) and the same 3×3 colour matrix, WB, Soft Focus, and grain combiner pipelines.
 
+### Why Color Creator Is the Look Selector
+
+Upstream Caduceus puts looks in the E-P7's **COLOR 1–4 Color Profile** slots. The E-M5 Mark II has no
+Color Profile modes, so the port needs another control that already exists on the camera
+([`notes/13`](../notes/13-live-picker-tier2-feasibility.md)). **Color Creator** (picture mode 9) is the
+natural one:
+
+- **It drives the same colour hardware.** Color Creator is the E-M5 II's only built-in colour editor, and
+  its settings go through the same 12-sector selector (hook 3) that the looks need. Hooking it means
+  replacing what Color Creator writes, not adding a new path through the pipeline.
+- **Its controls are already a selector.** The Color dial has 30 positions: position 0 stays stock Color
+  Creator and positions 1–29 hold the 29 colour looks of a Caduceus pack, exactly. Turning Vivid to its
+  lowest step (−4) gives a second bank for the 10 B&W stocks. It has its own button (`Fn2`), a live
+  preview, an on-screen wheel (hook 9b adds the look name), and the camera already saves the position.
+- **No new menus or screens.** A new editor would need new code in the camera's separate screen (OSD)
+  firmware component, which this project never touches, and new storage for settings. Using Color Creator
+  keeps every change in the main firmware and the user's choice in the camera's own settings.
+- **Nothing else is taken away.** Stock Color Creator stays at position 0, and every other picture mode
+  and Art Filter is left alone.
+
 ### How It Works on the Camera (`Color Creator` Dial, `Fn2`)
 - **Colour Mode (`Vivid = -3..+3`, default `0`):**
   - **Slot `0`:** **100% stock Color Creator** (never lost).

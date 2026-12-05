@@ -1,8 +1,8 @@
 # Note 23 — Incremental SD-Flash Ladder for the E-M5 II Port
 
 **Body:** Olympus E-M5 Mark II (`0x1180`), firmware 4.1. "Caduceus" = our E-M5 II port.
-**Branch:** `sd-patch-loader` · **Status:** L0–L6e **flashed and PASSED on the camera** (L6c folded
-into L6d, see the camera log); L7 blocked. Each flash needs an explicit go-ahead.
+**Branch:** `sd-patch-loader` · **Status:** L0–L6e **flashed and PASSED on the camera**; L6e is the current complete build (L6c folded
+into L6d, see the camera log); L7 (plugin layer) parked. Each flash needs an explicit go-ahead.
 
 Tool: [`cc_profiles/flash_ladder.py`](../cc_profiles/flash_ladder.py) (verify-only by default),
 [`cc_profiles/verify_updater.mjs`](../cc_profiles/verify_updater.mjs) (the camera's own updater
@@ -41,7 +41,7 @@ partitions are never touched, notes/11). "Before first half-press" = code that r
 | L6c | + **job ctor, grain alloc, worklists** (hooks 14, 10, 11, 15) via entry stubs | stubs: stock until `LOOKS.BIN` loads | — | `2cc5d95acc857ba8…` |
 | L6d | + **grain selector, combiner** (hooks 12, 13) via entry stubs = full Tier 2 set | stubs: stock until `LOOKS.BIN` loads | — | `ddeded0cad3e0fd0…` |
 | L6e | + **one-shot auto pool switch** (`autopool`, notes/24): stock `api_rec_Notify_Rec_Mode_Change` on the first half-press after `LOOKS.BIN` loads, Color Creator only. RAM test PASS 2026-12-05 | `ap_post` per HLS event: event/pointer test only until `LOOKS.BIN` loads | — | `cc4a760901005754…` |
-| L7 | + **plugin layer** — **BLOCKED** (gap not boot-loaded, L1b); `flash_ladder.py` refuses to emit it | `pl_post` per HLS event | — | `7b31c18bb38bbf7e…` |
+| L7 | + **plugin layer** — **PARKED 2026-12-05** (no user-visible feature yet; also blocked: gap not boot-loaded, L1b, so `.plug` must move first); `flash_ladder.py` refuses to emit it | `pl_post` per HLS event | — | `7b31c18bb38bbf7e…` |
 
 Code caves are written from L3 on, but cave code only runs once a hook site jumps in. In L3–L6,
 `hls_exit` is rewritten to `jmp HLS_RESUME`, so the plugin layer is unreachable until L7.
@@ -89,7 +89,7 @@ Code caves are written from L3 on, but cave code only runs once a hook site jump
 | L6c | As L6b, booting in Color Creator; LV never freezes on grain/bloom looks (14, 27, 29); captures complete; full-res grain visible on Fine/Film looks. |
 | L6d | As L6c; bloom / halation / clarity visible (14 CineStill800, 27 Polaroid, 29 Atrophy); B&W Acros `R == G == B`. Matches the notes/19 RAM results. |
 | L6e | As L6d, plus: Color Creator power-on, first half-press gives pool `1` and grain with no Art Filter round trip; Natural power-on stays pool `2`; Art → CC still switches. Live View smooth, focus normal, no hangs. **Flashed 2026-12-05: PASS** — power-on in Color Creator, half-press, `PC050090` CineStill800 grain 6.03 (no Art round trip); `PC050091` Natural: stock, no look, grain 0.70. |
-| L7 | Blocked. |
+| L7 | Parked (see below). |
 
 ## Camera log
 
@@ -282,7 +282,7 @@ the gap again, under the L0 file name `E1184100.BIN`:
 | present | absent | writes work; gap not loaded, so `.plug` must move into loaded space |
 | absent | absent | patched packages are not being written: stop and investigate the updater path |
 
-**L7 (plugin layer) is blocked**: L1b proved the gap is not boot-loaded, so `.plug` must be relocated.
+**L7 (plugin layer) is parked (2026-12-05).** It adds no visible feature today: the API has one call (`api_prop_get`) and no image hook, and the only plugin is the notes/22 "hello" test. Everything visible ships in L6e, the current complete build. To revive it: move `.plug` (388 B) out of the gap (L1b proved the gap is not boot-loaded), for example to the 651 B left after `.ap` in the reclaimed `avm` string (`0x605f6435..0x605f66c0`), then re-run the emulator suites, a RAM test and a flash. Only worth it once a real plugin needs an image hook and a larger API.
 L3–L6 use only section free tails (`T0`–`T5` proven loaded) and are unaffected.
 
 Stock firmware backups (gitignored): `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` in the main

@@ -116,7 +116,7 @@ STEPS = [
      "+ one-shot auto pool switch (notes/24): stock api_rec_Notify_Rec_Mode_Change after LOOKS.BIN loads",
      "ap_post on every HLS event: event/pointer test only until LOOKS.BIN loads"),
     ("L6f", "code", "core,tone,ui,pool,nrreq,jobwl,comb,autopool,fwver",
-     "+ custom-firmware marker: Setup > Firmware Body value \"4.1 Caduceus\" (fw_val on the view's setter call)",
+     "+ custom-firmware marker: Setup > Firmware Body value \"4.1 CC\" (fw_val on the view's setter call)",
      "nothing new: fw_val runs only when the Firmware screen is drawn"),
     ("L7", "code", "core,tone,ui,pool,nrreq,jobwl,comb,autopool,fwver,plug",
      "+ plugin layer [PARKED; also BLOCKED: .plug sits in the gap, which boot never loads (L1b)]",

@@ -41,7 +41,7 @@ STUB_GROUPS = {"nrreq", "jobwl", "comb"}
 # One-shot automatic pool switch (notes/24): .ap after .stub3 in the reclaimed avm string
 AP_BASE = 0x605F63D0
 # Custom-firmware marker (ladder L6f): Setup > Firmware shows the Body value as
-# "4.1 Caduceus". The Firmware view 0x60c1964f sets each value with
+# "4.1 CC" (value box: 6 characters max). The Firmware view 0x60c1964f sets each value with
 # `call TEXT_SETTER(0x60bf4071),[d2,d3,a2,a3],24`; the Body call (a1 = GUI
 # block + 300) is redirected to fw_val (.fwv, end of the reclaimed avm string)
 # with frame 88. Same method as upstream patches/fw_version (v0.15 suffix form).
@@ -208,7 +208,7 @@ HOOK_GROUPS = {
     "jobwl": ("job_init", "gr_alloc", "gr_wl", "gr_wl2"),                # hooks 14, 10, 11, 15
     "comb":  ("gr_sel", "gr_comb"),                                      # hooks 12, 13
     "autopool": (),   # no new site: hls_exit -> ap_post (build rewrite), ladder L6e
-    "fwver":  ("fw_val",),  # Firmware screen Body value "4.1 Caduceus", ladder L6f
+    "fwver":  ("fw_val",),  # Firmware screen Body value "4.1 CC", ladder L6f
     "plug":  (),
 }
 # Canary (ladder L1b, notes/23): data-only markers, no code at all. One in the

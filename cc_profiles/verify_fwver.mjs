@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: Apache-2.0
 // Real-ISA om-emu check of fw_val (cc_stub.s .fwv, ladder L6f): the Firmware
-// view's Body value call (0x60c198ab) must hand the text setter "<value> Caduceus"
+// view's Body value call (0x60c198ab) must hand the text setter "<value> CC"
 // for a non-empty value, pass an empty or null value through unchanged, keep
 // a0 (widget), and return to the view with d2/d3/a2/a3 and SP intact. The image
 // is mapped READ-ONLY, so any store into it faults the run.
@@ -69,9 +69,9 @@ const site = IMG.subarray(SITE - BASE, SITE - BASE + 7);
 check('site is call fw_val,[d2,d3,a2,a3],88', site[0] === 0xdd && site[5] === 0xf0 && site[6] === 88, Buffer.from(site).toString('hex'));
 const W = (s) => [...s].map((c) => c.charCodeAt(0));
 for (const [name, field, want] of [
-  ['"4.1" -> "4.1 Caduceus"', W('4.1'), '4.1 Caduceus'],
-  ['"10.1" (4 wchars, no NUL) -> "10.1 Caduceus"', W('10.1'), '10.1 Caduceus'],
-  ['"1.0" -> "1.0 Caduceus"', W('1.0'), '1.0 Caduceus'],
+  ['"4.1" -> "4.1 CC"', W('4.1'), '4.1 CC'],
+  ['"10.1" (4 wchars, no NUL) -> "10.1 CC"', W('10.1'), '10.1 CC'],
+  ['"1.0" -> "1.0 CC"', W('1.0'), '1.0 CC'],
   ['empty value passes through', [], ''],
 ]) {
   const r = run(field);

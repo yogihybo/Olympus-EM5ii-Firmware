@@ -2937,7 +2937,7 @@ ap_end:
 
 /*
  * fw_val (ladder L6f, group fwver): Setup > Firmware shows the Body value as
- * "4.1 Caduceus". The Firmware view 0x60c1964f sets each value with
+ * "4.1 CC" (the value box shows at most 6 characters; camera, L6f RAM test). The Firmware view 0x60c1964f sets each value with
  * `call TEXT_SETTER,[d2,d3,a2,a3],24` (a0 widget, a1 wide string). The Body
  * call (0x60c198ab, a1 = GUI block + 300, "%X.%X", <= 4 wchars) is redirected
  * here with frame 88: 16 B regs + (0,sp) return slot + 64-B buffer at sp+4.
@@ -2978,5 +2978,5 @@ fw_val:
 	ret	[d2,d3,a2,a3],FV_FRAME
 	.balign	2
 fv_sfx:
-	.short	' ','C','a','d','u','c','e','u','s',0
+	.short	' ','C','C',0               /* value box shows 6 chars: "4.1 CC" */
 fw_val_end:

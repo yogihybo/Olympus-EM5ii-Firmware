@@ -115,10 +115,10 @@ STEPS = [
     ("L6e", "code", "core,tone,ui,pool,nrreq,jobwl,comb,autopool",
      "+ one-shot auto pool switch (notes/24): stock api_rec_Notify_Rec_Mode_Change after LOOKS.BIN loads",
      "ap_post on every HLS event: event/pointer test only until LOOKS.BIN loads"),
-    ("L6f", "code", "core,tone,ui,pool,nrreq,jobwl,comb,autopool,fwlabel",
-     "+ custom-firmware marker: Setup > Firmware Body label -> \"Caduceus\" (data only, 17 B)",
-     "nothing new: read only when the Firmware screen is opened"),
-    ("L7", "code", "core,tone,ui,pool,nrreq,jobwl,comb,autopool,fwlabel,plug",
+    ("L6f", "code", "core,tone,ui,pool,nrreq,jobwl,comb,autopool,fwver",
+     "+ custom-firmware marker: Setup > Firmware Body value \"4.1 Caduceus\" (fw_val on the view's setter call)",
+     "nothing new: fw_val runs only when the Firmware screen is drawn"),
+    ("L7", "code", "core,tone,ui,pool,nrreq,jobwl,comb,autopool,fwver,plug",
      "+ plugin layer [PARKED; also BLOCKED: .plug sits in the gap, which boot never loads (L1b)]",
      "pl_post gate on every HLS event"),
 ]
@@ -172,7 +172,8 @@ HOOK_SITES = {"hls": (0x606CD4A8, "hls_hook"), "cc_jtab": (0x6062CBE0, "cc_chrom
               "gr_wl": (0x604AD605, "gr_wl_hook"), "gr_sel": (0x604E35D3, "gr_sel_hook"),
               "gr_comb": (0x604D2406, "gr_comb_hook"), "job_init": (0x604A9FF7, "job_init_hook"),
               "gr_wl2": (0x604AD9B7, "gr_wl2_hook"), "nr_get": (0x6023FB30, "nr_get_hook"),
-              "req_mode": (0x604AB138, "req_mode_hook"), "pool_mode": (0x60520B34, "pool_gate_hook")}
+              "req_mode": (0x604AB138, "req_mode_hook"), "pool_mode": (0x60520B34, "pool_gate_hook"),
+              "fw_val": (0x60C198AB, "fw_val")}
 # Documented exception: the EXIF writer runs only at capture, after boot has
 # loaded every section; camera-proven in L5.
 LOAD_ORDER_EXCEPT = {"exif"}
@@ -188,7 +189,7 @@ def load_index(addr):
 def site_target(payload, site):
     """Where the patched site actually transfers to (jmp d32, or the jump-table word)."""
     o = site - BASE
-    if payload[o] == 0xDC:
+    if payload[o] in (0xDC, 0xDD):     # jmp d32 / call d32
         return (site + int.from_bytes(payload[o + 1:o + 5], "little", signed=True)) & 0xFFFFFFFF
     return int.from_bytes(payload[o:o + 4], "little")
 
@@ -309,8 +310,8 @@ def main() -> int:
                 if "autopool" in man["groups"]:     # hls_exit: jmp HLS_RESUME -> jmp ap_post (5 B)
                     he = int(man["symbols"]["hls_exit"], 16)
                     extra.append((he, he + 5, "hls_exit"))
-                if "fwlabel" in man["groups"]:      # Body label descriptor (text is in the .stub3 window)
-                    extra.append((bp.FW_DESC, bp.FW_DESC + 8, "fw_desc"))
+                if "fwver" in man["groups"]:        # Firmware view Body setter call (.fwv is in the .stub3 window)
+                    extra.append((bp.FV_HOOK, bp.FV_HOOK + len(bp.FV_ORIG), "fw_val"))
                 stray, touched = ram_delta_audit(payload, ram, stock, extra)
                 chk("every changed byte equals the live-RAM-tested image, except the known windows",
                     not stray, (f"windows changed: {','.join(sorted(touched)) or 'none'}" if not stray

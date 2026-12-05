@@ -70,6 +70,7 @@ POOL_MODE_ART     = 0x60520b6c;  /* mov 1,d0 -> 0x6053240b(1) 196 MB Art pool   
 POOL_MODE_NEXT    = 0x60520b3c;  /* movbu (4,sp),d3 after cmp 67,a3 in 0x6052090d */
 SDRAM_POOL_MODE   = 0xa1c2baec;  /* u16 live SDRAM pool mode (0=off, 1=196MB, 2=74MB) */
 API_REC_NOTIFY_MODE = 0x602e7599; /* api_rec_Notify_Rec_Mode_Change: print, then pool wrapper 0x6052060d [],4 */
+TEXT_SETTER       = 0x60bf4071; /* widget text setter: a0 widget, a1 wide string; heap-copies; [d2,d3,a2,a3],24 */
 
 COLOR_TABLE       = 0x60620f14;  /* 3,028-byte PEN-F-identical COLOR table       */
 SAT_GAIN_HALFWORD = 0x60621ae4;  /* COLOR_TABLE + 3024 (0xbd0) == 0x0fff         */
@@ -90,6 +91,7 @@ BSS_PACK_PTR_HI   = 0xa1c18aff;  /* top byte of pack_ptr: 0 at boot, 0xa1.. once
 STUB3_BASE        = 0x605f62f0;
 STUB2_BASE        = 0x603b9e84;
 AP_BASE           = 0x605f63d0;  /* .ap after .stub3 in the same reclaimed avm help string (notes/24) */
+FV_BASE           = 0x605f6660;  /* .fwv (Firmware screen Body value suffix) near the end of the same string */
 POOL_BASE         = 0x6068f790;  /* sec2 free tail: 0x6068f790..0x6068f800 (112 B), same section as the pool site */
 
 BLOB_BASE         = 0x603f8128;  /* sec1 free tail: 0x603f8128..0x603f8800 (1752 B) */
@@ -120,7 +122,10 @@ SECTIONS
   ASSERT(. <= AP_BASE, ".stub3 runs into .ap")
   . = AP_BASE;
   .ap : { *(.ap) }
-  ASSERT(. <= 0x605f66c0, ".ap overflows the reclaimed avm help string")
+  ASSERT(. <= FV_BASE, ".ap runs into .fwv")
+  . = FV_BASE;
+  .fwv : { *(.fwv) }
+  ASSERT(. <= 0x605f66c0, ".fwv overflows the reclaimed avm help string")
   . = STUB2_BASE;
   .stub2 : { *(.stub2) }
   ASSERT(. <= 0x603b9ee0, ".stub2 overflows the reclaimed api help string")

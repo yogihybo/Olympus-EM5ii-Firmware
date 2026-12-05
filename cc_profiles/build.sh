@@ -34,6 +34,7 @@ node cc_profiles/verify_om_emu.mjs
 echo "== plugin layer: build hello PLUGIN.BIN + verify loader with the image mapped read-only =="
 bash plugin/build.sh
 node cc_profiles/verify_plugin.mjs
+node cc_profiles/verify_fwver.mjs
 
 echo "== entry stubs + gated pool hook: stock-equivalent before LOOKS.BIN, real hooks after =="
 node cc_profiles/verify_stubs.mjs

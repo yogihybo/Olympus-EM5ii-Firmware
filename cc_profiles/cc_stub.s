@@ -2934,3 +2934,49 @@ ap_run:
 	call	API_REC_NOTIFY_MODE,[],4     /* exact stock call form */
 1:	ret	[d2,d3,a2,a3],0x20
 ap_end:
+
+/*
+ * fw_val (ladder L6f, group fwver): Setup > Firmware shows the Body value as
+ * "4.1 Caduceus". The Firmware view 0x60c1964f sets each value with
+ * `call TEXT_SETTER,[d2,d3,a2,a3],24` (a0 widget, a1 wide string). The Body
+ * call (0x60c198ab, a1 = GUI block + 300, "%X.%X", <= 4 wchars) is redirected
+ * here with frame 88: 16 B regs + (0,sp) return slot + 64-B buffer at sp+4.
+ * The setter heap-copies any length (wcslen 0x60bb4168, alloc, memcpy), so a
+ * stack buffer is enough. An empty or null value passes through unchanged.
+ * Only d0/d1/a1/a2/a3/d2 are touched; a0 (widget) goes to the setter as is.
+ */
+	.equ	FV_FRAME, 88
+	.section .fwv,"ax"
+	.global fw_val, fw_val_end
+fw_val:
+	cmp	0,a1
+	beq	9f
+	movhu	(a1),d0
+	cmp	0,d0
+	beq	9f
+	mov	sp,a2
+	add	4,a2                         /* dst = buffer */
+	mov	a2,a3                        /* keep its start */
+	mov	4,d2                         /* field holds at most 4 wchars */
+1:	movhu	(a1),d0
+	cmp	0,d0
+	beq	2f
+	movhu	d0,(a2)
+	add	2,a1
+	add	2,a2
+	add	-1,d2
+	bne	1b
+2:	mov	fv_sfx,a1
+3:	movhu	(a1),d0
+	movhu	d0,(a2)
+	add	2,a1
+	add	2,a2
+	cmp	0,d0
+	bne	3b                           /* copies the NUL too */
+	mov	a3,a1
+9:	call	TEXT_SETTER,[d2,d3,a2,a3],24
+	ret	[d2,d3,a2,a3],FV_FRAME
+	.balign	2
+fv_sfx:
+	.short	' ','C','a','d','u','c','e','u','s',0
+fw_val_end:

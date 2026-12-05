@@ -1,7 +1,7 @@
 # 03 — PEN-F twin results (2026-12-01)
 
 PEN-F 3.1 (`OLY_E_122_3101_0000_0000.BIN`, v3101, 2020/1/28) downloaded from OM's
-official server into `Dropbox/Personal/`, decoded → block-0 SHA `a2eb1d1f…` (verified).
+official server into `firmware/`, decoded → block-0 SHA `a2eb1d1f…` (verified).
 With it, the full twin toolchain runs. All scripts' built-in assertions pass.
 
 ## Resolved E-M5 II addresses (PEN-F twin, verified)
@@ -46,6 +46,6 @@ pieces still need:
 - Confirm section 1 loads before section 2; confirm mode-5 (i-Enhance) identity.
 
 ## Inputs now on disk
-- `Dropbox/Personal/OLY_E_118_4100_0000_0000.BIN` (E-M5 II 4.1) + decoded `em5ii_4.1/`
-- `Dropbox/Personal/OLY_E_122_3101_0000_0000.BIN` (PEN-F 3.1) + decoded `penf_3.1/`
+- `firmware/OLY_E_118_4100_0000_0000.BIN` (E-M5 II 4.1) + decoded `em5ii_4.1/`
+- `firmware/OLY_E_122_3101_0000_0000.BIN` (PEN-F 3.1) + decoded `penf_3.1/`
 - Both decoded block-0s copied to `em5ii-fw/fw/{em5ii_4.1,penf_3.1}/` for the tools.

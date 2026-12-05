@@ -2,7 +2,7 @@
 
 **Body:** Olympus E-M5 Mark II (`0x1180`), firmware 4.1. "Caduceus" in this repo means **our
 E-M5 II port** of the upstream E-P7 project, never E-P7 firmware.
-**Branch:** `sd-patch-loader` · **Status:** plugin layer om-emu verified (port 120/120, plugin
+**Branch:** developed on `sd-patch-loader`, merged into `main` 2026-12-05 (archived as `archive/sd-patch-loader`) · **Status:** plugin layer om-emu verified (port 120/120, plugin
 layer 24/24) **and run live on the E-M5 II in volatile RAM (2026-12-04, all checks PASS)**.
 Nothing flashable emitted.
 

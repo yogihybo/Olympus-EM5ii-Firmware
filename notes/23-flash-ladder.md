@@ -1,7 +1,7 @@
 # Note 23 — Incremental SD-Flash Ladder for the E-M5 II Port
 
 **Body:** Olympus E-M5 Mark II (`0x1180`), firmware 4.1. "Caduceus" = our E-M5 II port.
-**Branch:** `sd-patch-loader` · **Status:** L0–L6f **flashed and PASSED on the camera**; L6f is the current complete build (L6c folded
+**Branch:** developed on `sd-patch-loader`, merged into `main` 2026-12-05 (archived as `archive/sd-patch-loader`) · **Status:** L0–L6f **flashed and PASSED on the camera**; L6f is the current complete build (L6c folded
 into L6d, see the camera log); L7 (plugin layer) parked. Each flash needs an explicit go-ahead.
 
 Tool: [`cc_profiles/flash_ladder.py`](../cc_profiles/flash_ladder.py) (verify-only by default),

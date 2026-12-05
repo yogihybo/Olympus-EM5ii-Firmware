@@ -21,6 +21,13 @@ your browser.
   Pan F 50, T-Max 100, SFX 200, Delta 3200, Red Contrast, Sepia Print and Cyanotype.
 - **Real in-camera rendering:** per-colour hue/saturation/lightness, white balance shift, colour matrix, tone curve,
   split toning, film grain, bloom, halation and clarity, all done by the camera's own image processor in the JPEG.
+- **A PEN-F colour engine back-ported to the E-M5 Mark II:** the PEN-F's Color Profile Control sets saturation
+  separately for 12 colour ranges. The E-M5 Mark II has the same colour hardware, but Olympus left out the code
+  that builds those per-colour settings. This firmware adds it back: the PEN-F 3.1 colour-table builder (504 bytes)
+  and its saturation gain table (40 bytes), copied from the official PEN-F firmware on your own computer when you
+  build the update. Each look uses it for its per-colour saturation, and Caduceus's per-colour hue and lightness are
+  applied on top. It runs inside the looks; there is no separate PEN-F menu. This is why the install needs the
+  PEN-F firmware file too.
 - **Look names on screen and in the photo:** the Color Creator wheel shows "01: Velvia"; the Super Control Panel and
   the Picture Mode menu show the look; JPEGs record it in EXIF.
 - **Nothing else changes:** all stock Picture Modes and Art Filters are untouched. *Setup › Firmware* shows

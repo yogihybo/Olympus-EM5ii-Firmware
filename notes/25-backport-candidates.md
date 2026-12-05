@@ -78,7 +78,23 @@ No OM firmware is on disk here; this is from upstream's `docs/BODIES.md`, `OM3_N
 - **Ideas worth reimplementing, from the family ports:**
   - E-M1 Mark II port (emudojo): **focus stacking on every lens**, i.e. the allowlist removed. Directly relevant to
     B1 if the E-M5 II's stacking turns out to be lens-gated.
-  - E-M10 Mark I port (Meghnus): 60-minute video limit (same idea as B2).
+  - E-M10 Mark I port (Meghnus, [om10mi-mods](https://github.com/Meghnus/om10mi-mods), Apache-2.0, v94): 60-minute
+    video limit (same idea as B2), and an **on-camera PEN-F-style colour wheel**
+    ([guide](https://github.com/Meghnus/om10mi-mods/blob/main/docs/GUIDE-COLOR-WHEEL.md), reviewed 2026-12-06). The
+    E-M10 I is the E-M5 II's generation (TruePic VII), so it is the closest precedent; its addresses do not transfer
+    (notes/06). For future consideration:
+    - **On-camera sector editor.** 12 sectors × H/S/L −7..+7, edited with the dials, live view matching the JPEG,
+      kept after power-off. They put it on the ART dial position (art filters then only via the menu). For us: "tweak
+      the current look's sectors" or a user slot inside Color Creator, keeping ART. Cost: new key handling and
+      drawing, a persistent-settings write (never done here; the riskiest part), and code space (all caves are full,
+      0–4 B free).
+    - **Key hint on the editor screen**, drawn with the screen's own draw call on layer 1 and its palette
+      (their `docs/DEVELOPMENT.md`). Same technique could label our Color Creator wheel.
+    - **Status line in the mode guide** ("COLOR WHEEL / RECIPE ON or EMPTY"). Ours could show the pack name or
+      "no LOOKS.BIN" for Color Creator.
+    - **Limits they report that may apply to us, to check on camera:** very dark and very pale pixels in a hard-pushed
+      sector spread into neighbouring colours (sector HSL in general); and after RAW Data Edit the recipe only
+      applies after a key press. Our looks have not been tested through RAW Data Edit.
   - OM-5 Mark II port (xulfr): Live ND32/64; upstream's E-P7 version averages Multiple Exposure frames (early alpha).
     The E-M5 II has Multiple Exposure; hard.
   - OM-3 port (androidfanman): Art Effects in live view, look names drawn as pictures, value labels per sector.

@@ -1,6 +1,6 @@
 # Note 26 — Playback info screen shows the current look, not the photo's (bug + fix plan)
 
-**Body:** E-M5 Mark II (`0x1180`), firmware 4.1. **Status (2026-12-06): fix v2 RAM-tested PASS on the camera, not yet flashed.** Bug confirmed on camera (2026-12-05);
+**Body:** E-M5 Mark II (`0x1180`), firmware 4.1. **Status (2026-12-06): fixed. L6g (v2) RAM-tested and flashed: PASS** (Firmware shows 4.1 CC; playback INFO shows each photo's look). Bug confirmed on camera (2026-12-05);
 fix built as ladder step **L6g** (group `pbname`) and cleared by emulator and static checks
 (2026-12-05); retargeted to the picmode immediate after two failed RAM tests (2026-12-06).
 

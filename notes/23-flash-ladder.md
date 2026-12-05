@@ -40,7 +40,8 @@ partitions are never touched, notes/11). "Before first half-press" = code that r
 | L6b | + **NR override, REQ mode keeper** (hooks 16, 17) via entry stubs | stubs: one bit test, stock until `LOOKS.BIN` loads | — | `d42c8641772a0161…` |
 | L6c | + **job ctor, grain alloc, worklists** (hooks 14, 10, 11, 15) via entry stubs | stubs: stock until `LOOKS.BIN` loads | — | `2cc5d95acc857ba8…` |
 | L6d | + **grain selector, combiner** (hooks 12, 13) via entry stubs = full Tier 2 set | stubs: stock until `LOOKS.BIN` loads | — | `ddeded0cad3e0fd0…` |
-| L7 | + **plugin layer** — **BLOCKED** (gap not boot-loaded, L1b); `flash_ladder.py` refuses to emit it | `pl_post` per HLS event | 6,282 | `2c9fd91e9b94231b…` |
+| L6e | + **one-shot auto pool switch** (`autopool`, notes/24): stock `api_rec_Notify_Rec_Mode_Change` on the first half-press after `LOOKS.BIN` loads, Color Creator only. RAM test PASS 2026-12-05 | `ap_post` per HLS event: event/pointer test only until `LOOKS.BIN` loads | — | `cc4a760901005754…` |
+| L7 | + **plugin layer** — **BLOCKED** (gap not boot-loaded, L1b); `flash_ladder.py` refuses to emit it | `pl_post` per HLS event | — | `7b31c18bb38bbf7e…` |
 
 Code caves are written from L3 on, but cave code only runs once a hook site jumps in. In L3–L6,
 `hls_exit` is rewritten to `jmp HLS_RESUME`, so the plugin layer is unreachable until L7.
@@ -87,6 +88,7 @@ Code caves are written from L3 on, but cave code only runs once a hook site jump
 | L6b | As L6a; then EXIF `NoiseFilter` (makernote `0x0527`): Slot 1 Velvia → 0, Slot 4 Classic Neg (Fine) → −1, Slot 14 CineStill800 (Film) → −2. |
 | L6c | As L6b, booting in Color Creator; LV never freezes on grain/bloom looks (14, 27, 29); captures complete; full-res grain visible on Fine/Film looks. |
 | L6d | As L6c; bloom / halation / clarity visible (14 CineStill800, 27 Polaroid, 29 Atrophy); B&W Acros `R == G == B`. Matches the notes/19 RAM results. |
+| L6e | As L6d, plus: Color Creator power-on, first half-press gives pool `1` and grain with no Art Filter round trip; Natural power-on stays pool `2`; Art → CC still switches. Live View smooth, focus normal, no hangs. |
 | L7 | Blocked. |
 
 ## Camera log

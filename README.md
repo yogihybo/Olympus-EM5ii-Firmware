@@ -156,7 +156,8 @@ Every step is built and checked by [`cc_profiles/flash_ladder.py`](cc_profiles/f
 | L5 | UI/EXIF (hooks 8, 9, 9b) | **PASS** — look names in EXIF, wheel, SCP and menus |
 | L6 | pipeline (hooks 10–17), original | **FAIL** — Live View hang at boot (hooks jumped into later-loaded sections); **recovered to stock via SD** |
 | L6a | gated pool hook (18) | **PASS** — stock pool at boot (incl. power-on in Color Creator); 196 MB after half-press + Picture Mode change |
-| L6b–L6d | pipeline hooks via entry stubs in freed help strings | cleared offline; next on camera |
+| L6b | NR override + REQ mode keeper via entry stubs in freed help strings | **PASS** — NoiseFilter 0 / −2 per look in EXIF |
+| L6c–L6d | grain/bloom pipeline (hooks 10–15) via entry stubs = full Tier 2 set | **PASS** — normal boot incl. Color Creator; CineStill800 flat-area grain 3.5× the L6b shot (6.4 vs 1.8), no-grain looks unchanged |
 | L7 | plugin layer | blocked (its code sits in the gap, which boot does not load) |
 
 The SDRAM pool hook is gated: after power-on and the first half-press, **change Picture Mode once** (e.g. away from Color Creator and back) to give grain / bloom their 196 MB pool. Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).

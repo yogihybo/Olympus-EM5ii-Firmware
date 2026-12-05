@@ -1,0 +1,800 @@
+{
+ "format": 1,
+ "title": "Caduceus film looks for the Olympus OM-D E-M5 Mark II (firmware 4.1)",
+ "step": "L6f",
+ "firmware_screen": "Body 4.1 CC",
+ "inputs": {
+  "em5ii": {
+   "file": "OLY_E_118_4100_0000_0000.BIN",
+   "size": 89522176,
+   "sha256": "c03050db130b051e446fa08dec1ad6f29afc890308888383428f4938a57edef0"
+  },
+  "penf": {
+   "file": "OLY_E_122_3101_0000_0000.BIN",
+   "size": 87031808,
+   "sha256": "77398610b379f80238117f31a6d5bbf65d608b49ec563666c64d84367e969f2c"
+  }
+ },
+ "base": "0x60021020",
+ "stock_main_sha256": "ecd9603c4a264a358d91ef110a05f9236055e6369399f7c7de5985b21a2fd96a",
+ "patched_main_sha256": "f62100e1000279d72c3a2c894e8e02632a357df0674d1caf3487c8ded846562d",
+ "update_file": "DCOLYMP/E1184100.BIN",
+ "update_sha256": "60aeb1f81f60b767ff970e9ca8fde61a7c0c4e71abf09a02ab265a2d3ea72bdf",
+ "restore_sha256": "6584511295c4ad72f780e1649fe267ce09e120f8ee844423e69aa5d3b04e0513",
+ "penf_copies": [
+  {
+   "to": "0x601d6c54",
+   "from": "0x604f7272",
+   "len": 504,
+   "what": "PEN-F 3.1 12-sector table builder"
+  },
+  {
+   "to": "0x601d6e7c",
+   "from": "0x60619e84",
+   "len": 40,
+   "what": "PEN-F 3.1 saturation gain table"
+  }
+ ],
+ "edits": [
+  {
+   "addr": "0x601d6ca1",
+   "new": "4c6e1d"
+  },
+  {
+   "addr": "0x601d6e4c",
+   "new": "7c6e1d60806e1d60886e1d60906e1d60946e1d609c6e1d607c6e1d60846e1d608c6e1d60906e1d60986e1d60a06e1d60"
+  },
+  {
+   "addr": "0x601d6ea4",
+   "new": "fad00019922da0000060200429"
+  },
+  {
+   "addr": "0x601d6eb2",
+   "new": "c9fbfcdd166f1d608a0af041f052f84101f85201f84102f85202f84103f852188001f85220f84104f85223f84105f85224f84106f852258001f8522df84107f8523df84108f8523e9820302109850cf041f0502101200129"
+  },
+  {
+   "addr": "0x601d6f0b",
+   "new": "c9f622402a"
+  },
+  {
+   "addr": "0x601d6f11",
+   "new": "c9abdff010185e0a01"
+  },
+  {
+   "addr": "0x601d6f1b",
+   "new": "00fe00004163726f73202020202020203a420402"
+  },
+  {
+   "addr": "0x601d6f30",
+   "new": "00fd00005472692d5820343030202020264c0e02fe0001000048503520506c7573202020203a4204000101fd000050616e204620353020202020264c0e00"
+  },
+  {
+   "addr": "0x601d6f6f",
+   "new": "01000000542d4d617820313030202020601e02020200fe0000534658203230302020202020264c0e02fe0102000044656c746120333230302020601e02010100fe000052656420436f6e7472617374264c0e01"
+  },
+  {
+   "addr": "0x601d6fc3",
+   "new": "000131215365706961205072696e74203a4204000000"
+  },
+  {
+   "addr": "0x601d6fda",
+   "new": "46374379616e6f74797065202020ba08c80aba09c806bf43c907dc789b3400dc439b34000000"
+  },
+  {
+   "addr": "0x6023fb30",
+   "new": "dc54a31700cbcb"
+  },
+  {
+   "addr": "0x603b9e7f",
+   "new": "0a00"
+  },
+  {
+   "addr": "0x603b9e84",
+   "new": "fe02ff8ac1a180c807dcada0d600dd34cdcbffc00cdc9e5ce8ff"
+  },
+  {
+   "addr": "0x603f8128",
+   "new": "dde9c0ed"
+  },
+  {
+   "addr": "0x603f812d",
+   "new": "f054fca9fb8ac1a1a500c921fcc800010002c9198501fc86fb8ac1a1f8fef84204cd0f00f0205804f8fe08dc78e21f00fcdc7c863f603d21083ef1d8280cddd04c1900f02ca000c805cc5d015808a000c805cc54015a0cfaca8000c605cc4901faca400ac705cc40012c0020ddb9b2c2"
+  },
+  {
+   "addr": "0x603f819e",
+   "new": "0004b000c905cc2f014304fcdc7c863f60fcdd94863f60dd7c4319000004935e045a0cbf00c905cc0601988001899dddf6441900f018a8c805ccec009cdd5f431900b01072fcc845503742c805cce000f86206a040c805ccd600f8621aa040c805cccc00f86e188c28"
+  },
+  {
+   "addr": "0x603f8208",
+   "new": "a020c405ccbf008cf8c006f8060ca1c805ccb2002840f1e3f86604a503c821a504c805cca000f86624a510c805cc96008df8c104f15da9c805cc8a00ca09f1abc805cc8100fccc"
+  },
+  {
+   "addr": "0x603f8253",
+   "new": "988510cd8000e00c982014f1dd29eccd7400e00cfccd"
+  },
+  {
+   "addr": "0x603f826d",
+   "new": "f224f80610a4c958f86204a004c922fccc"
+  },
+  {
+   "addr": "0x603f8282",
+   "new": "98f17c8df8c104cd4d00e00cfccd"
+  },
+  {
+   "addr": "0x603f8294",
+   "new": "f224f80620a4c93198fad0000c0060f81004f81008fccc"
+  },
+  {
+   "addr": "0x603f82af",
+   "new": "f8100c98ddf1ebdd"
+  },
+  {
+   "addr": "0x603f82b8",
+   "new": "f010fc88fc8ac1a1dff0209cdd76421900b01098ddc5b1c2"
+  },
+  {
+   "addr": "0x603f82d1",
+   "new": "0004dff020a500c829f048f2288f0882f8e201f8c401aa00c80afcce2083b8edf2282b"
+  },
+  {
+   "addr": "0x603f82f5",
+   "new": "af00c9e9200129"
+  },
+  {
+   "addr": "0x603f82fd",
+   "new": "a500c9dbdfe00cfca0fc8ac1a1b000c83214a000c82d28"
+  },
+  {
+   "addr": "0x603f8315",
+   "new": "11a5fcc814f86418a4c62081f8c106912140f165df0004a00ac61081f8c10691fad10019f165df00049500df000400fa433204fa473304f8fefccdb5"
+  },
+  {
+   "addr": "0x603f8352",
+   "new": "0004f8fe04b500c807dc53220e00dc57220e0000f84708f8c118f84309f8c010f211f8630af211a509c805cc0201fa433204fa473304f8fee0cd79"
+  },
+  {
+   "addr": "0x603f838e",
+   "new": "0004b500c905cce80047104a144e184f1c3f230408f84120a000c830f8412ca001c94088f8c4012826f411f8ee01c805f8c504f8c11cf8c91c842805a00bc40304f45b48aa0cc9ddca21882821f41111842805a00bc40304f45b48aa0cc9edca0a04f45b48aa0cc9fb9df8060cfcace41a6260fcdc140f6260dd4de8dd"
+  },
+  {
+   "addr": "0x603f840c",
+   "new": "f0605c10f8401ff8ec02c84b08f408102807a00fc64148aa18c9f4f82e0cfad3b60208fcddd2863f60f419f404102807e0fcdd96863f60f4b1f07f290cf404102807e0fcddb4863f60f4b1f87f04231848aa0cc9d05a145b185f1cf8fe20f80238f8ec02c807dc346e0e00dc7e6e0e00f8fe20f80238fcec2e206400dc376e0e0000bf09c940f8b864f8b968f8fefccd69fe0004f8fe04b500c82bf84119f8e081a001c921f8411a10812907a50fc616f8451b11f1e42007b00fc60a420487dc98b50e00f8b828104204dc8db50e0000bf09c917f8b864f8b968f8fefccd1bfe0004f8fe04b500c807dc86ba0e00dce3b60e0000ddf03f0e00f054cff8f8feb4f1eef82e04f84708f8c118f84309f8c010f211f8630af211a509c805cc0d01fa433204fa473304cdd1fd0004b500c905ccf900f8452da500c807dc5ab9d200f86404a504c805cce300f86418f8c1062040f164f8c004f160430420018a060cf04010f2132840fac88100c405ccbd00412a"
+  },
+  {
+   "addr": "0x603f857e",
+   "new": "c9edaf00c905ccb100f8260c215847083c200c8a0471f070f8c410f87002210420042a"
+  },
+  {
+   "addr": "0x603f85a2",
+   "new": "c9f171f0703c200c8a03f060f86402e4f86404e41cfac88000c97a20062a"
+  },
+  {
+   "addr": "0x603f85c1",
+   "new": "c9ebfcdede863f605f0480064248f0423cf48018f84601f49419f101f84a03f42b12f249f84e02f4bc1bf103f84a04f42b12f24bed2940f8c907e4f84605f4c42206584828"
+  },
+  {
+   "addr": "0x603f8607",
+   "new": "4248c9c63c20343d2120dd343e0e00b00c5d083c20348a04f060f86402f8c110f21461200421042a"
+  },
+  {
+   "addr": "0x603f8630",
+   "new": "c9eff06061f8fe4ccef8dccf7c0e0000dd99540e00f01ca001c911fca0fc8ac1a1b000c807dc5b6d6600dc0a5a0e0000fca1fc8ac1a1b500c807dc306f6600dd8a730e00f01cdcfc7c0e0000433a5c453131384d4f445c4c4f4f4b532e42494e000000007200a8e490e878ec60f048f430f818fc0000e803d007b80ba00f88137017581bd4fe06"
+  },
+  {
+   "addr": "0x603f86b8",
+   "new": "38"
+  },
+  {
+   "addr": "0x603f86ba",
+   "new": "6a"
+  },
+  {
+   "addr": "0x603f86bc",
+   "new": "9c"
+  },
+  {
+   "addr": "0x603f86be",
+   "new": "ce"
+  },
+  {
+   "addr": "0x603f86c0",
+   "new": "e7"
+  },
+  {
+   "addr": "0x603f86c2",
+   "new": "00001900320064009600c800fa002c0100020406080a01030507090b0e141a01022210161c010224120c1803042616101c03042a180c1205062c1a0e1405062ea000c81b81f8e10fa50cc61381f8c118f8c91ca500c8082905a50bc40300df00040086f8e10ff1e4f164f164f160fcd08c873f60f04411f8c218f8ca1cf249df0004102807a00fc404800728f9df0004102805a00bc404800528fbdf000404156060041760600475606004196060041b60600477606028d3626068d3626088d36260a8d3626028d462600707c71afcd125f4df2beeee27e61d11ed35f5fb38df0927d51212d318fbdc19dcf311c9049000dd13e4c7"
+  },
+  {
+   "addr": "0x603f87b8",
+   "new": "c00cdf000400f8601481f8e1f0c92bfae0000ffac80001c821fa405616fa445716cd2bfb0004b500c810f8411828"
+  },
+  {
+   "addr": "0x603f87e7",
+   "new": "a002c6078001df000400df0004ae0371033303ec029a020000"
+  },
+  {
+   "addr": "0x604a9ff7",
+   "new": "dc14c31400cbcbcbcb"
+  },
+  {
+   "addr": "0x604ab138",
+   "new": "dcb8b11400cbcbcb"
+  },
+  {
+   "addr": "0x604ad605",
+   "new": "dc448d1400cbcbcb"
+  },
+  {
+   "addr": "0x604ad9b7",
+   "new": "dcb2891400cbcbcb"
+  },
+  {
+   "addr": "0x604ae733",
+   "new": "dcf67b1400cbcbcb"
+  },
+  {
+   "addr": "0x604d2406",
+   "new": "dca33f1200cbcbcb"
+  },
+  {
+   "addr": "0x604de05f",
+   "new": "dce1a5f1ff"
+  },
+  {
+   "addr": "0x604df2b6",
+   "new": "dcb090f1ffcbcbcbcb"
+  },
+  {
+   "addr": "0x604e0304",
+   "new": "dcfc81f1ff"
+  },
+  {
+   "addr": "0x604e036d",
+   "new": "dcf382f1ff"
+  },
+  {
+   "addr": "0x604e35d3",
+   "new": "dcb62d1100cbcbcb"
+  },
+  {
+   "addr": "0x604e3a5d",
+   "new": "dc314af1ffcb"
+  },
+  {
+   "addr": "0x604e3bd6",
+   "new": "dc0649f1ffcbcb"
+  },
+  {
+   "addr": "0x60520b34",
+   "new": "dc5cec1600cbcbcb"
+  },
+  {
+   "addr": "0x60537de4",
+   "new": "dc86a4aa00cbcb"
+  },
+  {
+   "addr": "0x605f62ee",
+   "new": "0a00fe02ff8ac1a180c807dce9944600f0639a08f176f072dc3a4eebfffe02ff8ac1a180c807dcc0c19e00f042a001c907dce13cebffdc623eebfffe02ff8ac1a180c807dc4ac19e00fcc868000101c907dc0f84ebffdcf783ebfffe02ff8ac1a180c807dc74dcb200fcc968000101c607dc4676ebffdcac"
+  },
+  {
+   "addr": "0x605f6367",
+   "new": "ebfffe02ff8ac1a180c807dc36c19e00fcc968000101c607dc547aebffdc3e76ebfffe02ff8ac1a180c807dc28c29e00fcc868000101c907dc72d2eeffdc37d2eefffe02ff8ac1a180c807dc64c29e0014a001c007dc52c0edffdc72c7edff"
+  },
+  {
+   "addr": "0x605f63d0",
+   "new": "fcc800010002c931fca0fc8ac1a1b000c827fa04f01ffcc945314150c81bfccd45314150fa14f01ff8fef84204cd0f00f0205804f8fe08dca8700d00fccc81940000049000ddb107a8ffc00c14a009c913fcacecbac2a1a001c809dd6e11cfff0004dff0"
+  },
+  {
+   "addr": "0x605f6660",
+   "new": "b500c831f061a000c82b3e22049b8a04f061a000c80cf072210222022affc9f2fcdd9e665f60f061f07221022202a000c9f69dddded95f00f018dff058002000430043000000"
+  },
+  {
+   "addr": "0x6062cbe0",
+   "new": "44833f"
+  },
+  {
+   "addr": "0x6068f790",
+   "new": "ba08c813bf43c80fba09c910fe02"
+  },
+  {
+   "addr": "0x6068f79f",
+   "new": "8ac1a180c807dcc713e9"
+  },
+  {
+   "addr": "0x6068f7aa",
+   "new": "dc9213e9"
+  },
+  {
+   "addr": "0x606cd4a8",
+   "new": "dc80acd2"
+  },
+  {
+   "addr": "0x606cd4ad",
+   "new": "cbcb"
+  },
+  {
+   "addr": "0x60a5f3b0",
+   "new": "3dcff8f8fed04704f80540f80944a6c805cccf01f80948a6c805ccc601fcdc60873f608a067cadc80b20042a"
+  },
+  {
+   "addr": "0x60a5f3dd",
+   "new": "c9f8ccb1014610f82d34f84708f8c118f84309f8c010f211f8630af211a509c805cc9201fa433204fa473304ddfb8e99"
+  },
+  {
+   "addr": "0x60a5f40e",
+   "new": "0004b500c905cc7c014708f8452da500c95af86404a504c953f86418f8c1062040f164f8c004f160f0482a"
+  },
+  {
+   "addr": "0x60a5f43a",
+   "new": "aa07c63caa05c625fcdc78873f6056f168f0089cdd7b44a8"
+  },
+  {
+   "addr": "0x60a5f453",
+   "new": "0000f8670e1498dd30e6a7"
+  },
+  {
+   "addr": "0x60a5f45f",
+   "new": "c008f1d1ca08fccd0479606046105f04f81740f81744f817485e08f8423ddd859299"
+  },
+  {
+   "addr": "0x60a5f482",
+   "new": "000482f8423edd7a9299"
+  },
+  {
+   "addr": "0x60a5f48d",
+   "new": "0004f8c008f218a000c905ccf8004214fca2fc8ac1a1fad2000c765a10a9c91cf80604a1c916f80208f1d92910a000c806fac100064618ccb700f80208fae80100f81208f1d92910a000c806fac10006461800421c581cf8b914dd3d9299"
+  },
+  {
+   "addr": "0x60a5f4ec",
+   "new": "00044620581cf8b915dd2f9299"
+  },
+  {
+   "addr": "0x60a5f4fa",
+   "new": "000446245c10581cf8c0095d18f161f1d4fac00002422c004228f060fac8"
+  },
+  {
+   "addr": "0x60a5f519",
+   "new": "03c7052c"
+  },
+  {
+   "addr": "0x60a5f51e",
+   "new": "032d"
+  },
+  {
+   "addr": "0x60a5f521",
+   "new": "03f10182f246f8c60af246f8c60a5b20f24e83f243f8c70af247f8c70a5924f247eef8ca08e8c20300fac8"
+  },
+  {
+   "addr": "0x60a5f54d",
+   "new": "03c3052c"
+  },
+  {
+   "addr": "0x60a5f552",
+   "new": "035928a4c203844228f07120022102592cf1a5c9af581c40421ca003c805cc72"
+  },
+  {
+   "addr": "0x60a5f573",
+   "new": "5810625814f812045f045818f81340fac00002f81344fac00002f81348f8fe30cef8dccfeaa7"
+  },
+  {
+   "addr": "0x60a5f59a",
+   "new": "cff8f8febc430492f82e0400420c4240f84708f8c118f84309f8c010f211f8630af211a509c81dfca0fc8ac1a1fccc"
+  },
+  {
+   "addr": "0x60a5f5cd",
+   "new": "fa100c0c98dd2704a8"
+  },
+  {
+   "addr": "0x60a5f5d7",
+   "new": "f01ccc"
+  },
+  {
+   "addr": "0x60a5f5db",
+   "new": "01f80a384a08fa633204fca0fc8ac1a1fa040c0cfa100c0cfa0fc003af00c9288bfce33e06e802c91fa4c820f8260cfa0d3012fad13412f197c9118bf8e702f81e388f014e0c8f014e4098ddd303a8"
+  },
+  {
+   "addr": "0x60a5f62b",
+   "new": "f01c580ca000c8075808f81238f82e0cfa033012a000c905cc9501f1ddfac13412a4c90b5940a500c905cc8301f82204fa403204fa443304dda18c99"
+  },
+  {
+   "addr": "0x60a5f668",
+   "new": "0004b500c905cc6a01f84120a001c805cc6001471000f89324f89326f84123ddbd9099"
+  },
+  {
+   "addr": "0x60a5f68c",
+   "new": "0004f8932882f84124ddaf9099"
+  },
+  {
+   "addr": "0x60a5f69a",
+   "new": "0004f8932af212f84125dda09099"
+  },
+  {
+   "addr": "0x60a5f6a9",
+   "new": "0004f8932cf212f84121dd9f9099"
+  },
+  {
+   "addr": "0x60a5f6b8",
+   "new": "000483f84122dd949099"
+  },
+  {
+   "addr": "0x60a5f6c3",
+   "new": "000481f21df219c905cc0c019cfad03412fa273012b1c81304f485f4c42902fac90002c9f6fa333012aa00c82b3c20243d2130dd2269a4"
+  },
+  {
+   "addr": "0x60a5f6fb",
+   "new": "0010f82204fa402904f8c407f8e0019cfad034123d2130ddc76ba4"
+  },
+  {
+   "addr": "0x60a5f717",
+   "new": "f0105d10f84121dd349099"
+  },
+  {
+   "addr": "0x60a5f723",
+   "new": "000482f84122dd299099"
+  },
+  {
+   "addr": "0x60a5f72e",
+   "new": "00048188f214c905cca20088080ca000c00882f8c203ca068ff4f2434a144e182f"
+  },
+  {
+   "addr": "0x60a5f750",
+   "new": "0308a500c0088a0cf246ca07800af244e34a1c5814f1032c0104f2434e209cfad0341291fad100020cf060fac8"
+  },
+  {
+   "addr": "0x60a5f77e",
+   "new": "03c7052c"
+  },
+  {
+   "addr": "0x60a5f783",
+   "new": "032d"
+  },
+  {
+   "addr": "0x60a5f786",
+   "new": "03f10186f246f8c60af246f8c60a5918f246f8c60af108c2030082f242f8c60af242f8c60a591cf246f8c60ae8fac8"
+  },
+  {
+   "addr": "0x60a5f7b6",
+   "new": "03c7052c"
+  },
+  {
+   "addr": "0x60a5f7bb",
+   "new": "035920f244fcc0"
+  },
+  {
+   "addr": "0x60a5f7c4",
+   "new": "0f00f8c4145914e4acc6038c83f0702002b4c9a3f8fe44cef8dc950ba8"
+  },
+  {
+   "addr": "0x60a5f7e2",
+   "new": "f86302a009c806f063ca03009a08f176f072dc4cb9a4"
+  },
+  {
+   "addr": "0x60a5f7f9",
+   "new": "000000"
+  },
+  {
+   "addr": "0x60bc57e0",
+   "new": "dc0ecb41"
+  },
+  {
+   "addr": "0x60bc57e5",
+   "new": "cb"
+  },
+  {
+   "addr": "0x60c198ac",
+   "new": "b5cd9d"
+  },
+  {
+   "addr": "0x60c198b1",
+   "new": "58"
+  },
+  {
+   "addr": "0x60c77556",
+   "new": "dc4eae3600cb"
+  },
+  {
+   "addr": "0x60fe2200",
+   "new": "9c0caf0cc612f040a020c40ca07ec50820012b01caeeaf00c80ff840"
+  },
+  {
+   "addr": "0x60fe221d",
+   "new": "a020c90820"
+  },
+  {
+   "addr": "0x60fe2223",
+   "new": "2b"
+  },
+  {
+   "addr": "0x60fe2225",
+   "new": "caf1df0004a500c80ef041f0702101200229"
+  },
+  {
+   "addr": "0x60fe2238",
+   "new": "c9f6df000400f041f0502101200129"
+  },
+  {
+   "addr": "0x60fe2248",
+   "new": "c9f6df000400f8fef84304f004f82504f0f15c041cf004f82510f0f1f8fe08df00045d08fa416348a009c96ccff0f8fefc96fa426648fa466748dd826041"
+  },
+  {
+   "addr": "0x60fe2287",
+   "new": "0004b500c84e972330cd70"
+  },
+  {
+   "addr": "0x60fe2293",
+   "new": "0004af00c84298fad0a8059d8dcd9e"
+  },
+  {
+   "addr": "0x60fe22a3",
+   "new": "00048520f10d00f050200129"
+  },
+  {
+   "addr": "0x60fe22b0",
+   "new": "c9fa98fad09408fcdddc27fe608509cd7f"
+  },
+  {
+   "addr": "0x60fe22c2",
+   "new": "00049d8dcd78"
+  },
+  {
+   "addr": "0x60fe22c9",
+   "new": "0004856cf10d8020f050200129"
+  },
+  {
+   "addr": "0x60fe22d7",
+   "new": "c9faf8fe04cef02cf15eddcf6441"
+  },
+  {
+   "addr": "0x60fe22e6",
+   "new": "0004dc035b55"
+  },
+  {
+   "addr": "0x60fe22ed",
+   "new": "00821cfac8f604c813fac81309c80dfca8089b5e61dce434be"
+  },
+  {
+   "addr": "0x60fe2307",
+   "new": "fca0fc8ac1a1b000c8edcf70f8fef046044708f2e0420cfcccf1e80000dd8c6441"
+  },
+  {
+   "addr": "0x60fe2329",
+   "new": "0004f1e3fccc09e90000dd7d6441"
+  },
+  {
+   "addr": "0x60fe2338",
+   "new": "000481f1dcddc75f41"
+  },
+  {
+   "addr": "0x60fe2342",
+   "new": "0004b500c84492972330cdb4fe0004af00c837881cfac81309c810fad21018989d8dcdc6fe0004ca1bfad2701898fcdde527fe608506cdb2fe00049d8dcdabfe000400f07098ca049000580cf2f25d085904f8fe10ce70b000c905cc5f"
+  },
+  {
+   "addr": "0x60fe23a0",
+   "new": "df800800fca0fc8ac1a1b000c905ccbb00f823f4b000c905ccb100cd93fe000482aa00c905cca40004f823f8b000c808cd7efe00048111f1e688dd2a5f41"
+  },
+  {
+   "addr": "0x60fe23df",
+   "new": "0004b500c929fcdafc"
+  },
+  {
+   "addr": "0x60fe23eb",
+   "new": "c97e9c2008fcddee27fe60850fcd32fe000400f0708005f0738002f87306dfb018cf40f8fefc9e972330cdebfd0004af00c847982008f843fda001c90ffcddeb27fe608503cdfafd000400aa0ac0072af640caf92830f0702a30f87802803af870048020f8700620089d8dcdd4fd00049bf8fe04ce40ca9c9bf8fe04ce402ceb04f873048004f0738002f87306dfb01800fcc868000101c819a009c91c5c04f8fefcdd316341"
+  },
+  {
+   "addr": "0x60fe2492",
+   "new": "0004f8fe04a000c807dcb3c24c"
+  },
+  {
+   "addr": "0x60fe24a0",
+   "new": "8009dc99c24c"
+  },
+  {
+   "addr": "0x60fe24a7",
+   "new": "00a509c918f8fefcdd0f6341"
+  },
+  {
+   "addr": "0x60fe24b4",
+   "new": "0004f8fe04a000c80fdc45b54c"
+  },
+  {
+   "addr": "0x60fe24c2",
+   "new": "fcc968000101c607dc09b94c"
+  },
+  {
+   "addr": "0x60fe24cf",
+   "new": "dcf3b44c"
+  },
+  {
+   "addr": "0x60fe24d4",
+   "new": "f042a001c905cc9a005c1070a009c805cc9500fca0fc8ac1a1b000c905cc8800fcacecbac2a1a001c97dfcccf1e80000ddac6241"
+  },
+  {
+   "addr": "0x60fe2509",
+   "new": "0004fa535616fccc09e90000dd9b6241"
+  },
+  {
+   "addr": "0x60fe251a",
+   "new": "0004fa53571681fa435616dddf5d41"
+  },
+  {
+   "addr": "0x60fe252a",
+   "new": "0004b500c84b08f8412da000c917f8411c28"
+  },
+  {
+   "addr": "0x60fe253d",
+   "new": "a003c60ef8411d28"
+  },
+  {
+   "addr": "0x60fe2546",
+   "new": "a005c6052e8000aa00c90e9cdd6c6241"
+  },
+  {
+   "addr": "0x60fe2557",
+   "new": "0004a000c81e8001f0529a10f17e72fce07f"
+  },
+  {
+   "addr": "0x60fe256a",
+   "new": "f9"
+  },
+  {
+   "addr": "0x60fe256c",
+   "new": "f21862dca77b4c"
+  },
+  {
+   "addr": "0x60fe2574",
+   "new": "dc8c7a4c"
+  },
+  {
+   "addr": "0x60fe2579",
+   "new": "dc0d7c4c"
+  },
+  {
+   "addr": "0x60fe257e",
+   "new": "f84010a000c824a003c92dfa003c0291fad158"
+  },
+  {
+   "addr": "0x60fe2592",
+   "new": "f194c920fad03cd0fa405616fa445716dc625d41"
+  },
+  {
+   "addr": "0x60fe25a7",
+   "new": "fa403204fa443304dc555d41"
+  },
+  {
+   "addr": "0x60fe25b4",
+   "new": "9500df000400fcc868000101c841a009c938f002f8600cfac80001c92bf84010a000c90afa402e04a002c828f8fefccd9b"
+  },
+  {
+   "addr": "0x60fe25e6",
+   "new": "0004f8fe04b500c80df84118a001c817a002c8188009dcdf0f50"
+  },
+  {
+   "addr": "0x60fe2601",
+   "new": "dc101050"
+  },
+  {
+   "addr": "0x60fe2606",
+   "new": "dc701150"
+  },
+  {
+   "addr": "0x60fe260b",
+   "new": "8023df20088024df20080014a024c818a00bc862a00cc85ea001c207dc0c054f"
+  },
+  {
+   "addr": "0x60fe262c",
+   "new": "dce2fd4e"
+  },
+  {
+   "addr": "0x60fe2631",
+   "new": "f8020826a817f16298dda8fa4e"
+  },
+  {
+   "addr": "0x60fe263f",
+   "new": "c008fccc11200200f81204fccc00002a00f81240fccd00040004f81644f81e48f8126cfccce6"
+  },
+  {
+   "addr": "0x60fe2666",
+   "new": "0000f81264fccce6"
+  },
+  {
+   "addr": "0x60fe266f",
+   "new": "80"
+  },
+  {
+   "addr": "0x60fe2671",
+   "new": "f8127c2c0002f81270dcb3044f"
+  },
+  {
+   "addr": "0x60fe267f",
+   "new": "82f80230a009c805cc4701f82204cdf1fe0004b500c905cc3801f8412da000c805cc2e01f8411d28"
+  },
+  {
+   "addr": "0x60fe26a8",
+   "new": "a005c405cc2201f1e3f8411ca003c905cc8a00a001c809a002c805cc0b01f1dde5fcdcf4873f60f494f8feec2c0004f104f84d2ff1eff84d1caf02c908bf00c9049f01f1df2b"
+  },
+  {
+   "addr": "0x60fe26ef",
+   "new": "af04c66eeffcddf23f1261f16d4604420cf84501f241f8c503fac90004c7052d000446102f0004f1074e08f045f241f8c503fac90004c7052d000487f8c310f2134e0c2f0004f107f8c3105904f2174e04ca35f8feecaa0bc914f1dde5fcdcd227fe60f4942c0004f104ca062d000400460842101d87f8c310f2174e041c83f8c310f2134e0cf8020826a817f16298dd64f94e"
+  },
+  {
+   "addr": "0x60fe2783",
+   "new": "c008fccc0100ee0ef81204fccc00002a00f81240f8126caa0bc9185804f812445808f81248580cf812705810f81274ca16580cf812445810f812485804f812705808f81274f8fe14dff01488cc54fe4c049c04ec043c058c0543616475636575732040413037444042572042573a20536c6f74732030312d3130000000"
+  },
+  {
+   "addr": "0x61123ea0",
+   "new": "f041f84501f8490283e7ebfacb8000c8088026854c8a0ef89204f89605f89a06f8260c215847083c200c8a0471f070f8c410f87002210420042a"
+  },
+  {
+   "addr": "0x61123edb",
+   "new": "c9f171f0703f230c0cf8b804f06719f24186f8b805f8670619f241e6f8b806f8670c19f241e62a40f8ca07fce2fe"
+  },
+  {
+   "addr": "0x61123f0c",
+   "new": "af00c90af1ea23028f01cace2c8000f1d9f104f1083c20208f03f074f87802f8700420062b"
+  },
+  {
+   "addr": "0x61123f32",
+   "new": "c9f4dcd7462d"
+  },
+  {
+   "addr": "0x61123f39",
+   "new": "00fca0fc8ac1a1b000c863fccc81940000dd66482d"
+  },
+  {
+   "addr": "0x61123f4f",
+   "new": "0004a006c90ffccc119d0000dd55482d"
+  },
+  {
+   "addr": "0x61123f60",
+   "new": "0004a009c941cf20f8fefcfcccf1e80000dd3f482d"
+  },
+  {
+   "addr": "0x61123f76",
+   "new": "0004f1e2fccc09e90000dd30482d"
+  },
+  {
+   "addr": "0x61123f85",
+   "new": "000481f1d8dd7a432d"
+  },
+  {
+   "addr": "0x61123f8f",
+   "new": "0004f8fe04ce20b500c80df84118a001c818a002c81bfccc19970000dd05482d"
+  },
+  {
+   "addr": "0x61123fb0",
+   "new": "0004dc85bb11"
+  },
+  {
+   "addr": "0x61123fb7",
+   "new": "80"
+  },
+  {
+   "addr": "0x61123fb9",
+   "new": "dc7ebb11"
+  },
+  {
+   "addr": "0x61123fbe",
+   "new": "80fedc77bb11"
+  },
+  {
+   "addr": "0x61123fc5",
+   "new": "00a509c918f8fefcddf1472d"
+  },
+  {
+   "addr": "0x61123fd2",
+   "new": "0004f8fe04a000c80fdc769638"
+  },
+  {
+   "addr": "0x61123fe0",
+   "new": "fcc968000101c607dcbd9938"
+  },
+  {
+   "addr": "0x61123fed",
+   "new": "dc239638"
+  },
+  {
+   "addr": "0x61123ff2",
+   "new": "041c10180a1018060000"
+  }
+ ]
+}

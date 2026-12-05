@@ -1,0 +1,135 @@
+# 25 — Back-port and unlock candidates (2026-12-05)
+
+Static check only: nothing built, nothing run on the camera. Addresses are E-M5 II 4.1 block-0 CPU addresses
+(base `0x60021020`; the PEN-F 3.1 block 0 uses the same base).
+
+## Method
+
+1. **PEN-F vs E-M5 II:** every printable string (≥ 6 chars) of all four decoded blocks of both firmwares, set-diffed
+   (4,047 PEN-F-only, 3,996 E-M5 II-only), then grouped by feature.
+2. **Upstream Caduceus (E-P7):** each feature in `caduceus-ep7/README.md` and `docs/FEATURE_GAPS.md`, checked for an
+   E-M5 II counterpart in code (byte patterns, strings, UTF-16 menu text).
+3. **Look-file fields:** every non-zero byte in the official `LOOKS.BIN` v0.36 (v4, 32 looks) compared with what
+   `cc_stub.s` reads.
+
+## Results
+
+### A. Look-file fields: nothing missing
+
+Every byte the official pack sets is read by the port: hue/light 0–23, grain 24, WB 25–27, effect 28–29, flags 31,
+tone 32–44 (blacks/whites/H/M/S + saturation nibbles), class 45, mask 46, halation tint 47, and v4 ext curve + matrix.
+Byte 30 (`vignette`) is 0 in every look. Art effect, VigFix and Sharp are **profile** settings in upstream's
+`BUNDLES.BIN` and the on-camera editor, not `LOOKS.BIN` fields, so a look pack never carries them.
+
+### B. Ranked candidates
+
+| # | Candidate | Source | Evidence | Effort | Value |
+|---|---|---|---|---|---|
+| 1 | **Focus stacking** (in-camera composite) | Hidden in E-M5 II 4.1 itself (unlock, not back-port) | Full engine present: `recordMediaFocusStacking()` combine, `EvRecRecordMediaStacking`, `Take_Check_Focus_Stacking`, `fcs_check_focus_stacking_enable` with lens allowlist `0x605e3c30` (`0x1012, 0x1019, 0x1020, 0x1023–0x1027`, `0xffffffff` end; the E-P7 list plus `0x1034`), properties `MODE_FOCUS_STACKING{,_ONOFF,_ENABLED_LENS}`, UTF-16 menu text "Focus Stacking" ×3 in block 1. The PEN-F has only `api_rec_dummy_Take_Check_Focus_Stacking`. Menu and help text are in the E-M5 II's own resources (see D), so it may be stock but lens-gated rather than hidden. | Unknown: the gate is not traced (menu row visibility, model flag, or lens list). **Zero-flash first test exists:** U_SHELL `mcon focus stacking 1` and `mcon focus lens <a> <b>` (stacking-lens flag) | High (macro) |
+| 2 | **Movie recording limit** 29 min / 2 h → 9 h | Upstream (camera-tested) and the published PEN-F patch | Routine byte-identical to PEN-F `0x605662ee..` at **`0x60555855..`**: `mov 1740,d0` at `0x60555885` (imm `0x60555886`, `cc 06`), `mov 7200,d0` at `0x6055588b` (imm `0x6055588c`, `20 1c`). Upstream sets both to 32400 (`90 7e`). | **Trivial:** 4 bytes, no code space. File-size split and heat limits still apply. | Medium |
+| 3 | Sharpening off per look | Upstream | E-P7 forces the sharpening job off per profile. No look-file field for it (A above), so it would need a new field or a rule (e.g. B&W/grain looks only). Pipeline site not traced on the E-M5 II. | Moderate | Low–medium |
+| 4 | OM-Log400 for movies | E-M1 Mark I fw 4.x (same TruePic VII), **unverified** | E-M5 II has no log curve: no `OM-Log`/`Log400`/`MovPicMode` strings, and the port's `log` base curve already falls back to native Flat (`GAMMA_FLAT_LUT 0x60607904`). Upstream's log is an E-P7-only hidden table. A table copied from the E-M1 firmware, like the PEN-F builder, is conceivable but needs that file and a movie-path hook. | Hard, research | Medium (video) |
+| 5 | Lens Info Settings (manual-lens name, focal length, aperture in EXIF) | PEN-F | `MODE_OLD_LENS`, `set/get/init_Old_Lens_Info`, `REQ_OLD_LENS_REGISTRATION`, `Take_*_Old_Lens_Info`: PEN-F only. Needs menu screens, text entry, settings storage. | Hard | Medium |
+| 6 | AF Targeting Pad (touch AF while at the EVF) | PEN-F | `STS_TOUCH_EV_ACTIVATE_EVF_TOUCHPAD`, `setEVFTouchPadAreaCameraRotate`, `scrollThroughTouchPad`, "AF Targeting Pad": PEN-F only. Deep GUI/touch code. | Hard | Medium–high for EVF users |
+| 7 | Monochrome Profile controls | PEN-F | `MonochromeCreatorLevel/Shading/Granular`, `MonoFilter`, `MonoColor`, `MODE_COLORTONE_MONOCHROME_CREATOR`. The port already has 10 B&W stocks and hardware grain; only the shading (vignette) effect is new. | Moderate–hard (UI) | Low |
+
+### C. Checked and ruled out
+
+- **Focus bracketing:** stock on the E-M5 II 4.x (Focus BKT), nothing to do.
+- **Upstream log video:** depends on E-P7 hidden effect ids 2000/2001 and properties `0x4501`/`0x91b1`; none exist here.
+- **Flat:** already a stock E-M5 II picture mode.
+- **Color Profile Control UI** (`MODE_COLORTONE_COLOR_CREATOR_2`): the engine is already back-ported and the looks drive
+  it; a manual editor duplicates the Control Panel.
+- **Lens vignette correction off:** the E-M5 II has a stock Shading Comp. menu item.
+- **Creative dial / PICFUNCTION keys / ISO-WB direct dials:** PEN-F hardware controls.
+- **XPan / 21:9, 4K bitrate, LCD colour fix, Live ND, movie/AP colour profiles, dial/button remaps, Lowest S/S,
+  vertical-video flag:** E-P7 UI or hardware work with no E-M5 II trace yet; no counterpart checked beyond strings.
+
+### D. Hidden-feature sweep of the E-M5 II firmware itself
+
+Method: all 3,171 `MODE_*` setting names in block 0, and all 65,561 UTF-16 menu/help strings across the four blocks
+(compared with the PEN-F's 69,862), searched for features the E-M5 II does not advertise (Pro Capture, Live ND, Starry
+Sky AF, OM-Log, C4K/4K movie, zebras, AF limiter, Preset MF, Bluetooth, TIFF, tethering, movie pre-capture, extra ISO).
+
+- **The menu resources are model-specific**, not a shared multi-model pack as on the E-P7: "Focus Stacking", its help
+  ("Images are then stacked.") and its error text ("Focus stacking error." / "Image composite failed.") are in the
+  E-M5 II block 1 in every language and absent from the PEN-F. **So focus stacking may be a stock option that is only
+  offered with a lens on the allowlist, not a hidden one.** First check on the camera, with each lens owned: Shooting
+  Menu 2 › Bracketing › Focus BKT: is there a stacking choice?
+- **Movie pre-capture** (`MODE_EXPOSE_PRECAPTURE_MOVIE`, `PrecapSwitch`, `PrecaptureFrameNumber`,
+  `AVSCA_INF_PRECAPTURE`): identical in the PEN-F, and no menu or help text in either. Shared-library remnant; low
+  confidence that a working path exists.
+- **No trace at all:** Pro Capture, Live ND / digital ND, Starry Sky AF, OM-Log, C4K/4K movie, zebras, AF limiter,
+  Preset MF, Bluetooth, tethered RAW over USB.
+- **Already stock:** High Res Shot, Silent/Anti-Shock, flicker reduction, Keystone, Fisheye correction, Slate tone,
+  Time code, 4K time-lapse, Live Composite/Bulb/Time, Focus Peaking, ISO 25600.
+- **Compact-camera scene names** (`EXPOSE_BIRD`, `AUCTION`, `3D`, `MUSEUM`, `TIFF_S`, `MEDIA_SLOT2/3`, …) are shared
+  setting-name tables, not usable features.
+
+### E. OM System bodies and the other Caduceus ports
+
+No OM firmware is on disk here; this is from upstream's `docs/BODIES.md`, `OM3_NOTES.md` and `OMC_FEATURES.md`.
+
+- **No code back-ports from OM bodies.** The PEN-F works as a donor because it is the E-M5 II's own generation: the
+  copied builder's surroundings are byte-identical. The OM-5 is TruePic VIII (E-M5 III line), the OM-1/OM-3 TruePic X;
+  even against the newer E-P7 only 22–28 % of edits match across the OM series. Their headline features (Live ND,
+  Pro Capture, Starry Sky AF, OM-Log, subject detection) have no trace in the E-M5 II (D above) and depend on newer
+  sensors and processors.
+- **Ideas worth reimplementing, from the family ports:**
+  - E-M1 Mark II port (emudojo): **focus stacking on every lens**, i.e. the allowlist removed. Directly relevant to
+    B1 if the E-M5 II's stacking turns out to be lens-gated.
+  - E-M10 Mark I port (Meghnus): 60-minute video limit (same idea as B2).
+  - OM-5 Mark II port (xulfr): Live ND32/64; upstream's E-P7 version averages Multiple Exposure frames (early alpha).
+    The E-M5 II has Multiple Exposure; hard.
+  - OM-3 port (androidfanman): Art Effects in live view, look names drawn as pictures, value labels per sector.
+- **Looks already cross over:** the shared Control Panel exports the same looks to the OM-3, so one pack serves the
+  whole family.
+
+### F. Zoomed Rec View for focus checking (user idea, 2026-12-05)
+
+**Status: parked (2026-12-05), concept recorded for later.** Open decision when resumed: on demand (OM-style) or
+automatic. First step then: the zero-code `sdk macro` probe below.
+
+After each shot, show the Rec View magnified on the focus point. Not stock on the E-M5 II as an automatic option.
+
+- **The camera already draws a zoomed Rec View, in one place:** AF Focus Adjustment (`OlyApiAfFinetune.cpp`).
+  After its test shot it shows the picture magnified: `AfFineTune: excuteZoomRecview`, `getNextZoomRate`,
+  `rcvRequestDisplayRecview`, `rcvEndShootingPicture:Recview`. Same in the PEN-F.
+- Playback magnification is there too (`_current_enlarge.mode/rate/...`, "magnifying power : 1 - 14",
+  `getEnlargeInfo`), and Rec View state (`getRecViewState`, `getRecViewInfo`). The AF position is a capture field
+  (`AF_POS`), and Olympus records the AF point in the maker notes.
+- **Traced (static): that zoom is a stub on the E-M5 II.** `excuteZoomRecview` (`0x60b996ed`) gets the
+  `OlyApiShooting` singleton (`0x607462fc`, object at `(0x615e0a60)`, vtable `0x609b3f18`, from
+  `OlyApiShooting.cpp`), calls `getRecViewZoomRate` (vtable +632) and then `zoomRecView(rate)` (vtable +612). In this
+  firmware +632 is `0x60749cd9` = `clr d0; retf` (rate always 0) and +612 is `0x60749b9e` =
+  `mov 0xf0000028,d0; retf` (an error code, "not supported"). The AF-adjust component is shared code; the E-M5 II's
+  shooting API never implemented Rec View zoom. Nothing to reuse there. User confirms: no zoom in the immediate review.
+- **PEN-F 3.1 is the same:** `OlyApiShooting` vtable `0x609a48b8` (ctor `0x60736a4a`); its AfFineTune also calls
+  +632 / +612 (`0x60ba49c3..`), and +612 `0x6073a290` is the identical `0xf0000028` stub, +632 `0x6073a3cb` returns
+  0. No other firmware is on disk to compare (E-M1 Mark I / E-M10 II would be the same-generation donors to check).
+- **Reference behaviour on OM System bodies (user-supplied, not verified here):** on the OM-1 / OM-1 II / OM-3 /
+  OM-5 II, the Magnify button pressed during Rec View puts a zoom frame on the shot's AF point (or detected eye) and a
+  second press jumps to a preset ratio; a default playback zoom ratio can be set; and the dials zoom in Rec View
+  directly. So the newer bodies implement what the E-M5 II/PEN-F stub leaves out. Their code is TruePic X and not
+  portable; the behaviour is the design to copy.
+- **Design options:** (a) automatic zoom after every shot; (b) OM-style, on demand: Magnify (or a dial) pressed during
+  Rec View jumps to the new frame in playback, zoomed. (b) costs nothing on shots that are not checked and matches the
+  newer bodies.
+- **Remaining route: drive stock playback zoom with key events.** The firmware has a key-event layer:
+  `SEND_KEY_PLAY_ON/OFF`, `SEND_KEY_EXPANSION_ON/OFF` (magnify), `SEND_KEY_ZOOM_UP/DOWN_*`, and U_SHELL
+  `sdk macro rec/play` replays recorded `0x02xxxxxx` key events (notes/17). After a shot, a hook would post Play then
+  magnify, i.e. exactly the user's manual steps; a half-press returns to shooting as in stock playback.
+- **Zero-code probe first:** over Wi-Fi, `sdk macro rec`, press Play and magnify by hand, `sdk macro stop`, take a
+  shot, `sdk macro play`. If the camera lands in zoomed playback of the new frame, injected keys are enough. Read the
+  `sdk` handler before running it.
+- **Open:** where stock playback zoom centres (centre or AF frame); centring on the AF point needs the last shot's AF
+  frame and the playback scroll position (`scroll_pos`, `_current_enlarge`), which is more tracing.
+- **Effort:** moderate for "Play + magnify after each shot"; hard for centring on the AF point. Risk: a stuck
+  playback/UI hang (battery pull), not a flash risk.
+
+## Suggested order
+
+1. **Focus stacking, zero-flash probe** over Wi-Fi (`mcon focus stacking 1`, plus the lens flag if needed), then shoot
+   Focus BKT and see whether a composite JPEG is saved. Read the `mcon` handler first to confirm what each argument sets.
+2. **Recording limit:** a 4-byte ladder step (emulator check, RAM test, then flash, as for every step). Camera test: record past 29 minutes.
+3. The rest only on request.

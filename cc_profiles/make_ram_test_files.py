@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """make_ram_test_files.py — stage SD-card files for zero-flash RAM-only
-on-device testing (cc_profiles/ON_DEVICE_TEST_PLAN.md Stages 1–3), and verify
+on-device testing (notes/16b-staged-ram-test-plan.md Stages 1–3), and verify
 live Stage-2/3a `file memdump` outputs against stock / expected slices.
 
 Outputs into cc_profiles/build/sd_ram_test/ (gitignored — contains PEN-F bytes

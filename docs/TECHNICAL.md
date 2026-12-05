@@ -187,7 +187,7 @@ gitignored and stays local.
 ### Assemble, Patch & Verify Offline
 ```bash
 # Assemble cc_stub.s, splice the PEN-F builder + hook sites into a local copy of the
-# E-M5 II 4.1 main image, pack PROFILES.BIN, and run every emulator check
+# E-M5 II 4.1 main image, and run every emulator check
 # (om-emu 128/128, plugin layer 24/24, fw_val 7/7, entry stubs, pool gate).
 bash cc_profiles/build.sh
 
@@ -218,7 +218,7 @@ the main image, the update file and the restore file equal the camera-tested bui
 3. Power on, **half-press the shutter once**, open **Color Creator** (`Fn2` + dial), and spin Slots **1–29** (Slot **0** = stock Color Creator; **Vivid `-4`** = 10 B&W film stocks on Slots **1–10**).
 
 ### Zero-Flash RAM Testing Over Wi-Fi (`U_SHELL`)
-See [`cc_profiles/ON_DEVICE_TEST_PLAN.md`](../cc_profiles/ON_DEVICE_TEST_PLAN.md) and [`cc_profiles/ushell.py`](../cc_profiles/ushell.py) (guarded telnet client that blocks `flash`/`format`/`rm`/`rmdir`/`umount` and handles E-M5 II's CRLF + single-connection `WIFI WSHELL` quirks). Powering off reverts volatile RAM to the flashed firmware. Each power-on allows only one U_SHELL TCP connection, and `file memdump` right after a capture returns `0x0e00` (card busy) for a few seconds.
+See [`notes/16b-staged-ram-test-plan.md`](../notes/16b-staged-ram-test-plan.md) (the original staged plan) and [`cc_profiles/ushell.py`](../cc_profiles/ushell.py) (guarded telnet client that blocks `flash`/`format`/`rm`/`rmdir`/`umount` and handles E-M5 II's CRLF + single-connection `WIFI WSHELL` quirks). Powering off reverts volatile RAM to the flashed firmware. Each power-on allows only one U_SHELL TCP connection, and `file memdump` right after a capture returns `0x0e00` (card busy) for a few seconds.
 
 ---
 
@@ -255,9 +255,12 @@ The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BI
 
 ## 5. Repository Layout
 
-- **`cc_profiles/`** — Caduceus-compatible assembly stub, linker script, patcher, real-ISA `om-emu` verifier (`128/128`), RAM-only slice generator, and guarded `U_SHELL` client; flash-ladder builder and checks ([`flash_ladder.py`](../cc_profiles/flash_ladder.py)), the camera-updater validator harness ([`verify_updater.mjs`](../cc_profiles/verify_updater.mjs)), entry-stub and pool-hook equivalence checks ([`verify_stubs.mjs`](../cc_profiles/verify_stubs.mjs), [`verify_pool_hook.mjs`](../cc_profiles/verify_pool_hook.mjs)), and the RAM-only SD plugin layer check ([`verify_plugin.mjs`](../cc_profiles/verify_plugin.mjs)).
+- **`cc_profiles/`** ([README](../cc_profiles/README.md)) — Caduceus-compatible assembly stub, linker script, patcher, real-ISA `om-emu` verifier (`128/128`), RAM-only slice generator, and guarded `U_SHELL` client; flash-ladder builder and checks ([`flash_ladder.py`](../cc_profiles/flash_ladder.py)), the camera-updater validator harness ([`verify_updater.mjs`](../cc_profiles/verify_updater.mjs)), entry-stub and pool-hook equivalence checks ([`verify_stubs.mjs`](../cc_profiles/verify_stubs.mjs), [`verify_pool_hook.mjs`](../cc_profiles/verify_pool_hook.mjs)), and the RAM-only SD plugin layer check ([`verify_plugin.mjs`](../cc_profiles/verify_plugin.mjs)).
 - **`em5ii_patch.py`, `patch/`, `Build update (*)`** — the user patcher, its recipe, and double-click launchers.
 - **`docs/`** — this reference.
+- **`plugin/`** — the test plugin (`test_plugin.s`, `pack.py`, `plugin.ld`, `build.sh`) that `build.sh` uses to check the parked plugin layer.
+- **`tools/`** — reverse-engineering helpers (`mn103_calls.py`, `xref_strings.py`).
 - **`encode/`** — OE firmware container round-trip encoder (requires explicit `--i-understand-brick-risk` to emit any update file).
 - **`notes/`** — Reverse-engineering notes, independent audit ([`notes/18-independent-review.md`](../notes/18-independent-review.md)), live hardware verification results ([`notes/19-caduceus-on-device-verification.md`](../notes/19-caduceus-on-device-verification.md)), upstream Control Panel PR blueprint ([`notes/20-upstream-caduceus-pr.md`](../notes/20-upstream-caduceus-pr.md)), the SD plugin layer ([`notes/22-sd-patch-loader.md`](../notes/22-sd-patch-loader.md)), and the flash ladder with its camera log, boot load order and freed code space ([`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md)).
-- **`archive/legacy-plugin-master` branch** — Archived earlier runtime-patching `stub/` + `plugin/` prototype.
+- **`archive/legacy-plugin-master` branch** — the earlier runtime-patching prototype (`stub/`, `emulate/`, the colour `plugin/`, `build_all.sh`).
+- **`archive/sd-patch-loader` branch** — where the flash ladder was developed; identical to `main` at the merge (2026-12-05).

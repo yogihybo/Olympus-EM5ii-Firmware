@@ -1,36 +1,32 @@
-# `cc_profiles/` — Color Creator 30-Profile PEN-F COLOR Port (Static Hooks + Data-Only `PROFILES.BIN`)
+# `cc_profiles/` — firmware source, build and checks
 
-Implemented on branch `color-creator-profiles` following [notes/18-independent-review.md](../notes/18-independent-review.md).
+The source of the E-M5 Mark II Caduceus port and the tools that build, check and camera-test it. For how the
+port works, see [docs/TECHNICAL.md](../docs/TECHNICAL.md); to install it, see the [README](../README.md).
 
-## Design
+## Build and check (host only, never flashes)
 
-- **Static hooks + statically-relocated PEN-F builder in section-1 tail (`0x603f8128`)** — ~1.0 KB total (fits easily in section 1's 1,752-byte loaded tail; section 1 loads strictly before sections 2, 3, and 4).
-- **Zero runtime writes to loaded code RAM** — the only runtime writes go to two verified zero-ref `.bss` slots (`0xa1c18afb` latch, `0xa1c18afc` `pack_ptr`, cleared at boot) and an uncached `scheap_phyalloc(2048)` data buffer.
-- **Zero I-cache invalidation / multi-core coherency hazards** — all code is static from boot; `PROFILES.BIN` is pure data in uncached RAM.
-- **Color Creator dial (`Fn2` + wheel, `IMGPRO_PICTURE_MODE == 9`)** selects up to **30 PEN-F 12-sector COLOR profiles** (`ucColorCreatorHue` = `0..29`) with built-in power-cycle & MySet persistence and **zero stock picture modes lost**. Any inactive slot (`active: false`) or slot `>= n_prof` runs **100% stock Color Creator**.
+```bash
+bash cc_profiles/build.sh                 # assemble, patch, run every emulator check
+python -I cc_profiles/flash_ladder.py     # verify every flash-ladder step
+```
+
+Prerequisites are listed in [docs/TECHNICAL.md › Prerequisites](../docs/TECHNICAL.md#prerequisites).
 
 ## Files
 
 | File | Role |
 | --- | --- |
-| `cc_stub.s` | Static `hls_hook` + `PROFILES.BIN` data loader + `cc_chroma_hook` + `cc_selector_hook` + reserved PEN-F builder/gain slots |
-| `em5ii_cc.ld` | Linker script (`0x603f8128`, verified firmware/BSS symbols) |
-| `build_and_patch.py` | Injects local PEN-F 3.1 builder + statically-relocated gain pointers and patches the 3 static hooks into a copy of block 0 |
-| `profiles.json` | SD-editable profile definitions (slot `0..29`, `active`, 12 saturation values `-5..+5`) |
-| `pack_profiles.py` | Generates `C:\E118MOD\PROFILES.BIN` (pure data + CRC-32; no assembler or PEN-F binary needed to change profiles) |
-| `verify_om_emu.mjs` | Real-ISA MN103/AM33 verification via `om-emu/emu/src/core/` with `K_ROM` (read-only) image + byte-exact PEN-F parity |
-| `build.sh` | One-command build + pack + `om-emu` verification + OE round-trip check |
-
-## Build & Verify (host-only, never flashes)
-
-```bash
-bash cc_profiles/build.sh
-```
-
-To edit profiles later (no rebuild/reflash needed):
-
-```bash
-python cc_profiles/pack_profiles.py --in cc_profiles/profiles.json --out cc_profiles/build/PROFILES.BIN
-```
-
-Copy `PROFILES.BIN` to `C:\E118MOD\PROFILES.BIN` on the SD card.
+| `cc_stub.s` | All added code: half-press loader, look engine hooks, entry stubs, pool gate, `ap_post`, `fw_val`, plugin layer (parked) |
+| `em5ii_cc.ld` | Linker script: where each section goes, and the firmware addresses the code calls |
+| `build_and_patch.py` | Copies the PEN-F builder into place and patches the hook sites into a copy of the main image, per feature group |
+| `build.sh` | One-command build plus every emulator check |
+| `flash_ladder.py` | Builds and checks each ladder step; writes an update file only with `--emit Lk --i-understand-brick-risk` |
+| `make_patch.py` | Turns a camera-tested ladder step into the user recipe `patch/<step>.json` |
+| `verify_om_emu.mjs` | Real-ISA emulator checks of the looks pipeline (128 cases, image read-only, PEN-F parity) |
+| `verify_stubs.mjs`, `verify_pool_hook.mjs` | Entry stubs and pool gate against stock |
+| `verify_fwver.mjs` | The `4.1 CC` Firmware screen value |
+| `verify_plugin.mjs`, `plugin_ram_check.py` | The parked plugin layer (L7) |
+| `verify_updater.mjs` | Runs the camera's own updater check on an update file |
+| `make_ram_test_files.py` | Stages zero-flash RAM test files for the SD card |
+| `ushell.py` | Guarded client for the camera's Wi-Fi debug shell |
+| `osd_screenshot.py` | Decodes the camera's screen memory into PNG screenshots |

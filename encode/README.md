@@ -16,7 +16,7 @@ update image. The transform is a byte-exact inverse of the decode step
 ```
 python -I encode/repack.py \
   --image   firmware/OLY_E_118_4100_0000_0000.BIN \
-  --patched stub/build/00_0100_40300020.decoded.patched.bin \
+  --patched cc_profiles/build/00_0100_40300020.cc.patched.bin \
   --block 0
 ```
 Prints: original round-trip OK, the block map, how many payload bytes changed,
@@ -27,7 +27,7 @@ and the SHA-256 of the main-only and full images.
 ```
 python -I encode/repack.py \
   --image firmware/OLY_E_118_4100_0000_0000.BIN \
-  --patched stub/build/00_0100_40300020.decoded.patched.bin \
+  --patched cc_profiles/build/00_0100_40300020.cc.patched.bin \
   --out-main encode/build/E118_main.bin \
   --i-understand-brick-risk
 ```
@@ -35,11 +35,11 @@ python -I encode/repack.py \
   main component. `--out-full` = all 4 blocks (89.5 MB).
 - Nothing is written without `--i-understand-brick-risk`.
 
-## Put it on the card (from the firmware's own strings)
-- Folder **`DCOLYMP`**, filename pattern **`E118????.BIN`** (e.g. `E1184100.BIN`
-  for v4.1 — confirm the digits against a real OM-System E-M5 II SD update).
-- Copy the file into `DCOLYMP`, insert the card, **boot while holding OK**; the
-  AF-assist LED lights when the install begins.
+## Put it on the card (camera-tested, notes/23)
+- Folder **`DCOLYMP`**, file **`E1184100.BIN`**, the only `E118*.BIN` there. The E-M5 II accepts a
+  main-only (block 0) package.
+- Battery fully charged, camera off: **hold OK and switch on**. The light stays steady for about 20 s while
+  the update is written, then blinks about twice a second when it is done.
 
 ## How it works
 `parse()` splits the container, de-scrambles and checksum-verifies each block.
@@ -50,11 +50,7 @@ The container transform/checksum is a minimal re-implementation of
 transform credited to Altsoph & mx3, CHDK thread 2471), vendored with
 attribution so this tool is self-contained.
 
-## Full pipeline
-```
-stub/build.sh        # patch block 0 with the loader stub
-plugin/build.sh      # build + package PLUGIN.BIN for the card's DCOLYMP? no:
-                     #   PLUGIN.BIN goes in C:\E118MOD\ (loader path), the
-                     #   UPDATE image goes in DCOLYMP\ (flasher path)
-encode/repack.py …   # re-encode the patched block -> update image
-```
+## Where it is used
+[`cc_profiles/flash_ladder.py`](../cc_profiles/flash_ladder.py) wraps each ladder step's patched block with
+these functions (and checks it with the camera's own updater in the emulator), and
+[`em5ii_patch.py`](../em5ii_patch.py) uses them to build the user's update file.

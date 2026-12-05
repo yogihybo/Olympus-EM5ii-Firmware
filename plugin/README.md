@@ -15,8 +15,7 @@ block's cached alias. Nothing is written into the firmware image.
 | `pack.py` | prepends the 32-byte header (`E118`, CRC-32, ABI 1, fw id `0x11800401`, size) and runs the loader's checks |
 | `build.sh` | assemble → link → assert no relocations → objcopy → pack |
 
-Other files here (`color_plugin.s`, `pack_color.py`, `profile_pack.py`, …) are from the
-earlier E-M5 II plugin experiment and target the old, never-run ABI; they are not built.
+The earlier colour-plugin experiment (old, never-run ABI) is on the `archive/legacy-plugin-master` branch.
 
 ## Build
 ```

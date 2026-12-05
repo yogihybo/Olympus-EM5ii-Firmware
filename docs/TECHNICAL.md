@@ -20,27 +20,9 @@ as code.
 this project's own bytes, turned into an update file on the user's computer from the official firmware,
 and flashed. The looks themselves are data the camera reads from the card.
 
-```mermaid
-flowchart TB
-    subgraph DEV["1 · This repository: build and test"]
-        direction LR
-        SRC["cc_stub.s<br/>hooks + look engine"] --> BUILD["build.sh<br/>assemble, patch,<br/>emulator checks"] --> LADDER["flash_ladder.py checks<br/>+ camera tests (RAM, then flash),<br/>one feature at a time"] -->|"make_patch.py"| RECIPE["patch/L6f.json<br/>our bytes only"]
-    end
+<a href="img/flow.png"><img src="img/flow.png" width="485" alt="Project flow in three stages: this repository builds and camera-tests the firmware and publishes a recipe; the user's computer applies it to the official E-M5 II and PEN-F files to make the update file; the camera is flashed and loads LOOKS.BIN from the Caduceus Control Panel on the first half-press"></a>
 
-    subgraph PC["2 · User's computer: em5ii_patch.py"]
-        direction LR
-        OLY["Official files<br/>E-M5 II 4.1 + PEN-F 3.1"] --> PATCH["check both files<br/>copy 544 B PEN-F colour code<br/>apply recipe"] --> OUT["DCOLYMP/E1184100.BIN<br/>+ restore file"]
-    end
-
-    subgraph CAM["3 · Camera"]
-        direction LR
-        FLASH["Hold OK + power on<br/>firmware flashed"] --> HALF["First half-press<br/>loads E118MOD/LOOKS.BIN"] --> SHOT["Color Creator slot = look<br/>colour, tone, grain, names"]
-    end
-
-    DEV -->|"recipe"| PC
-    PC -->|"update file on the SD card"| CAM
-    CP["Caduceus Control Panel<br/>(browser)"] -->|"LOOKS.BIN on the SD card"| CAM
-```
+<sub>Click to enlarge. Source: [`diagrams/flow.mmd`](diagrams/flow.mmd); regenerate the PNG at [mermaid.ink](https://mermaid.ink) at width 1940.</sub>
 
 ---
 

@@ -264,8 +264,9 @@ file memload Q6 a0bd9c00 512    picmode case 22 -> 0x0cc0 (last)
 Never load `Q6` before `Q2`: stock GetString has no range check for `0x0cc0`.
 
 **Result (2026-12-06): PASS.** `Q1`, `Q2`, `Q6` loaded in order, all `status 0x0000`, no
-retries. User: "it works, playback shows each photo's own look." Not yet reported: SCP still live,
-slot-0 / pre-port photo → "Color Creator", Natural unchanged, Rec View with info. Next: flash L6g
+retries. User: "it works, playback shows each photo's own look." Then, same session: SCP still
+shows the live look, slot-0 / pre-port photo → "Color Creator", Natural unchanged, Rec View with
+info: **all passed** (user). Next: flash L6g
 (`f779f6fa39ca51aa…`) on the user's go, then the full L6g camera criteria (notes/23).
 
 Never load 3 before 2: stock `GetString` would index its string table with `0x0cc0`, past the

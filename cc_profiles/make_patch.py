@@ -8,7 +8,7 @@ from PEN-F 3.1 (12-sector builder + saturation gain table, notes/03) are stored 
 copy instructions, so no Olympus code is redistributed. The recipe is checked by
 rebuilding the ladder image from the official files and comparing every byte.
 
-  python -I cc_profiles/make_patch.py --step L6f
+  python -I cc_profiles/make_patch.py --step L6g
 """
 import argparse
 import hashlib
@@ -44,7 +44,7 @@ def runs(a, b):
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--step", default="L6f")
+    ap.add_argument("--step", default="L6g")
     ap.add_argument("--out", type=Path, default=ROOT / "patch")
     a = ap.parse_args()
     lad = ROOT / "cc_profiles/build/ladder" / a.step

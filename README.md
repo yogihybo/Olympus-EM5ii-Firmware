@@ -48,7 +48,8 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
   applied on top. It runs inside the looks; there is no separate PEN-F menu. This is why the install needs the
   PEN-F firmware file too.
 - **Look names on screen and in the photo:** the Color Creator wheel shows "01: Velvia"; the Super Control Panel and
-  the Picture Mode menu show the look; JPEGs record it in EXIF.
+  the Picture Mode menu show the look; JPEGs record it in EXIF, and the playback INFO screen shows each photo's own
+  look.
 - **Nothing else changes:** all stock Picture Modes and Art Filters are untouched. *Setup › Firmware* shows
   **Body 4.1 CC** so you can tell the camera runs this firmware.
 

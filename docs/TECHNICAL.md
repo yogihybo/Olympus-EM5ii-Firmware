@@ -78,6 +78,7 @@ natural one:
 - **Live On-Screen Names & EXIF:**
   - Color Creator wheel bottom bar displays **`"01: Velvia"` .. `"29: Atrophy"`** (or **`"BW 01: Acros"` .. `"BW 10: Cyanotype"`** on `Vivid = -4`), reverting to stock `"Quit [MENU]"` on Slot `0`.
   - Super Control Panel (`OK`) and Picture Mode menu display the active look name.
+  - Playback `INFO` (detail display) shows each Color Creator photo's own look, read from its EXIF.
   - JPEG/ORF EXIF stamps `ImageDescription` (`0x010E`) = `<name>` and `UserComment` (`0x9286`) = `Caduceus <name>`.
 
 ### Static Architecture (`cc_profiles/`)
@@ -119,7 +120,7 @@ Control**, which turns 12 per-colour saturation values into TruePic's 12-sector 
 - **Checked:** `verify_om_emu.mjs` runs the PEN-F's own selector in the emulator on the unmodified PEN-F 3.1
   image with the same saturation values, and requires the E-M5 II's 12-sector records to match it byte for byte
   (plus the Caduceus hue/lightness), for v4 and v3 looks.
-- **How it reaches users:** the bytes are never shipped. `patch/L6f.json` holds copy instructions, and
+- **How it reaches users:** the bytes are never shipped. `patch/L6g.json` holds copy instructions, and
   `em5ii_patch.py` copies them from the user's own official PEN-F file, which is why the install needs it. A
   clean-room replacement would remove that dependency (see Other Planned Work).
 
@@ -136,7 +137,7 @@ The firmware packs its functions back to back (36 B of real padding in boot load
 - **Checked at every build:** `build_and_patch.py` requires the exact stock string bytes and that the print site loads exactly that start; `flash_ladder.py` re-scans the stock image for any pointer into the freed parts (0 found) and that both starts are still referenced.
 - **Entry stubs:** each pipeline hook site now jumps to a small stub placed here. It tests the `LOOKS.BIN` pointer's top byte (`btst 0x80,(0xa1c18aff)`, no register; `.bss` is 0 at boot): before the looks load it replays the site's original instructions and continues stock; after the half-press, when every section is loaded, it jumps to the real hook. `verify_stubs.mjs` checks all 8 against stock (3,072 cases each, image read-only).
 
-Runtime state is strictly **5 bytes** of verified zero-reference uncached `.bss` (`0xa1c18afb` latch, `0xa1c18afc` `pack_ptr`) plus one `8,192 B` uncached `scheap_phyalloc` buffer `P` (`LOOKS.BIN` + split-tone cache + two alternating `3 × 512 B` RGB gamma slots + OSD UTF-16LE buffers + 10 immutable 64-B B&W preset records at `P+6400..7039` + the one-shot pool-switch marker `E1AP` at `P+8176`). `fw_val` uses only its own stack frame.
+Runtime state is strictly **5 bytes** of verified zero-reference uncached `.bss` (`0xa1c18afb` latch, `0xa1c18afc` `pack_ptr`) plus one `8,192 B` uncached `scheap_phyalloc` buffer `P` (`LOOKS.BIN` + split-tone cache + two alternating `3 × 512 B` RGB gamma slots + OSD UTF-16LE buffers (`P+6160`, `P+6256`; playback name `P+7040`) + 10 immutable 64-B B&W preset records at `P+6400..7039` + the one-shot pool-switch marker `E1AP` at `P+8176`). `fw_val` uses only its own stack frame.
 
 ### Static Hook Map (E-M5 II 4.1, base `0x60021020`)
 
@@ -151,7 +152,8 @@ Runtime state is strictly **5 bytes** of verified zero-reference uncached `.bss`
 | 7 | `0x604e036d` | Per-look Tone Curve (H/S/M spline + Blacks/Whites cubic remap) |
 | 8 | `0x60537de4` | EXIF `ImageDescription` (`0x010E`) & `UserComment` (`0x9286`) look name |
 | 9 | `0x60bc57e0` | Global OSD `GetString` (SCP & Picture Mode look name) |
-| 9c | `0x60bc57e0` → `0x605f6440` | Ladder L6g (not yet camera-tested): `pb_name_hook` resolves the playback detail label (picmode case 22 at `0x60bd9c4d` → id `0x0cc0`) from the photo's EXIF ImageDescription; other ids go on to hook 9 ([notes/26](../notes/26-playback-look-name.md)) |
+| 9c | `0x60bc57e0` → `0x605f6440` | `pb_name_hook` (L6g): the `GetString` entry now lands here first. Id `0x0cc0` → the photo's EXIF `ImageDescription` via stock `api_play_Get_ExifTag_ASCII` (`0x602dea00`, IFD0 `0x010E`), copied as UTF-16 to `P+7040`; empty, over 12 chars or no `LOOKS.BIN` → stock "Color Creator". Every other id goes on to hook 9 unchanged ([notes/26](../notes/26-playback-look-name.md)) |
+| 9d | `0x60bd9c4d` | Playback detail Picture Mode name (L6g, data only): case 22 (Color Creator) of `"GUI App picmode"` (`0x60bd9b00`) `mov 1270,d3` → `mov 0x0cc0,d3`. Reached only from `CPlaySingleFrame::showDispDetail_Entry` (`0x60bd7eac`, `d1 = 0`), so the SCP, menus and wheel keep id 1270 and the live look. Found with a RAM-only probe that showed the label's caller chain on screen |
 | 9b | `0x60c77556` | Screen 129 Color Creator wheel live bottom-bar label (`"01: Velvia"` / `"BW 01: Acros"`) |
 | 10–13 | `0x604ae733`, `0x604ad605`, `0x604e35d3`, `0x604d2406` | Hardware Film Grain (`0x8001` tile, Combiner 35 Fine / 36 Film) + Combiner 11/12 Bloom / Red Halation / Amber Bloom / Clarity |
 | 14–15 | `0x604a9ff7`, `0x604ad9b7` | Job ctor Hue/Vivid pre-cache + `job[12]=1` SDRAM-pool & LV guards + Soft Focus `0x80` + Block-2 composable Grain+Bloom worklist |
@@ -163,7 +165,7 @@ Runtime state is strictly **5 bytes** of verified zero-reference uncached `.bss`
 
 ### Verification Status
 - **Offline real-ISA MN103 emulation ([`cc_profiles/verify_om_emu.mjs`](../cc_profiles/verify_om_emu.mjs)):** **`134/134 PASS`** using `om-emu` with the entire firmware mapped `K_ROM` (read-only) against unmodified official `LOOKS.BIN` v4 (`v0.36.1`) and v3 (`v0.33a`) — covering loader frames & CRC rejections, 12-sector H/S/L, 3×3 matrices, WB shifts, all 7 base curves, split toning, tone curves, Live View idempotence, EXIF, SCP/Menu & Wheel OSD, all 10 B&W linear-RGB mono presets (`R == G == B` bit-exact), hardware grain combiners 35/36, composable Grain+Bloom/Halation/Clarity combiners 11/12, grain-aware Noise Filter, the gated pool hook in both boot and post-half-press states, and SDRAM-pool / Live View fail-safe guards. The 134 cases include the one-shot pool switch and the playback look name (L6g) (`ap_post`). `verify_stubs.mjs` and `verify_pool_hook.mjs` check the entry stubs (3,072 cases each) and the pool hook (133,128 cases per state) against stock; `verify_fwver.mjs` checks the Firmware screen value (7/7); `verify_plugin.mjs` checks the parked plugin layer (24/24).
-- **Flashed on the camera:** every feature group was then flashed one at a time and passed (flash ladder L3–L6f, section 4). The user patch rebuilds the L6f update byte for byte.
+- **Flashed on the camera:** every feature group was then flashed one at a time and passed (flash ladder L3–L6g, section 4). The user patch rebuilds the L6g update byte for byte.
 - **On-device zero-flash RAM verification (real E-M5 II 4.1):** **100% of Tier 0, Tier 1, and Tier 2 verified live on real hardware** (full log and quantitative JPEG analysis in [`notes/19-caduceus-on-device-verification.md`](../notes/19-caduceus-on-device-verification.md)) — including Wheel OSD, EXIF, B&W Mono (`R == G == B`), Grain-aware NR (`0 / -1 / -2`), Hardware Fine/Film Grain, Red Halation (`CineStill800`), Amber Bloom (`Polaroid`), Clarity (`Atrophy`), and clean Live View across all modes.
 
 ---
@@ -195,19 +197,19 @@ bash cc_profiles/build.sh
 # Flash ladder: verify every step (static + the camera's own updater in om-emu).
 python -I cc_profiles/flash_ladder.py
 # Emit one step's update file (only after a RAM test; see notes/23):
-python -I cc_profiles/flash_ladder.py --emit L6f --i-understand-brick-risk
+python -I cc_profiles/flash_ladder.py --emit L6g --i-understand-brick-risk
 
 # Regenerate the user patch recipe from a camera-tested step (checked byte for byte):
-python -I cc_profiles/make_patch.py --step L6f
+python -I cc_profiles/make_patch.py --step L6g
 
 # Stage zero-flash RAM-only SD test files (PARAMDT/, E118MOD/LOOKS.BIN, 512-B slices),
 # or only the blocks that differ between two ladder steps:
 python cc_profiles/make_ram_test_files.py --looks caduceus-ep7/releases/v0.36.1/card/EP7MOD/LOOKS.BIN
-python cc_profiles/make_ram_test_files.py --delta-base cc_profiles/build/ladder/L6e/block0.decoded.bin   --delta-target cc_profiles/build/ladder/L6f/block0.decoded.bin --enable-last 0x60C198AB --out <dir>
+python cc_profiles/make_ram_test_files.py --delta-base cc_profiles/build/ladder/L6f/block0.decoded.bin   --delta-target cc_profiles/build/ladder/L6g/block0.decoded.bin --enable-last 0x60BD9C4D --out <dir>
 ```
 
-### The user patch (`em5ii_patch.py`, `patch/L6f.json`)
-The recipe holds only this project's bytes (190 edits, 5,543 B) and two copy instructions for the
+### The user patch (`em5ii_patch.py`, `patch/L6g.json`)
+The recipe holds only this project's bytes (193 edits, 5,711 B) and two copy instructions for the
 544 B reused from PEN-F 3.1 (the 12-sector table builder, 504 B with one pointer fixed up, and the
 40-B saturation gain table; the E-M5 II has neither, [`notes/03`](../notes/03-penf-twin-results.md)).
 `em5ii_patch.py` checks both official files by SHA-256, applies the recipe and writes nothing unless
@@ -225,7 +227,7 @@ See [`notes/16b-staged-ram-test-plan.md`](../notes/16b-staged-ram-test-plan.md) 
 
 ## 4. Flash Ladder
 
-The features above were first verified in volatile RAM over Wi-Fi `U_SHELL`, then flashed **one feature group at a time**, following upstream Caduceus's incremental rules. L6f is the current complete build. Full record: [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md).
+The features above were first verified in volatile RAM over Wi-Fi `U_SHELL`, then flashed **one feature group at a time**, following upstream Caduceus's incremental rules. L6g is the current complete build. Full record: [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md).
 
 ### Flash Ladder (main-only SD update, `DCOLYMP/E1184100.BIN` + `OK + Power`)
 Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profiles/flash_ladder.py) before it goes near the camera: region/stock-site audit, byte equality with the RAM-tested image, container round trip, **restore file == official block 0**, the camera's **own updater validator run in om-emu** (accepts; corrupted copies rejected `0x3211` / `0x3202`), static store audit, **boot load-order audit**, and the freed-string audit. It writes an update file only with `--emit Lk --i-understand-brick-risk`.
@@ -243,6 +245,7 @@ Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profile
 | L6c–L6d | grain/bloom pipeline (hooks 10–15) via entry stubs = full Tier 2 set | **PASS** — normal boot incl. Color Creator; CineStill800 flat-area grain 3.5× the L6b shot (6.4 vs 1.8), no-grain looks unchanged |
 | L6e | one-shot auto pool switch (stock `api_rec_Notify_Rec_Mode_Change` after `LOOKS.BIN` loads) | **PASS** — Color Creator power-on, first half-press: CineStill800 grain 6.0 with no Picture Mode change; Natural unchanged |
 | L6f | custom-firmware marker: Setup › Firmware shows `Body 4.1 CC` | **PASS** — marker shown; looks and grain unchanged (6.1) |
+| L6g | playback look name (hooks 9c, 9d) | **PASS** — playback `INFO` shows each photo's own look (colour, B&W, slot 0 → "Color Creator"); SCP and menus still show the live look; Natural and Rec View unchanged. First build patched the wrong table (Rec View's, `0x60f7a57c`); two RAM tests and a probe found the right site |
 | L7 | plugin layer | parked (no visible feature yet; its code would also need to move out of the unloaded gap) |
 
 The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BIN` loads. Since L6e the first half-press in Color Creator makes the same call stock makes on a Picture Mode change, so grain / bloom get their 196 MB pool with no extra step (notes/24). Powering on in another mode and switching to Color Creator later uses the stock switch. Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).
@@ -256,7 +259,7 @@ The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BI
 
 ## 5. Repository Layout
 
-- **`cc_profiles/`** ([README](../cc_profiles/README.md)) — Caduceus-compatible assembly stub, linker script, patcher, real-ISA `om-emu` verifier (`128/128`), RAM-only slice generator, and guarded `U_SHELL` client; flash-ladder builder and checks ([`flash_ladder.py`](../cc_profiles/flash_ladder.py)), the camera-updater validator harness ([`verify_updater.mjs`](../cc_profiles/verify_updater.mjs)), entry-stub and pool-hook equivalence checks ([`verify_stubs.mjs`](../cc_profiles/verify_stubs.mjs), [`verify_pool_hook.mjs`](../cc_profiles/verify_pool_hook.mjs)), and the RAM-only SD plugin layer check ([`verify_plugin.mjs`](../cc_profiles/verify_plugin.mjs)).
+- **`cc_profiles/`** ([README](../cc_profiles/README.md)) — Caduceus-compatible assembly stub, linker script, patcher, real-ISA `om-emu` verifier (`134/134`), RAM-only slice generator, and guarded `U_SHELL` client; flash-ladder builder and checks ([`flash_ladder.py`](../cc_profiles/flash_ladder.py)), the camera-updater validator harness ([`verify_updater.mjs`](../cc_profiles/verify_updater.mjs)), entry-stub and pool-hook equivalence checks ([`verify_stubs.mjs`](../cc_profiles/verify_stubs.mjs), [`verify_pool_hook.mjs`](../cc_profiles/verify_pool_hook.mjs)), and the RAM-only SD plugin layer check ([`verify_plugin.mjs`](../cc_profiles/verify_plugin.mjs)).
 - **`em5ii_patch.py`, `patch/`, `Build update (*)`** — the user patcher, its recipe, and double-click launchers.
 - **`docs/`** — this reference.
 - **`plugin/`** — the test plugin (`test_plugin.s`, `pack.py`, `plugin.ld`, `build.sh`) that `build.sh` uses to check the parked plugin layer.

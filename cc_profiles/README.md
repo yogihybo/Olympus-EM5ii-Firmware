@@ -28,5 +28,6 @@ Prerequisites are listed in [docs/TECHNICAL.md › Prerequisites](../docs/TECHNI
 | `verify_plugin.mjs`, `plugin_ram_check.py` | The parked plugin layer (L7) |
 | `verify_updater.mjs` | Runs the camera's own updater check on an update file |
 | `make_ram_test_files.py` | Stages zero-flash RAM test files for the SD card |
+| `probe_pbcaller.s`, `make_pb_probe.py`, `verify_pb_probe.mjs` | RAM-only probe (never flashed) that shows a label's caller chain on screen; found the playback look-name site (notes/26) |
 | `ushell.py` | Guarded client for the camera's Wi-Fi debug shell |
 | `osd_screenshot.py` | Decodes the camera's screen memory into PNG screenshots |

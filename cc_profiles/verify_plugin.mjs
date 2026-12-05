@@ -29,6 +29,7 @@ const FW = {
   WAIT_EVENT: [0x602d4211, 0xf0, 0x54], PHYALLOC: [0x60023452, 0x00, 0x04], PHYFREE: [0x60023491, 0x00, 0x04],
   FOPEN: [0x6058c531, 0x00, 0x04], FREAD: [0x6058c6c3, 0xf0, 0x18], FSIZE: [0x6058ce3b, 0xf0, 0x2c],
   FCLOSE: [0x6058c53a, 0xb0, 0x10], PROP_GET: [0x60076bc6, 0xc0, 0x0c],
+  NOTIFY: [0x602e7599, 0x00, 0x04],   // api_rec_Notify_Rec_Mode_Change (ap_post, notes/24)
 };
 const RAM_BASE = 0x61500000, RAM_SIZE = 0x01000000;
 const HEAP = [0xa15d2000, 0xa15d6000];            // P (LOOKS), then B (plugin)
@@ -103,6 +104,7 @@ function run({ event = EV_HALF, sd = {}, oom = false, fopenFail = false, shortRe
           C.R[D0] = n | 0;
         }
       } else if (name === 'FCLOSE') { calls.push('FCLOSE'); fp = null; C.R[D0] = 0; }
+      else if (name === 'NOTIFY') calls.push('NOTIFY');
       else if (name === 'PROP_GET') {
         calls.push('PROP_GET'); propArgs = { d0: C.R[D0] >>> 0, d1: C.R[D1] >>> 0, a0: C.R[A0] >>> 0 };
         C.R[D0] = PIC_MODE;
@@ -140,9 +142,9 @@ setup();
 let r = run({ sd: { [LOOKS_PATH]: LOOKS, [PLUGIN_PATH]: PLUGIN } });
 let s = st();
 check('LOOKS + PLUGIN: no fault (no store into the read-only image), regs/SP/d0 intact', !r.fault && r.regsOk, r.fault ?? `${r.steps} steps`);
-check('call order: LOOKS load, then PLUGIN fsize/alloc/open/read/close, plugin prop_get',
+check('call order: LOOKS load, auto pool switch (CC, ap_post), then PLUGIN fsize/alloc/open/read/close, plugin prop_get',
   r.calls.join('|') === ['WAIT_EVENT', `FSIZE ${LOOKS_PATH}`, 'PHYALLOC 8192', `FOPEN ${LOOKS_PATH}`, 'FREAD', 'FCLOSE',
-    `FSIZE ${PLUGIN_PATH}`, 'PHYALLOC 8192', `FOPEN ${PLUGIN_PATH}`, 'FREAD', 'FCLOSE', 'PROP_GET'].join('|'), r.calls.join(' > '));
+    'PROP_GET', 'NOTIFY', `FSIZE ${PLUGIN_PATH}`, 'PHYALLOC 8192', `FOPEN ${PLUGIN_PATH}`, 'FREAD', 'FCLOSE', 'PROP_GET'].join('|'), r.calls.join(' > '));
 check('init entered via CACHED alias B-0x40000000+32 with a0 = pl_api, d0 = B',
   r.pluginEntered && r.pluginEntered.at === ((B - 0x40000000) >>> 0) + 32 && r.pluginEntered.a0 === PL_API && r.pluginEntered.d0 === B,
   JSON.stringify(r.pluginEntered));

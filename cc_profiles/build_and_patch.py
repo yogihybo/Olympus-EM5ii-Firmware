@@ -38,6 +38,8 @@ RECLAIM = [
     (0x603B9E7C, 115, b"api dbghist size <val>", 0x602C9EDC, b"api" + bytes((10,)), ".stub2", 0x603B9E84),
 ]
 STUB_GROUPS = {"nrreq", "jobwl", "comb"}
+# One-shot automatic pool switch (notes/24): .ap after .stub3 in the reclaimed avm string
+AP_BASE = 0x605F63D0
 PLUG_BASE = PLUG_CLAIM[0] + 16
 PLUG_END = PLUG_CLAIM[1] - 16
 
@@ -186,7 +188,7 @@ def jmp_d32(src: int, dst: int, pad_to: int) -> bytes:
 # are unreachable unless a hook site jumps in); .plug only with "plug".
 # The former "pipeline" group (hooks 10-17) hung Live View at boot when flashed
 # without the pool hook (ladder L6, notes/23), so it is split for a bisect.
-GROUP_ORDER = ("core", "tone", "ui", "pool", "nrreq", "jobwl", "comb", "plug")
+GROUP_ORDER = ("core", "tone", "ui", "pool", "nrreq", "jobwl", "comb", "autopool", "plug")
 HOOK_GROUPS = {
     "core":  ("hls", "cc_jtab", "sel", "wb_shift", "wb", "mtx"),        # hooks 1-5
     "tone":  ("gamma", "tone"),                                          # hooks 6-7
@@ -195,6 +197,7 @@ HOOK_GROUPS = {
     "nrreq": ("nr_get", "req_mode"),                                     # hooks 16, 17
     "jobwl": ("job_init", "gr_alloc", "gr_wl", "gr_wl2"),                # hooks 14, 10, 11, 15
     "comb":  ("gr_sel", "gr_comb"),                                      # hooks 12, 13
+    "autopool": (),   # no new site: hls_exit -> ap_post (build rewrite), ladder L6e
     "plug":  (),
 }
 # Canary (ladder L1b, notes/23): data-only markers, no code at all. One in the
@@ -227,6 +230,8 @@ def main() -> int:
         sys.exit("--canary takes no --groups")
     if a.canary:
         groups = []
+    if "autopool" in groups and not ({"core", "pool"} <= set(groups) and STUB_GROUPS & set(groups)):
+        sys.exit("autopool needs core (hls_hook), pool (the gate) and the stub groups (reclaimed avm string)")
 
     penf = a.penf.read_bytes()
     penf_sha = sha256(penf)
@@ -244,7 +249,8 @@ def main() -> int:
                  "builder", "gain_ptrs", "gain_data", "blob_end", "penf_end",
                  "pl_post", "pl_api", "api_prop_get", "plug_end", "hls_exit", "pool_gate_hook", "pool_end",
                  "nr_get_stub", "req_mode_stub", "job_init_stub", "gr_alloc_stub", "gr_wl_stub",
-                 "gr_wl2_stub", "gr_sel_stub", "gr_comb_stub", "stub2_end", "stub3_end"):
+                 "gr_wl2_stub", "gr_sel_stub", "gr_comb_stub", "stub2_end", "stub3_end",
+                 "ap_post", "ap_exit", "ap_end"):
         if need not in syms:
             sys.exit(f"missing symbol {need} in {a.elf}")
 
@@ -256,6 +262,12 @@ def main() -> int:
     plug_addr, plug_bytes = secs[".plug"]
     pool_addr, pool_bytes = secs[".pool"]
     stub_secs = {name: secs[name] for name in (".stub2", ".stub3")}
+    ap_addr, ap_bytes = secs[".ap"]
+    ap_bytes = bytearray(ap_bytes)
+    assert ap_addr == AP_BASE and syms["ap_post"] == AP_BASE
+    _s3 = [r for r in RECLAIM if r[5] == ".stub3"][0]
+    assert stub_secs[".stub3"][0] + len(stub_secs[".stub3"][1]) <= AP_BASE
+    assert AP_BASE + len(ap_bytes) <= _s3[0] + _s3[1], ".ap overruns the reclaimed avm string"
     assert pool_addr == POOL_BASE and syms["pool_gate_hook"] == POOL_BASE
     assert POOL_BASE + len(pool_bytes) <= POOL_END, f".pool {len(pool_bytes)} B overruns the sec2 tail"
     assert plug_addr == PLUG_BASE and syms["pl_post"] == PLUG_BASE
@@ -386,10 +398,17 @@ def main() -> int:
         assert len(orig) == len(patch), name
 
     # Without the plug group, hls_hook exits straight to stock (same 5-byte jmp).
-    if "plug" not in groups:
-        x = syms["hls_exit"] - BLOB_BASE
-        assert blob[x] == 0xDC, "hls_exit is not a jmp d32"
+    x = syms["hls_exit"] - BLOB_BASE
+    assert blob[x] == 0xDC, "hls_exit is not a jmp d32"
+    if "autopool" in groups:
+        blob[x:x + 5] = jmp_d32(syms["hls_exit"], syms["ap_post"], 5)
+    elif "plug" not in groups:
         blob[x:x + 5] = jmp_d32(syms["hls_exit"], HLS_RESUME, 5)
+    # .ap leaves the same way: to pl_post with the plug group, else straight to stock
+    y = syms["ap_exit"] - AP_BASE
+    assert ap_bytes[y] == 0xDC, "ap_exit is not a jmp d32"
+    if "plug" not in groups:
+        ap_bytes[y:y + 5] = jmp_d32(syms["ap_exit"], HLS_RESUME, 5)
 
     # --- apply: caves when any code group is selected, then the selected hook sites ---
     applied, regions = [], []
@@ -410,6 +429,9 @@ def main() -> int:
             img[base - BASE:base - BASE + len(code)] = code
             regions.append((start, len(prefix) + 1))
             regions.append((base, len(code)))
+    if "autopool" in groups:
+        img[AP_BASE - BASE:AP_BASE - BASE + len(ap_bytes)] = ap_bytes
+        regions.append((AP_BASE, len(ap_bytes)))
     if "pool" in groups:
         assert set(img[POOL_BASE - BASE:POOL_END - BASE]) == {0xFF}, "sec2 tail not free"
         img[POOL_BASE - BASE:POOL_BASE - BASE + len(pool_bytes)] = pool_bytes
@@ -473,6 +495,7 @@ def main() -> int:
             "builder", "gain_ptrs", "gain_data", "blob_end",
             "pl_post", "pl_load_plugin", "pl_api", "api_prop_get", "plug_end", "hls_exit", "pool_gate_hook",
             "nr_get_stub", "req_mode_stub", "job_init_stub", "gr_alloc_stub", "gr_wl_stub", "gr_wl2_stub", "gr_sel_stub", "gr_comb_stub",
+            "ap_post", "ap_exit",
         )},
         "plug_claim": [hex(PLUG_CLAIM[0]), hex(PLUG_CLAIM[1])],
         "plug_bytes": len(plug_bytes),

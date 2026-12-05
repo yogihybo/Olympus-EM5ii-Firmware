@@ -2878,3 +2878,59 @@ nr_get_stub:                                 /* site 0x6023fb30 (7 B), site load
 1:	call	PROP_GET,[d2,d3],12
 	jmp	NR_GET_RESUME
 stub2_end:
+
+/* ==========================================================================
+ * .ap — one-shot automatic SDRAM pool switch (notes/24, ladder L6e).
+ *
+ * Stock re-runs the pool decision only at power-on and on a record-mode
+ * change, by calling api_rec_Notify_Rec_Mode_Change (0x602e7599: debug print,
+ * then the pool wrapper 0x6052060d; no arguments). After LOOKS.BIN loads on
+ * the first half-press, the pool gate would give Color Creator 196 MB, but
+ * nothing asks again until the user changes Picture Mode.
+ *
+ * ap_post is entered from hls_exit (build rewrite, "autopool" group) after
+ * every HLS event. On the first half-press with LOOKS.BIN loaded it marks a
+ * heap word (never the image) and, only if Picture Mode is Color Creator and
+ * the pool is not already 1, makes the exact stock call. 0x6053240b returns at
+ * once when the pool is unchanged. Placed after .stub3 in the reclaimed avm
+ * help string (load 3, same section as the HLS site 0x606cd4a8).
+ * Live registers at hls_exit: d0 = event (stored by HLS_RESUME via a2), a2.
+ * ========================================================================== */
+	.equ	AP_TRY_OFF,      8176        /* P+8176: free (PL_READY_OFF ends at 8172) */
+	.equ	AP_TRY_MAGIC,    0x50413145  /* "E1AP" */
+
+	.section .ap,"ax"
+	.global	ap_post, ap_exit, ap_end
+ap_post:
+	cmp	EVENT_HALFPRESS,d0
+	bne	ap_exit
+	mov	(BSS_PACK_PTR),a0            /* P (uncached) or 0 */
+	cmp	0,a0
+	beq	ap_exit
+	mov	(AP_TRY_OFF,a0),d1
+	cmp	AP_TRY_MAGIC,d1
+	beq	ap_exit                      /* done already this power-on */
+	mov	AP_TRY_MAGIC,d1
+	mov	d1,(AP_TRY_OFF,a0)           /* heap store, not image */
+	add	-8,sp
+	mov	d0,(4,sp)                    /* keep (0,sp) for call ret PC */
+	call	ap_run,[d2,d3,a2,a3],0x20
+	mov	(4,sp),d0
+	add	8,sp
+ap_exit:                                     /* build_and_patch rewrites this to jmp HLS_RESUME without the plug group */
+	jmp	pl_post
+
+ap_run:
+	mov	PROP_PIC_MODE,d0             /* the pool decision's own a2 source */
+	clr	d1
+	mov	0,a0
+	call	PROP_GET,[d2,d3],12
+	extbu	d0
+	cmp	MODE_CC,d0
+	bne	1f
+	movhu	(SDRAM_POOL_MODE),d0
+	cmp	1,d0
+	beq	1f                           /* already 196 MB */
+	call	API_REC_NOTIFY_MODE,[],4     /* exact stock call form */
+1:	ret	[d2,d3,a2,a3],0x20
+ap_end:

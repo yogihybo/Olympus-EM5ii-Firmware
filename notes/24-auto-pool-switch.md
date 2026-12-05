@@ -1,6 +1,6 @@
 # Note 24 — Automatic 196 MB pool switch after `LOOKS.BIN` loads (investigation)
 
-**Body:** E-M5 Mark II (`0x1180`), firmware 4.1. **Status:** static investigation only; no code yet.
+**Body:** E-M5 Mark II (`0x1180`), firmware 4.1. **Status:** implemented as group `autopool`, ladder step **L6e**; cleared by emulator and static checks. **RAM test pending.**
 
 ## Problem
 
@@ -84,4 +84,36 @@ ret:       ret [d2,d3,a2,a3],0x20
 `hls_exit → ap_post`. Then: power on in Color Creator → half-press → read pool word
 (`0xa1c2baec` should be `1`), heap marker, Live View alive. Then a capture on CineStill800
 (grain visible), a 3-frame burst, a half-press from playback and from the menu, a power-on
-in Natural (no switch), and Art → CC (stock path unchanged). Only then add a ladder step (L8).
+in Natural (no switch), and Art → CC (stock path unchanged). Only then flash ladder step L6e.
+
+## Implementation (2026-12-05)
+
+- `cc_stub.s` section `.ap` (100 B at `0x605f63d0`, after `.stub3` in the reclaimed `avm`
+  string; linker `AP_BASE`). `API_REC_NOTIFY_MODE` is defined in `em5ii_cc.ld`. A `.equ`
+  absolute address assembled the call to a wrong target (`0xc08dd9c4`); the emulator test
+  caught it.
+- `build_and_patch.py` group `autopool` (needs `core`, `pool` and the stub groups). It rewrites
+  `hls_exit` to `jmp ap_post`, and `ap_exit` to `jmp HLS_RESUME` (or `pl_post` with `plug`).
+- `flash_ladder.py` **L6e** = L6d + `autopool`. Its 105 changed bytes are the `.ap` code and
+  the 5-B `hls_exit` jump (`0x603f8158`); everything else equals the RAM-tested image. L6d's
+  SHA is unchanged (`ddeded0c…`). L6e main-only `cc4a760901005754…`.
+- `verify_om_emu.mjs` (now 128/128): one stock NOTIFY after the load in Color Creator with
+  pool 2, before the plugin probe; none with pool 1, in Natural, without `LOOKS.BIN`, on a
+  non-half-press event, or once the marker is set. Registers, SP and `d0` are intact.
+  `verify_plugin.mjs` 24/24.
+
+### RAM test on the L6d camera (delta: 3 blocks)
+
+`make_ram_test_files.py --delta-base ladder/L6d --delta-target ladder/L6e --enable-last hls_exit`
+stages `Q1` (`a05f6200`), `Q2` (`a05f6400`): the `.ap` code, unreferenced until `Q3`. Then
+`Q3` (`a03f8000`) holds the `hls_exit` jump and is loaded **last**. Every other byte in the
+three blocks is the same as what L6d already has in RAM.
+
+1. Power on **in Color Creator, no half-press**. Wi-Fi, U_SHELL.
+2. `file memdump D1/D2/D3` and check each equals the L6d bytes. Then `file memload Q1`, `Q2`, `Q3`.
+3. Read the pool word (`file memdump PM a1c2bae0 64`, offset `0xc`): expect `2`.
+4. Half-press (user), then a second U_SHELL read: pool `1`, the pack pointer, the heap marker
+   `E1AP` at `P+8176`, and whether Live View stayed alive or blinked.
+5. Shots: CineStill800 (grain), a 3-frame burst; a half-press from playback and from the menu.
+6. Power cycle (RAM changes gone). Repeat steps 1–2 in **Natural**: half-press → pool stays
+   `2`, marker set. Then Art → CC: pool `1` through the stock path.

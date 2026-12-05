@@ -139,6 +139,33 @@ def verify_dumps(dump_dir: Path, stock: bytes, patched: bytes, pack: bytes) -> i
     return 0 if ok else 1
 
 
+def stage_delta(a) -> int:
+    """Stage only the 512-B blocks where TARGET differs from BASE (what the camera already runs),
+    as Q1, Q2, ... in load order: every block that only holds new code first, the block holding
+    --enable-last (the jump into it) last, so nothing can jump into a half-loaded region."""
+    base, tgt = a.delta_base.read_bytes(), a.delta_target.read_bytes()
+    assert len(base) == len(tgt)
+    blocks = sorted({(BASE + i) & ~0x1FF for i in range(len(base)) if base[i] != tgt[i]})
+    assert blocks, "images are identical"
+    if a.enable_last is not None:
+        last = a.enable_last & ~0x1FF
+        assert last in blocks, f"{a.enable_last:#x} is not in a changed block"
+        blocks = [b for b in blocks if b != last] + [last]
+    out = a.out
+    out.mkdir(parents=True, exist_ok=True)
+    print(f"Delta RAM test: {len(blocks)} block(s) of 512 B, {a.delta_base.name} -> {a.delta_target.name}")
+    for n, vma in enumerate(blocks, 1):
+        off = vma - BASE
+        d = [i for i in range(512) if base[off + i] != tgt[off + i]]
+        name = f"Q{n}"
+        (out / name).write_bytes(tgt[off:off + 512])
+        (out / f"V{n}").write_bytes(base[off:off + 512])     # expected memdump BEFORE the load
+        unc = (vma & 0x1FFFFFFF) | 0xA0000000
+        print(f"  {name}: file memdump D{n} {vma:x} 512   (expect == base)")
+        print(f"      file memload {name} {unc:08x} 512   ({len(d)} B change @ {vma + d[0]:#x}..{vma + d[-1]:#x})")
+    return 0
+
+
 def main() -> int:
     root = Path(__file__).resolve().parents[1]
     ap = argparse.ArgumentParser(description=__doc__)
@@ -152,10 +179,17 @@ def main() -> int:
                     default=root / "cc_profiles/build/sd_ram_test")
     ap.add_argument("--plugin", type=Path, default=root / "plugin/build/PLUGIN.BIN",
                     help="optional E-M5 II plugin (notes/22); staged as E118MOD/PLUGIN.BIN if present")
+    ap.add_argument("--delta-base", type=Path,
+                    help="delta mode: the image the camera already runs (e.g. the flashed ladder step)")
+    ap.add_argument("--delta-target", type=Path, help="delta mode: the image to reach in RAM")
+    ap.add_argument("--enable-last", type=lambda x: int(x, 0),
+                    help="delta mode: address whose 512-B block is loaded LAST (the jump that enables new code)")
     ap.add_argument("--verify-dumps", type=Path,
                     help="verify Stage-2/3a/3b memdump files in this directory instead of generating")
     a = ap.parse_args()
 
+    if a.delta_base or a.delta_target:
+        return stage_delta(a)
     stock = a.stock.read_bytes()
     patched = a.patched.read_bytes()
     looks = a.looks.read_bytes()

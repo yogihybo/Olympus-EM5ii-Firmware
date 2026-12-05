@@ -68,7 +68,7 @@ RAM_DELTA_WINDOWS = [
 ]
 
 
-def ram_delta_audit(payload, ram, stock):
+def ram_delta_audit(payload, ram, stock, extra=()):
     """Runs of bytes that are new relative to both stock and the RAM-tested image. Returns
     (runs outside RAM_DELTA_WINDOWS, names of windows touched)."""
     runs, i, n = [], 0, len(payload)
@@ -83,7 +83,7 @@ def ram_delta_audit(payload, ram, stock):
             i += 1
     stray, touched = [], set()
     for lo, hi in runs:
-        w = [name for a, b, name in RAM_DELTA_WINDOWS if a <= lo and hi <= b]
+        w = [name for a, b, name in (*RAM_DELTA_WINDOWS, *extra) if a <= lo and hi <= b]
         if w:
             touched.add(w[0])
         else:
@@ -112,7 +112,10 @@ STEPS = [
      "entry stubs (load 3): one bit test, then the stock instructions until LOOKS.BIN loads"),
     ("L6d", "code", "core,tone,ui,pool,nrreq,jobwl,comb", "+ grain selector, combiner (hooks 12, 13): full RAM-tested set",
      "entry stubs (load 3): one bit test, then the stock instructions until LOOKS.BIN loads"),
-    ("L7", "code", "core,tone,ui,pool,nrreq,jobwl,comb,plug",
+    ("L6e", "code", "core,tone,ui,pool,nrreq,jobwl,comb,autopool",
+     "+ one-shot auto pool switch (notes/24): stock api_rec_Notify_Rec_Mode_Change after LOOKS.BIN loads",
+     "ap_post on every HLS event: event/pointer test only until LOOKS.BIN loads"),
+    ("L7", "code", "core,tone,ui,pool,nrreq,jobwl,comb,autopool,plug",
      "+ plugin layer [BLOCKED: .plug sits in the gap, which boot never loads (L1b)]",
      "pl_post gate on every HLS event"),
 ]
@@ -299,7 +302,11 @@ def main() -> int:
                     "rebuild it from commit e5fa92b")
             else:
                 # Independent of this build: the RAM-tested image plus a fixed list of windows.
-                stray, touched = ram_delta_audit(payload, ram, stock)
+                extra = []
+                if "autopool" in man["groups"]:     # hls_exit: jmp HLS_RESUME -> jmp ap_post (5 B)
+                    he = int(man["symbols"]["hls_exit"], 16)
+                    extra.append((he, he + 5, "hls_exit"))
+                stray, touched = ram_delta_audit(payload, ram, stock, extra)
                 chk("every changed byte equals the live-RAM-tested image, except the known windows",
                     not stray, (f"windows changed: {','.join(sorted(touched)) or 'none'}" if not stray
                                 else f"{len(stray)} runs outside them, first {stray[0]}"))

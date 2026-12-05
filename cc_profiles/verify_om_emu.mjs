@@ -121,6 +121,9 @@ function runHlsTest(imgBytes, fileBytes, opts = {}) {
   mem.w8(BSS_LATCH, opts.latch ?? 0);
   mem.w32(BSS_PACK_PTR, opts.packPtr ?? 0);
   if (opts.plTry) mem.w32(((opts.packPtr ?? 0) + 8160) >>> 0, 0x54313145);   // plugin layer 'E11T'
+  if (opts.apTry) mem.w32(((opts.packPtr ?? 0) + 8176) >>> 0, 0x50413145);   // auto pool 'E1AP'
+  mem.w16(SDRAM_POOL_MODE, opts.pool ?? 2);
+  const props = [];
 
   const SP0 = 0x61a00000;
   const SENT = { d2: 0x22222222, d3: 0x33333333, a2: 0x61a00800, a3: 0x61a00900 };
@@ -142,6 +145,18 @@ function runHlsTest(imgBytes, fileBytes, opts = {}) {
       calls.push('WAIT_EVENT');
       C.R[D0] = (opts.event ?? EVENT_HALFPRESS) | 0;
       simRet(FW.WAIT_EVENT.mask, FW.WAIT_EVENT.frame);
+      continue;
+    }
+    if (pc === 0x60076bc6) {                         // PROP_GET [d2,d3],12 stand-in
+      const key = C.R[D0] >>> 0;
+      props.push(key);
+      C.R[D0] = key === 38017 ? (opts.picMode ?? 2) : 0;
+      simRet(0xc0, 12);
+      continue;
+    }
+    if (pc === 0x602e7599) {                         // api_rec_Notify_Rec_Mode_Change [],4
+      calls.push(`NOTIFY(pool=${mem.r16(SDRAM_POOL_MODE)})`);
+      simRet(0x00, 4);
       continue;
     }
     if (pc === FW.FILEIF_FSIZE.addr) {
@@ -220,7 +235,9 @@ function runHlsTest(imgBytes, fileBytes, opts = {}) {
     (C.R[D0] >>> 0) === ((opts.event ?? EVENT_HALFPRESS) >>> 0) &&
     (C.R[D2] >>> 0) === SENT.d2 && (C.R[D3] >>> 0) === SENT.d3 &&
     (C.R[A2] >>> 0) === SENT.a2 && (C.R[A3] >>> 0) === SENT.a3;
-  return { fault, steps, regsOk, calls, allocated, freed, latch: mem.r8(BSS_LATCH), packPtr: mem.r32(BSS_PACK_PTR) };
+  const pp = mem.r32(BSS_PACK_PTR);
+  return { fault, steps, regsOk, calls, props, allocated, freed, latch: mem.r8(BSS_LATCH), packPtr: pp,
+           apMark: pp ? mem.r32((pp + 8176) >>> 0) : 0 };
 }
 
 // ===========================================================================
@@ -482,9 +499,33 @@ check('v3 LOOKS.BIN (v0.33a, 2112 B): zero faults, regs/sp intact, published',
       r.fault === null && r.regsOk && r.latch === 1 && r.packPtr === PHY_BUF_UNC,
       r.fault || `${r.steps} steps`);
 
-r = runHlsTest(patchedImg, looksV4, { latch: 1, packPtr: PHY_BUF_UNC, plTry: true });
-check('second half-press: latch skips loader (and plugin try-mark skips plugin probe)',
-      r.fault === null && r.regsOk && r.calls.length === 1, r.calls.join(' -> '));
+r = runHlsTest(patchedImg, looksV4, { latch: 1, packPtr: PHY_BUF_UNC, plTry: true, apTry: true });
+check('second half-press: latch skips loader (and plugin/auto-pool try-marks skip both probes)',
+      r.fault === null && r.regsOk && r.calls.length === 1 && r.props.length === 0, r.calls.join(' -> '));
+
+// ap_post (notes/24): one stock api_rec_Notify_Rec_Mode_Change after LOOKS.BIN loads, CC only
+r = runHlsTest(patchedImg, looksV4, { picMode: 9, pool: 2 });
+check('ap_post: first half-press in Color Creator (pool 2) -> exactly one stock NOTIFY after the load, before the plugin probe; marker set',
+      r.fault === null && r.regsOk && r.packPtr === PHY_BUF_UNC && r.apMark === 0x50413145 &&
+      r.calls.map((c) => c.split('(')[0]).join(',') === 'WAIT_EVENT,FSIZE,PHYALLOC,FOPEN,FREAD,FCLOSE,NOTIFY,FSIZE' &&
+      r.props.join(',') === '38017',
+      `${r.fault} steps=${r.steps} props=${r.props} ` + r.calls.join(' -> '));
+r = runHlsTest(patchedImg, looksV4, { picMode: 9, pool: 1 });
+check('ap_post: Color Creator with the pool already 1 -> no NOTIFY (marker set)',
+      r.fault === null && r.regsOk && !r.calls.some((c) => c.startsWith('NOTIFY')) && r.apMark === 0x50413145,
+      r.calls.join(' -> '));
+r = runHlsTest(patchedImg, looksV4, { picMode: 2 });
+check('ap_post: Natural -> no NOTIFY; marker set, so a later switch into CC is left to stock',
+      r.fault === null && r.regsOk && !r.calls.some((c) => c.startsWith('NOTIFY')) && r.apMark === 0x50413145);
+r = runHlsTest(patchedImg, looksV4, { latch: 1, packPtr: PHY_BUF_UNC, plTry: true, picMode: 9, pool: 2 });
+check('ap_post: LOOKS loaded on an earlier press, marker unset -> one NOTIFY on this press',
+      r.fault === null && r.regsOk && r.calls.join(',') === 'WAIT_EVENT,NOTIFY(pool=2)');
+r = runHlsTest(patchedImg, null, { missing: true, picMode: 9, pool: 2 });
+check('ap_post: LOOKS.BIN missing -> no PROP_GET, no NOTIFY',
+      r.fault === null && r.regsOk && r.props.length === 0 && !r.calls.some((c) => c.startsWith('NOTIFY')));
+r = runHlsTest(patchedImg, looksV4, { latch: 1, packPtr: PHY_BUF_UNC, plTry: true, event: 0x02000101, picMode: 9 });
+check('ap_post: non-halfpress event -> no PROP_GET, no NOTIFY',
+      r.fault === null && r.regsOk && r.props.length === 0 && r.calls.length === 1);
 
 r = runHlsTest(patchedImg, looksV4, { event: 0x02000101 });
 check('non-halfpress event: loader skipped, latch=0', r.fault === null && r.regsOk && r.latch === 0 && r.packPtr === 0);

@@ -21,7 +21,7 @@ with the dial on slot 0 they all show "Color Creator".
 struct at shot time: ImageDescription `0x010E` (≤ 12 chars, NUL-padded in 32 B) and UserComment
 `0x9286` ("Caduceus <name>"). Ladder L5 tested EXIF, wheel, SCP and menus, but not playback.
 
-## Fix: read the photo's own ImageDescription in playback
+## Reading the photo's EXIF in playback
 
 Playback has a reader for ASCII EXIF fields of the photo on screen:
 

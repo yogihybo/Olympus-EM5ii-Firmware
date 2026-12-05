@@ -91,10 +91,17 @@ Copy the **`DCOLYMP`** and **`E118MOD`** folders to the top level of the SD card
 5. Switch on normally. *Setup › Firmware* shows **Body 4.1 CC**.
 6. Delete `DCOLYMP/E1184100.BIN` from the card (keep `E118MOD`: that's where your looks live).
 
-### Undo: back to stock
+### Back to stock
 
-Copy `restore/E1184100.BIN` to the card as `DCOLYMP/E1184100.BIN` (the only file in `DCOLYMP`) and flash it
-exactly as above. The camera is then completely stock 4.1 again.
+There are two ways, depending on whether you want stock for a moment or for good:
+
+1. **Turn the looks off (no flashing):** remove `LOOKS.BIN` from the `E118MOD` folder on the card (or use a card
+   without it). With no `LOOKS.BIN`, nothing is loaded and the camera renders and behaves exactly as stock.
+   Put the file back to turn the looks on again. *Setup › Firmware* still shows **Body 4.1 CC**, because the
+   modified firmware stays installed.
+2. **Remove the firmware (flash back to stock):** copy `restore/E1184100.BIN` to the card as
+   `DCOLYMP/E1184100.BIN` (the only file in `DCOLYMP`) and flash it exactly as in step 6. The camera is then
+   completely stock 4.1 again and *Setup › Firmware* shows **4.1**.
 
 ## Using it
 

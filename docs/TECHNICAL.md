@@ -76,6 +76,33 @@ No executable code is loaded from the SD card in the flashed build and no instru
 | `sec2` (`.fwv`) | `0x605f6660..0x605f66a6` | `70 B` | `fw_val`: Setup › Firmware Body value `4.1 CC` (same freed string) |
 | `sec1` (`.stub2`) | `0x603b9e84..0x603b9e9e` | `26 / 107 B` | `nr_get` entry stub, in the **freed `api dbghist` debug-shell help string** |
 
+### PEN-F Colour Engine Back-port
+
+The E-M5 Mark II gets one function back-ported from the PEN-F: the engine behind the PEN-F's **Color Profile
+Control**, which turns 12 per-colour saturation values into TruePic's 12-sector colour records.
+
+- **Why the E-M5 II needs it** ([`notes/03`](../notes/03-penf-twin-results.md)): both bodies share the 12-sector
+  colour hardware. The base `COLOR_TABLE` (`0x60620f14`, 3,028 B) is byte-identical to the PEN-F 3.1 one, and so is
+  the routine that applies a custom table (0 of 427 bytes differ). But the E-M5 II never had Color Profile
+  Control, so the **builder routine** is missing (no twin found: 15 of 494 bytes match; a 504-B gap where it sits
+  in the PEN-F layout), and so is its **saturation gain table**.
+- **What is copied:** 544 B from the official PEN-F 3.1 main image: the builder (`0x604f7272..0x604f746a`, 504 B)
+  and the 40-B gain data its pointer table refers to. Nothing else from the PEN-F is used.
+- **Where it goes:** sec0's free tail (`.penf`, boot load 1). The builder lands at `0x601d6c54`; one 32-bit
+  pointer inside it (offset 77, PEN-F's gain pointer table `0x6062fef8`) is redirected to our own 12-entry
+  pointer table `gain_ptrs` (`0x601d6e4c`), which points into the copied gain data at `gain_data` (`0x601d6e7c`).
+  The rest of `.penf` is our own code (B&W presets, `bw_expand`).
+- **How it is called:** hook 3 (`cc_selector_hook`, the 12-sector selector `0x604df2b6`) runs only in Color
+  Creator with `LOOKS.BIN` loaded. It unpacks the look's 12 saturation values, calls the builder exactly as the
+  PEN-F does (`a0 = COLOR_TABLE`, `a1 = &sat[0]`, `d0 = 0x0fff` from the table's own gain halfword, `d1` from the
+  selector's context), then adds Caduceus's per-sector hue and lightness on top, and the stock applier writes the records.
+- **Checked:** `verify_om_emu.mjs` runs the PEN-F's own selector in the emulator on the unmodified PEN-F 3.1
+  image with the same saturation values, and requires the E-M5 II's 12-sector records to match it byte for byte
+  (plus the Caduceus hue/lightness), for v4 and v3 looks.
+- **How it reaches users:** the bytes are never shipped. `patch/L6f.json` holds copy instructions, and
+  `em5ii_patch.py` copies them from the user's own official PEN-F file, which is why the install needs it. A
+  clean-room replacement would remove that dependency (see Other Planned Work).
+
 ### Freed Code Space: Debug-Shell Help Strings
 
 The five free tails above are full, and the flash ladder showed two hard rules for anything flashed (see [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md)):

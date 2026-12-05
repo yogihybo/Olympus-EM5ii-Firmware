@@ -41,6 +41,7 @@ partitions are never touched, notes/11). "Before first half-press" = code that r
 | L6c | + **job ctor, grain alloc, worklists** (hooks 14, 10, 11, 15) via entry stubs | stubs: stock until `LOOKS.BIN` loads | — | `2cc5d95acc857ba8…` |
 | L6d | + **grain selector, combiner** (hooks 12, 13) via entry stubs = full Tier 2 set | stubs: stock until `LOOKS.BIN` loads | — | `ddeded0cad3e0fd0…` |
 | L6e | + **one-shot auto pool switch** (`autopool`, notes/24): stock `api_rec_Notify_Rec_Mode_Change` on the first half-press after `LOOKS.BIN` loads, Color Creator only. RAM test PASS 2026-12-05 | `ap_post` per HLS event: event/pointer test only until `LOOKS.BIN` loads | — | `cc4a760901005754…` |
+| L6f | + **custom-firmware marker** (`fwver`): Setup › Firmware Body value reads **`4.1 CC`**. The Firmware view's Body call (`0x60c198ab`, `call 0x60bf4071,[d2,d3,a2,a3],24`) goes to `fw_val` (`.fwv` `0x605f6660`, frame 88), which appends `" CC"` and calls the stock setter (heap-copies). Version numbers and updater stock. RAM test PASS 2026-12-05 | nothing new: `fw_val` runs only when the Firmware screen is drawn | — | `60aeb1f81f60b767…` |
 | L7 | + **plugin layer** — **PARKED 2026-12-05** (no user-visible feature yet; also blocked: gap not boot-loaded, L1b, so `.plug` must move first); `flash_ladder.py` refuses to emit it | `pl_post` per HLS event | — | `7b31c18bb38bbf7e…` |
 
 Code caves are written from L3 on, but cave code only runs once a hook site jumps in. In L3–L6,
@@ -89,6 +90,7 @@ Code caves are written from L3 on, but cave code only runs once a hook site jump
 | L6c | As L6b, booting in Color Creator; LV never freezes on grain/bloom looks (14, 27, 29); captures complete; full-res grain visible on Fine/Film looks. |
 | L6d | As L6c; bloom / halation / clarity visible (14 CineStill800, 27 Polaroid, 29 Atrophy); B&W Acros `R == G == B`. Matches the notes/19 RAM results. |
 | L6e | As L6d, plus: Color Creator power-on, first half-press gives pool `1` and grain with no Art Filter round trip; Natural power-on stays pool `2`; Art → CC still switches. Live View smooth, focus normal, no hangs. **Flashed 2026-12-05: PASS** — power-on in Color Creator, half-press, `PC050090` CineStill800 grain 6.03 (no Art round trip); `PC050091` Natural: stock, no look, grain 0.70. |
+| L6f | As L6e, plus Setup › Firmware shows `Body  4.1 CC`; other rows stock. |
 | L7 | Parked (see below). |
 
 ## Camera log
@@ -321,3 +323,18 @@ A second agent reviewed the flashed L6d package and the photos. Its findings and
   stubs (same in the RAM test). Candidate fix: `t2_job_grain` requires `job[12] == 1`. It could
   be RAM-tested and flashed in the same step as the NR fix.
 
+
+## L6f: custom-firmware marker (2026-12-05)
+
+Goal: Setup › Firmware shows the body runs modified firmware. The screen's builder
+(`0x60c77fcb`) fills a GUI block: four 74-B row labels, then 4-wchar version fields at
+`+300/+308/+316/+324` (`L"%X.%X"`, `0x60f5887e`). Its view (`0x60c1964f`) hands each field to the
+text setter `0x60bf4071` (a0 widget, a1 wide string; it heap-copies any length).
+
+- **First try, label only** (data: Body descriptor `0x60f58800` → kind 5 ASCII "Caduceus"):
+  RAM test showed "Caduceus" in place of "Body". The user wanted "Body" kept and the value marked.
+- **Second try, `4.1 Caduceus`:** the value box shows at most **6 characters**, so it was cut off.
+- **Final, `4.1 CC`:** `fw_val` copies the field (≤ 4 wchars) into a stack buffer, appends `" CC"`,
+  calls the stock setter. An empty or null value passes through. `verify_fwver.mjs` 7/7.
+  RAM test on the L6e camera (blocks `Y1` = `.fwv`, then `Y2` = call site; pre-load dumps equal
+  L6e): **"Body 4.1 CC"**, other rows normal. Same method as upstream `patches/fw_version`.

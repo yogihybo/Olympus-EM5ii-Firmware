@@ -93,25 +93,25 @@ Runtime state is strictly **5 bytes** of verified zero-reference uncached `.bss`
 
 ### Static Hook Map (E-M5 II 4.1, base `0x60021020`)
 
-| # | Site | Role | Status |
-|---|---|---|---|
-| 1 | `0x606cd4a8` | `HLS_EVENT` half-press loader (`C:\E118MOD\LOOKS.BIN` v3 & v4 + `bw_expand`) | **Camera-tested (RAM, then flash L3)** |
-| 2 | `0x6062cbe0` | Color Creator chroma curve neutralize (`0x605fd9d9`) | **Camera-tested (RAM, then flash L3)** |
-| 3 | `0x604df2b6` | 12-sector H/S/L selector (PEN-F builder + Caduceus v0.36.1 H/L) | **Camera-tested (RAM, then flash L3)** |
-| 4a–b | `0x604e3a5d`, `0x604e3bd6` | Per-look WB shift (`A-B`, `G-M`) + strip Color Creator 30-step WB tint | **Camera-tested (RAM, then flash L3)** |
-| 5 | `0x604e0304` | v4 3×3 colour matrix (`N = L · M`) + B&W linear-RGB channel mixer (`N = W · M`) | **Camera-tested (RAM, then flash L3)** |
-| 6 | `0x604de05f` | v4 Base Tone Curve (`standard..flat/log`) + 10-bit RGB Split Toning | **Camera-tested (RAM, then flash L4)** |
-| 7 | `0x604e036d` | Per-look Tone Curve (H/S/M spline + Blacks/Whites cubic remap) | **Camera-tested (RAM, then flash L4)** |
-| 8 | `0x60537de4` | EXIF `ImageDescription` (`0x010E`) & `UserComment` (`0x9286`) look name | **Camera-tested (RAM, then flash L5)** |
-| 9 | `0x60bc57e0` | Global OSD `GetString` (SCP & Picture Mode look name) | **Camera-tested (RAM, then flash L5)** |
-| 9b | `0x60c77556` | Screen 129 Color Creator wheel live bottom-bar label (`"01: Velvia"` / `"BW 01: Acros"`) | **Camera-tested (RAM, then flash L5)** |
-| 10–13 | `0x604ae733`, `0x604ad605`, `0x604e35d3`, `0x604d2406` | Hardware Film Grain (`0x8001` tile, Combiner 35 Fine / 36 Film) + Combiner 11/12 Bloom / Red Halation / Amber Bloom / Clarity | **Camera-tested (RAM, then flash L6d)** |
-| 14–15 | `0x604a9ff7`, `0x604ad9b7` | Job ctor Hue/Vivid pre-cache + `job[12]=1` SDRAM-pool & LV guards + Soft Focus `0x80` + Block-2 composable Grain+Bloom worklist | **Camera-tested (RAM, then flash L6d)** |
-| 16 | `0x6023fb30` | Grain-aware Noise Filter override (Fine → Low `-1`, Film → Off `-2`) | **Camera-tested (RAM, then flash L6b)** |
-| 17 | `0x604ab138` | `req_mode_hook`: keeps `REQ[8..9] = 0` for `mode == 9` so Art-Filter LUTs stay bypassed while `job[12] = 1` runs Block 2 | **Camera-tested (RAM, then flash L6b)** |
-| 18 | `0x60520b34` | `pool_gate_hook` (sec2 tail): selects TruePic VII `196.65 MB` SDRAM Pool Mode `1` (`0xa1c2baec`) for `mode == 9` once `LOOKS.BIN` is loaded; stock at boot | **Camera-tested (flash, L6a)** |
-| — | `hls_exit` (`0x603f8158`) | `ap_post`: on the first half-press after `LOOKS.BIN` loads, in Color Creator with the small pool, calls stock `api_rec_Notify_Rec_Mode_Change` once, so the 196 MB pool is in place with no Picture Mode change | **Camera-tested (flash, L6e)** |
-| 19 | `0x60c198ab` | `fw_val`: the Firmware view's Body value call; appends `" CC"` (`Body 4.1 CC`) | **Camera-tested (flash, L6f)** |
+| # | Site | Role |
+|---|---|---|
+| 1 | `0x606cd4a8` | `HLS_EVENT` half-press loader (`C:\E118MOD\LOOKS.BIN` v3 & v4 + `bw_expand`) |
+| 2 | `0x6062cbe0` | Color Creator chroma curve neutralize (`0x605fd9d9`) |
+| 3 | `0x604df2b6` | 12-sector H/S/L selector (PEN-F builder + Caduceus v0.36.1 H/L) |
+| 4a–b | `0x604e3a5d`, `0x604e3bd6` | Per-look WB shift (`A-B`, `G-M`) + strip Color Creator 30-step WB tint |
+| 5 | `0x604e0304` | v4 3×3 colour matrix (`N = L · M`) + B&W linear-RGB channel mixer (`N = W · M`) |
+| 6 | `0x604de05f` | v4 Base Tone Curve (`standard..flat/log`) + 10-bit RGB Split Toning |
+| 7 | `0x604e036d` | Per-look Tone Curve (H/S/M spline + Blacks/Whites cubic remap) |
+| 8 | `0x60537de4` | EXIF `ImageDescription` (`0x010E`) & `UserComment` (`0x9286`) look name |
+| 9 | `0x60bc57e0` | Global OSD `GetString` (SCP & Picture Mode look name) |
+| 9b | `0x60c77556` | Screen 129 Color Creator wheel live bottom-bar label (`"01: Velvia"` / `"BW 01: Acros"`) |
+| 10–13 | `0x604ae733`, `0x604ad605`, `0x604e35d3`, `0x604d2406` | Hardware Film Grain (`0x8001` tile, Combiner 35 Fine / 36 Film) + Combiner 11/12 Bloom / Red Halation / Amber Bloom / Clarity |
+| 14–15 | `0x604a9ff7`, `0x604ad9b7` | Job ctor Hue/Vivid pre-cache + `job[12]=1` SDRAM-pool & LV guards + Soft Focus `0x80` + Block-2 composable Grain+Bloom worklist |
+| 16 | `0x6023fb30` | Grain-aware Noise Filter override (Fine → Low `-1`, Film → Off `-2`) |
+| 17 | `0x604ab138` | `req_mode_hook`: keeps `REQ[8..9] = 0` for `mode == 9` so Art-Filter LUTs stay bypassed while `job[12] = 1` runs Block 2 |
+| 18 | `0x60520b34` | `pool_gate_hook` (sec2 tail): selects TruePic VII `196.65 MB` SDRAM Pool Mode `1` (`0xa1c2baec`) for `mode == 9` once `LOOKS.BIN` is loaded; stock at boot |
+| — | `hls_exit` (`0x603f8158`) | `ap_post`: on the first half-press after `LOOKS.BIN` loads, in Color Creator with the small pool, calls stock `api_rec_Notify_Rec_Mode_Change` once, so the 196 MB pool is in place with no Picture Mode change |
+| 19 | `0x60c198ab` | `fw_val`: the Firmware view's Body value call; appends `" CC"` (`Body 4.1 CC`) |
 
 ### Verification Status
 - **Offline real-ISA MN103 emulation ([`cc_profiles/verify_om_emu.mjs`](../cc_profiles/verify_om_emu.mjs)):** **`128/128 PASS`** using `om-emu` with the entire firmware mapped `K_ROM` (read-only) against unmodified official `LOOKS.BIN` v4 (`v0.36.1`) and v3 (`v0.33a`) — covering loader frames & CRC rejections, 12-sector H/S/L, 3×3 matrices, WB shifts, all 7 base curves, split toning, tone curves, Live View idempotence, EXIF, SCP/Menu & Wheel OSD, all 10 B&W linear-RGB mono presets (`R == G == B` bit-exact), hardware grain combiners 35/36, composable Grain+Bloom/Halation/Clarity combiners 11/12, grain-aware Noise Filter, the gated pool hook in both boot and post-half-press states, and SDRAM-pool / Live View fail-safe guards. The 128 cases include the one-shot pool switch (`ap_post`). `verify_stubs.mjs` and `verify_pool_hook.mjs` check the entry stubs (3,072 cases each) and the pool hook (133,128 cases per state) against stock; `verify_fwver.mjs` checks the Firmware screen value (7/7); `verify_plugin.mjs` checks the parked plugin layer (24/24).

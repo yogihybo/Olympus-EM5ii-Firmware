@@ -1,8 +1,8 @@
 # Note 23 — Incremental SD-Flash Ladder for the E-M5 II Port
 
 **Body:** Olympus E-M5 Mark II (`0x1180`), firmware 4.1. "Caduceus" = our E-M5 II port.
-**Branch:** `sd-patch-loader` · **Status:** all 9 steps **cleared by static + emulator checks**.
-No update file has been emitted or flashed. Each flash needs an explicit go-ahead.
+**Branch:** `sd-patch-loader` · **Status:** L0–L6d **flashed and PASSED on the camera** (L6c folded
+into L6d, see the camera log); L7 blocked. Each flash needs an explicit go-ahead.
 
 Tool: [`cc_profiles/flash_ladder.py`](../cc_profiles/flash_ladder.py) (verify-only by default),
 [`cc_profiles/verify_updater.mjs`](../cc_profiles/verify_updater.mjs) (the camera's own updater
@@ -40,7 +40,7 @@ partitions are never touched, notes/11). "Before first half-press" = code that r
 | L6b | + **NR override, REQ mode keeper** (hooks 16, 17) via entry stubs | stubs: one bit test, stock until `LOOKS.BIN` loads | — | `d42c8641772a0161…` |
 | L6c | + **job ctor, grain alloc, worklists** (hooks 14, 10, 11, 15) via entry stubs | stubs: stock until `LOOKS.BIN` loads | — | `2cc5d95acc857ba8…` |
 | L6d | + **grain selector, combiner** (hooks 12, 13) via entry stubs = full Tier 2 set | stubs: stock until `LOOKS.BIN` loads | — | `ddeded0cad3e0fd0…` |
-| L7 | + **plugin layer** — **BLOCKED** (gap not boot-loaded, L1b); `flash_ladder.py` refuses to emit it | `pl_post` per HLS event | 6,011 | `fb908ee67e65d84e…` |
+| L7 | + **plugin layer** — **BLOCKED** (gap not boot-loaded, L1b); `flash_ladder.py` refuses to emit it | `pl_post` per HLS event | 6,282 | `2c9fd91e9b94231b…` |
 
 Code caves are written from L3 on, but cave code only runs once a hook site jumps in. In L3–L6,
 `hls_exit` is rewritten to `jmp HLS_RESUME`, so the plugin layer is unreachable until L7.
@@ -49,9 +49,13 @@ Code caves are written from L3 on, but cave code only runs once a hook site jump
 
 1. Build with `build_and_patch.py` and its audit: every changed byte lies in a written region,
    and every unselected hook site is byte-identical to stock.
-2. Reference: in **L3–L6 every changed byte equals the image whose 23 slices ran live in RAM**
-   (SHA-256 `6de0660b…`, notes/19). L7–L8 equal the current full build (port 120/120, plugin
-   layer 24/24, plugin layer run live in RAM, notes/22).
+2. Reference: in **L3–L6d every changed byte equals the image whose 23 slices ran live in RAM**
+   (SHA-256 `6de0660b…`, notes/19), except inside a fixed list of windows (`RAM_DELTA_WINDOWS`):
+   the 9 hook sites re-routed to entry stubs / the pool gate, the two reclaimed help strings
+   holding `.stub3`/`.stub2`, and `.pool`. The check does not use the current build as its own
+   reference, and every hook body must stay byte-identical to the RAM test. L6d touches exactly
+   those 12 windows; flipping one cave byte fails it. L7 equals the current full build (port
+   120/120, plugin layer 24/24, plugin layer run live in RAM, notes/22).
 3. Container: payload round-trips through decode(encode()), `sum32 == 0`, 21,364,736 B.
 4. Restore file == official block 0 container, byte for byte.
 5. **Camera updater, emulated:** E-M5 II 4.1's own `sub_60b5eea6` in dry-check mode 2 accepts
@@ -288,3 +292,30 @@ checkout (full official package moved off the card + main-only restore + README)
 recovery from a camera that does not boot is **unproven on this body** (the E-P7 recovered
 once). The ladder is ordered so that each code step adds as little new pre-shot code as
 possible, and boot-time code comes last.
+
+### External review of L6d (2026-12-05)
+
+A second agent reviewed the flashed L6d package and the photos. Its findings and what was done:
+
+- **Patch matches the RAM test:** L6d differs from the RAM-tested image only in 12 places
+  (9 re-routed sites, `.stub3`, `.stub2`, `.pool`). Every stub replays its site's stock
+  instructions exactly when `LOOKS.BIN` is not loaded. **Agreed.** This byte diff is now a
+  `flash_ladder.py` check (Per-step verification, item 2). It replaces the earlier comparison
+  with a fresh plugin-free build (commit `486d271`), which only compared the build with itself.
+- **L6c was skipped** on the camera (L6b → L6d). Recorded in the camera log. L6d passed, so
+  nothing to undo, but it broke the one-group-per-flash rule.
+- **Power-on in Color Creator, before the pool change:** until Picture Mode changes after the
+  first half-press, the pool is the stock 73.75 MB. The job setup then skips grain and glow, but
+  `nr_get_hook` still overrides NoiseFilter: it checks only that `LOOKS.BIN` is loaded and the
+  look's grain field, not the pool. **A Fine/Film look shot straight after power-on comes out
+  with NR Low/Off and no grain.** Confirmed in `cc_stub.s`. Workaround: change Picture Mode
+  once after the first half-press (README). Candidate fix: `nr_get_hook` also requires pool word
+  `0xa1c2baec == 1`. This is a change to a hook body, so it needs a RAM test, then its own flash step.
+- **First-shot race (low priority):** if the first press goes straight to a capture,
+  `LOOKS.BIN` can finish loading during that job. The job constructor's stub then took the stock
+  path (no `job[12]` promotion, no cached hue/vivid), but later stubs see the pack pointer set and
+  enter `t2_job_grain`, which reads the cached look fields without checking `job[12]`. Normally the
+  stock path skips those hooks for that job, so this is probably harmless, and it predates the
+  stubs (same in the RAM test). Candidate fix: `t2_job_grain` requires `job[12] == 1`. It could
+  be RAM-tested and flashed in the same step as the NR fix.
+

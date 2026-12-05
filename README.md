@@ -160,7 +160,7 @@ Every step is built and checked by [`cc_profiles/flash_ladder.py`](cc_profiles/f
 | L6c–L6d | grain/bloom pipeline (hooks 10–15) via entry stubs = full Tier 2 set | **PASS** — normal boot incl. Color Creator; CineStill800 flat-area grain 3.5× the L6b shot (6.4 vs 1.8), no-grain looks unchanged |
 | L7 | plugin layer | blocked (its code sits in the gap, which boot does not load) |
 
-The SDRAM pool hook is gated: after power-on and the first half-press, **change Picture Mode once** (e.g. away from Color Creator and back) to give grain / bloom their 196 MB pool. Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).
+The SDRAM pool hook is gated: after power-on and the first half-press, **change Picture Mode once** (e.g. away from Color Creator and back) to give grain / bloom their 196 MB pool. Until then, a Fine/Film-grain look still gets its lower noise reduction but no grain (notes/23, external review). Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).
 
 ### Other Planned Work
 - **Upstream Control Panel support:** Follow [`cakelesscoder/caduceus-ep7#74`](https://github.com/cakelesscoder/caduceus-ep7/pull/74) so users can select **Olympus E-M5 Mark II** directly in the shared Caduceus Control Panel and export `E118MOD/LOOKS.BIN`.

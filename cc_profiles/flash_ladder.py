@@ -49,6 +49,46 @@ _RAM_REF = B / "ram_tested/00_0100_40300020.cc.patched.bin"
 RAM_TESTED = _RAM_REF if _RAM_REF.exists() else None
 RAM_TESTED_SHA = "6de0660be02073298ec5846896779964503c20688fb82fea32cc03763c9b61a3"
 MN = Path("C:/msys64/opt/mn10300/bin")
+sys.path.insert(0, str(ROOT / "cc_profiles"))
+import build_and_patch as bp  # noqa: E402  (constants only; its main() is not run)
+
+# The only places a post-RAM-test build may differ from the RAM-tested image (outside
+# hook groups a step leaves out): the 9 hook sites re-routed to entry stubs / the pool gate,
+# the two reclaimed help strings that hold the stubs, and the pool gate in the sec2 tail.
+# Every hook body (caves) must stay byte-identical to what ran live in RAM.
+RAM_DELTA_WINDOWS = [
+    *[(site, site + len(orig), name) for name, site, orig in (
+        ("gr_alloc", bp.GR_ALLOC_HOOK, bp.GR_ALLOC_ORIG), ("gr_wl", bp.GR_WL_HOOK, bp.GR_WL_ORIG),
+        ("gr_sel", bp.GR_SEL_HOOK, bp.GR_SEL_ORIG), ("gr_comb", bp.GR_COMB_HOOK, bp.GR_COMB_ORIG),
+        ("job_init", bp.JOB_INIT_HOOK, bp.JOB_INIT_ORIG), ("gr_wl2", bp.GR_WL2_HOOK, bp.GR_WL2_ORIG),
+        ("nr_get", bp.NR_GET_HOOK, bp.NR_GET_ORIG), ("req_mode", bp.REQ_MODE_HOOK, bp.REQ_MODE_ORIG),
+        ("pool_mode", bp.POOL_MODE_HOOK, bp.POOL_MODE_ORIG))],
+    *[(start, start + length, sec) for start, length, _h, _s, _p, sec, _b in bp.RECLAIM],
+    (bp.POOL_BASE, bp.POOL_END, ".pool"),
+]
+
+
+def ram_delta_audit(payload, ram, stock):
+    """Runs of bytes that are new relative to both stock and the RAM-tested image. Returns
+    (runs outside RAM_DELTA_WINDOWS, names of windows touched)."""
+    runs, i, n = [], 0, len(payload)
+    while i < n:
+        if payload[i] != stock[i] and payload[i] != ram[i]:
+            j = i
+            while j < n and payload[j] != stock[j] and payload[j] != ram[j]:
+                j += 1
+            runs.append((BASE + i, BASE + j))
+            i = j
+        else:
+            i += 1
+    stray, touched = [], set()
+    for lo, hi in runs:
+        w = [name for a, b, name in RAM_DELTA_WINDOWS if a <= lo and hi <= b]
+        if w:
+            touched.add(w[0])
+        else:
+            stray.append(f"{lo:#x}..{hi:#x}")
+    return stray, touched
 
 # (id, kind, groups, title, runs before the first half-press)
 STEPS = [
@@ -233,7 +273,6 @@ def main() -> int:
 
     ok_all = not bad_stores and not rc_inside and not rc_missing
     report = []
-    refs = {}
     steps = [s for s in STEPS if not a.step or s[0] in a.step]
     if a.emit:
         steps = [s for s in STEPS if s[0] == a.emit]
@@ -252,16 +291,18 @@ def main() -> int:
         if kind == "code":
             if "plug" in man["groups"]:
                 ref, refname = full, "current full build"
-            elif ram is None or {"pool", "nrreq", "jobwl", "comb"} & set(man["groups"]):
-                # gated pool hook is newer than the RAM test: compare with an all-groups build minus plug
-                if "noplug" not in refs:
-                    refs["noplug"] = build_step("REF_NOPLUG", "code", "core,tone,ui,pool,nrreq,jobwl,comb")[0]
-                ref, refname = refs["noplug"], "current full build without the plugin layer"
+                diffs = [i for i in range(len(payload)) if payload[i] != stock[i] and payload[i] != ref[i]]
+                chk(f"every changed byte equals the {refname}", not diffs,
+                    f"{len(diffs)} mismatches" + (f", first {BASE + diffs[0]:#x}" if diffs else ""))
+            elif ram is None:
+                chk("RAM-tested reference image present (cc_profiles/build/ram_tested/)", False,
+                    "rebuild it from commit e5fa92b")
             else:
-                ref, refname = ram, "live-RAM-tested image"
-            diffs = [i for i in range(len(payload)) if payload[i] != stock[i] and payload[i] != ref[i]]
-            chk(f"every changed byte equals the {refname}", not diffs,
-                f"{len(diffs)} mismatches" + (f", first {BASE + diffs[0]:#x}" if diffs else ""))
+                # Independent of this build: the RAM-tested image plus a fixed list of windows.
+                stray, touched = ram_delta_audit(payload, ram, stock)
+                chk("every changed byte equals the live-RAM-tested image, except the known windows",
+                    not stray, (f"windows changed: {','.join(sorted(touched)) or 'none'}" if not stray
+                                else f"{len(stray)} runs outside them, first {stray[0]}"))
         if kind == "code":
             lo_bad = load_order_audit(man["hooks_applied"], payload)
             chk("boot load order: no hook jumps into a later-loaded section (upstream lesson 5)",

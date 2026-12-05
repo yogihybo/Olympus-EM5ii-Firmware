@@ -40,6 +40,16 @@ RECLAIM = [
 STUB_GROUPS = {"nrreq", "jobwl", "comb"}
 # One-shot automatic pool switch (notes/24): .ap after .stub3 in the reclaimed avm string
 AP_BASE = 0x605F63D0
+# Custom-firmware marker (ladder L6f): Setup > Firmware, Body row label.
+# Builder 0x60c77fcb fills the screen's GUI block; the Body label comes from
+# descriptor 0x60f58800 {u16 kind 4, u16 text id 0x6bd, u32 ptr}, referenced
+# only by the screen's row table (0x60f5885c). The label copier 0x60c762cb
+# copies kind 5 as an ASCII pointer (<= 32 chars, widened). Data only: the
+# version numbers ("4.1"), the updater and its version checks stay stock.
+FW_DESC = 0x60F58800
+FW_DESC_STOCK = bytes.fromhex("0400bd06fc87f560")
+FW_LABEL = b"Caduceus"
+FW_LABEL_AT = 0x605F6680   # end of the reclaimed avm string (NUL at 0x605F66D2)
 PLUG_BASE = PLUG_CLAIM[0] + 16
 PLUG_END = PLUG_CLAIM[1] - 16
 
@@ -188,7 +198,7 @@ def jmp_d32(src: int, dst: int, pad_to: int) -> bytes:
 # are unreachable unless a hook site jumps in); .plug only with "plug".
 # The former "pipeline" group (hooks 10-17) hung Live View at boot when flashed
 # without the pool hook (ladder L6, notes/23), so it is split for a bisect.
-GROUP_ORDER = ("core", "tone", "ui", "pool", "nrreq", "jobwl", "comb", "autopool", "plug")
+GROUP_ORDER = ("core", "tone", "ui", "pool", "nrreq", "jobwl", "comb", "autopool", "fwlabel", "plug")
 HOOK_GROUPS = {
     "core":  ("hls", "cc_jtab", "sel", "wb_shift", "wb", "mtx"),        # hooks 1-5
     "tone":  ("gamma", "tone"),                                          # hooks 6-7
@@ -198,6 +208,7 @@ HOOK_GROUPS = {
     "jobwl": ("job_init", "gr_alloc", "gr_wl", "gr_wl2"),                # hooks 14, 10, 11, 15
     "comb":  ("gr_sel", "gr_comb"),                                      # hooks 12, 13
     "autopool": (),   # no new site: hls_exit -> ap_post (build rewrite), ladder L6e
+    "fwlabel": (),    # data only: Firmware screen Body label -> "Caduceus", ladder L6f
     "plug":  (),
 }
 # Canary (ladder L1b, notes/23): data-only markers, no code at all. One in the
@@ -232,6 +243,8 @@ def main() -> int:
         groups = []
     if "autopool" in groups and not ({"core", "pool"} <= set(groups) and STUB_GROUPS & set(groups)):
         sys.exit("autopool needs core (hls_hook), pool (the gate) and the stub groups (reclaimed avm string)")
+    if "fwlabel" in groups and not STUB_GROUPS & set(groups):
+        sys.exit("fwlabel needs the stub groups (its text sits in the reclaimed avm string)")
 
     penf = a.penf.read_bytes()
     penf_sha = sha256(penf)
@@ -432,6 +445,16 @@ def main() -> int:
     if "autopool" in groups:
         img[AP_BASE - BASE:AP_BASE - BASE + len(ap_bytes)] = ap_bytes
         regions.append((AP_BASE, len(ap_bytes)))
+    if "fwlabel" in groups:
+        _s3 = [r for r in RECLAIM if r[5] == ".stub3"][0]
+        lab = FW_LABEL + bytes(1)
+        assert len(FW_LABEL) <= 32 and all(32 <= c < 127 for c in FW_LABEL)
+        assert AP_BASE + len(ap_bytes) <= FW_LABEL_AT and FW_LABEL_AT + len(lab) <= _s3[0] + _s3[1], "label outside the free avm string"
+        assert bytes(img[FW_DESC - BASE:FW_DESC - BASE + 8]) == FW_DESC_STOCK, "Body descriptor not stock"
+        img[FW_LABEL_AT - BASE:FW_LABEL_AT - BASE + len(lab)] = lab
+        img[FW_DESC - BASE:FW_DESC - BASE + 8] = struct.pack("<HHI", 5, 0x6BD, FW_LABEL_AT)
+        regions.append((FW_LABEL_AT, len(lab)))
+        regions.append((FW_DESC, 8))
     if "pool" in groups:
         assert set(img[POOL_BASE - BASE:POOL_END - BASE]) == {0xFF}, "sec2 tail not free"
         img[POOL_BASE - BASE:POOL_BASE - BASE + len(pool_bytes)] = pool_bytes

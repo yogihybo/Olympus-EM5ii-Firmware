@@ -115,8 +115,11 @@ STEPS = [
     ("L6e", "code", "core,tone,ui,pool,nrreq,jobwl,comb,autopool",
      "+ one-shot auto pool switch (notes/24): stock api_rec_Notify_Rec_Mode_Change after LOOKS.BIN loads",
      "ap_post on every HLS event: event/pointer test only until LOOKS.BIN loads"),
-    ("L7", "code", "core,tone,ui,pool,nrreq,jobwl,comb,autopool,plug",
-     "+ plugin layer [BLOCKED: .plug sits in the gap, which boot never loads (L1b)]",
+    ("L6f", "code", "core,tone,ui,pool,nrreq,jobwl,comb,autopool,fwlabel",
+     "+ custom-firmware marker: Setup > Firmware Body label -> \"Caduceus\" (data only, 17 B)",
+     "nothing new: read only when the Firmware screen is opened"),
+    ("L7", "code", "core,tone,ui,pool,nrreq,jobwl,comb,autopool,fwlabel,plug",
+     "+ plugin layer [PARKED; also BLOCKED: .plug sits in the gap, which boot never loads (L1b)]",
      "pl_post gate on every HLS event"),
 ]
 STEP_IDS = [s[0] for s in STEPS]
@@ -306,6 +309,8 @@ def main() -> int:
                 if "autopool" in man["groups"]:     # hls_exit: jmp HLS_RESUME -> jmp ap_post (5 B)
                     he = int(man["symbols"]["hls_exit"], 16)
                     extra.append((he, he + 5, "hls_exit"))
+                if "fwlabel" in man["groups"]:      # Body label descriptor (text is in the .stub3 window)
+                    extra.append((bp.FW_DESC, bp.FW_DESC + 8, "fw_desc"))
                 stray, touched = ram_delta_audit(payload, ram, stock, extra)
                 chk("every changed byte equals the live-RAM-tested image, except the known windows",
                     not stray, (f"windows changed: {','.join(sorted(touched)) or 'none'}" if not stray

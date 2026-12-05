@@ -1,7 +1,7 @@
 # Note 23 — Incremental SD-Flash Ladder for the E-M5 II Port
 
 **Body:** Olympus E-M5 Mark II (`0x1180`), firmware 4.1. "Caduceus" = our E-M5 II port.
-**Branch:** `sd-patch-loader` · **Status:** L0–L6e **flashed and PASSED on the camera**; L6e is the current complete build (L6c folded
+**Branch:** `sd-patch-loader` · **Status:** L0–L6f **flashed and PASSED on the camera**; L6f is the current complete build (L6c folded
 into L6d, see the camera log); L7 (plugin layer) parked. Each flash needs an explicit go-ahead.
 
 Tool: [`cc_profiles/flash_ladder.py`](../cc_profiles/flash_ladder.py) (verify-only by default),
@@ -41,7 +41,7 @@ partitions are never touched, notes/11). "Before first half-press" = code that r
 | L6c | + **job ctor, grain alloc, worklists** (hooks 14, 10, 11, 15) via entry stubs | stubs: stock until `LOOKS.BIN` loads | — | `2cc5d95acc857ba8…` |
 | L6d | + **grain selector, combiner** (hooks 12, 13) via entry stubs = full Tier 2 set | stubs: stock until `LOOKS.BIN` loads | — | `ddeded0cad3e0fd0…` |
 | L6e | + **one-shot auto pool switch** (`autopool`, notes/24): stock `api_rec_Notify_Rec_Mode_Change` on the first half-press after `LOOKS.BIN` loads, Color Creator only. RAM test PASS 2026-12-05 | `ap_post` per HLS event: event/pointer test only until `LOOKS.BIN` loads | — | `cc4a760901005754…` |
-| L6f | + **custom-firmware marker** (`fwver`): Setup › Firmware Body value reads **`4.1 CC`**. The Firmware view's Body call (`0x60c198ab`, `call 0x60bf4071,[d2,d3,a2,a3],24`) goes to `fw_val` (`.fwv` `0x605f6660`, frame 88), which appends `" CC"` and calls the stock setter (heap-copies). Version numbers and updater stock. RAM test PASS 2026-12-05; emitted for flash | nothing new: `fw_val` runs only when the Firmware screen is drawn | — | `60aeb1f81f60b767…` |
+| L6f | + **custom-firmware marker** (`fwver`): Setup › Firmware Body value reads **`4.1 CC`**. The Firmware view's Body call (`0x60c198ab`, `call 0x60bf4071,[d2,d3,a2,a3],24`) goes to `fw_val` (`.fwv` `0x605f6660`, frame 88), which appends `" CC"` and calls the stock setter (heap-copies). Version numbers and updater stock. RAM test PASS; **flashed 2026-12-05: PASS** | nothing new: `fw_val` runs only when the Firmware screen is drawn | — | `60aeb1f81f60b767…` |
 | L7 | + **plugin layer** — **PARKED 2026-12-05** (no user-visible feature yet; also blocked: gap not boot-loaded, L1b, so `.plug` must move first); `flash_ladder.py` refuses to emit it | `pl_post` per HLS event | — | `7b31c18bb38bbf7e…` |
 
 Code caves are written from L3 on, but cave code only runs once a hook site jumps in. In L3–L6,
@@ -90,7 +90,7 @@ Code caves are written from L3 on, but cave code only runs once a hook site jump
 | L6c | As L6b, booting in Color Creator; LV never freezes on grain/bloom looks (14, 27, 29); captures complete; full-res grain visible on Fine/Film looks. |
 | L6d | As L6c; bloom / halation / clarity visible (14 CineStill800, 27 Polaroid, 29 Atrophy); B&W Acros `R == G == B`. Matches the notes/19 RAM results. |
 | L6e | As L6d, plus: Color Creator power-on, first half-press gives pool `1` and grain with no Art Filter round trip; Natural power-on stays pool `2`; Art → CC still switches. Live View smooth, focus normal, no hangs. **Flashed 2026-12-05: PASS** — power-on in Color Creator, half-press, `PC050090` CineStill800 grain 6.03 (no Art round trip); `PC050091` Natural: stock, no look, grain 0.70. |
-| L6f | As L6e, plus Setup › Firmware shows `Body  4.1 CC`; other rows stock. |
+| L6f | As L6e, plus Setup › Firmware shows `Body  4.1 CC`; other rows stock. **Flashed 2026-12-05: PASS** — Firmware screen `4.1 CC`; `PC050092` CineStill800 grain 6.09 after power-on + half-press. |
 | L7 | Parked (see below). |
 
 ## Camera log

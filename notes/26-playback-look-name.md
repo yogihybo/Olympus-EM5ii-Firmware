@@ -173,6 +173,31 @@ The EXIF reader guards itself: it looks the handle up (`0x60b41b0b`) and returns
 object, so a 0x0cc0 label reached outside playback falls back to "Color Creator" or a stale name,
 not a crash (static reading).
 
+### RAM test 2 (staged 2026-12-06): the u16 table `0x60e8aa44`
+
+`Q4` (`cc_profiles/build/sd_ram_test_l6g_t2/`) is the L6f block `0x60e8aa00` (same as stock) with
+the u16 at `0x60e8aa56` changed 1270 → `0x0cc0` (2 B). `Q3` is not loaded, so any change comes from
+`Q4`. One U_SHELL session:
+
+```
+file memdump Y3 60e8aa00 512    (expect == V4, L6f)
+file memload Q1 a05f6400 512    .pbn
+file memload Q2 a0bc5600 512    GetString site -> pb_name_hook
+file memload Q4 a0e8aa00 512    u16 word 1270 -> 0x0cc0 (last)
+file memdump Z2 60e8aa00 512    (expect == Q4)
+```
+
+**Result (2026-12-06): FAIL, no change.** `Y3` dumped, `Q1`, `Q2`, `Q4` loaded (`Q4` after one
+retry), `Z2` read back. User: playback info still shows the current look. So neither
+`0x60f7a4c0` nor `0x60e8aa44` supplies the INFO screen's label (assuming the loads reach the
+CPU: notes/17–18 warn that live-loaded code and data can sit behind stale caches, though the
+live-loaded GetString hook worked in notes/19). Static table hunting stops here.
+
+**Next: an on-screen probe.** A RAM-only `pb_name_hook` variant that, for id 1270, returns the
+caller chain as text (the code return addresses found on the stack above `GetString`'s frame,
+6 hex digits each) instead of the look name. The INFO screen then shows which code asks for its
+label; the Super Control Panel shows its own chain for comparison. Trace statically from there.
+
 Never load 3 before 2: stock `GetString` would index its string table with `0x0cc0`, past the
 2,699 strings, and read a garbage pointer. Dump each sector before loading and compare it with
 L6f. Then do the camera checks below; power-off undoes everything.

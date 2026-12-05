@@ -122,8 +122,8 @@ def main():
     (card / "DCOLYMP" / "E1184100.BIN").write_bytes(update)
     (out / "restore" / "E1184100.BIN").write_bytes(restore)
     looks = find_looks(a.looks)
+    (card / "E118MOD").mkdir(exist_ok=True)      # always: the looks folder the README asks to copy
     if looks:
-        (card / "E118MOD").mkdir(exist_ok=True)
         shutil.copyfile(looks, card / "E118MOD" / "LOOKS.BIN")
 
     print(f"\nDone. Wrote {out}:")
@@ -131,8 +131,8 @@ def main():
     if looks:
         print(f"  SD card/E118MOD/LOOKS.BIN      looks from {looks}  -> copy E118MOD to the SD card")
     else:
-        print("  (no LOOKS.BIN found: export one from the Caduceus Control Panel and put it on the\n"
-              "   card as E118MOD/LOOKS.BIN)")
+        print("  SD card/E118MOD/               empty: export LOOKS.BIN from the Caduceus Control Panel\n"
+              "                                 and put it in this folder before copying it to the card")
     print("  restore/E1184100.BIN           stock firmware: keep it, flash it to go back to stock")
     print("\nNext: copy the folders inside 'SD card' to the top of the SD card, then flash\n"
           "(camera off, hold OK, switch on). See README > Install.")

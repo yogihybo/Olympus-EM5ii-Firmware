@@ -151,6 +151,7 @@ Runtime state is strictly **5 bytes** of verified zero-reference uncached `.bss`
 | 7 | `0x604e036d` | Per-look Tone Curve (H/S/M spline + Blacks/Whites cubic remap) |
 | 8 | `0x60537de4` | EXIF `ImageDescription` (`0x010E`) & `UserComment` (`0x9286`) look name |
 | 9 | `0x60bc57e0` | Global OSD `GetString` (SCP & Picture Mode look name) |
+| 9c | `0x60bc57e0` → `0x605f6440` | Ladder L6g (not yet camera-tested): `pb_name_hook` resolves the playback detail label (table word `0x60f7a57c` → id `0x0cc0`) from the photo's EXIF ImageDescription; other ids go on to hook 9 ([notes/26](../notes/26-playback-look-name.md)) |
 | 9b | `0x60c77556` | Screen 129 Color Creator wheel live bottom-bar label (`"01: Velvia"` / `"BW 01: Acros"`) |
 | 10–13 | `0x604ae733`, `0x604ad605`, `0x604e35d3`, `0x604d2406` | Hardware Film Grain (`0x8001` tile, Combiner 35 Fine / 36 Film) + Combiner 11/12 Bloom / Red Halation / Amber Bloom / Clarity |
 | 14–15 | `0x604a9ff7`, `0x604ad9b7` | Job ctor Hue/Vivid pre-cache + `job[12]=1` SDRAM-pool & LV guards + Soft Focus `0x80` + Block-2 composable Grain+Bloom worklist |
@@ -161,7 +162,7 @@ Runtime state is strictly **5 bytes** of verified zero-reference uncached `.bss`
 | 19 | `0x60c198ab` | `fw_val`: the Firmware view's Body value call; appends `" CC"` (`Body 4.1 CC`) |
 
 ### Verification Status
-- **Offline real-ISA MN103 emulation ([`cc_profiles/verify_om_emu.mjs`](../cc_profiles/verify_om_emu.mjs)):** **`128/128 PASS`** using `om-emu` with the entire firmware mapped `K_ROM` (read-only) against unmodified official `LOOKS.BIN` v4 (`v0.36.1`) and v3 (`v0.33a`) — covering loader frames & CRC rejections, 12-sector H/S/L, 3×3 matrices, WB shifts, all 7 base curves, split toning, tone curves, Live View idempotence, EXIF, SCP/Menu & Wheel OSD, all 10 B&W linear-RGB mono presets (`R == G == B` bit-exact), hardware grain combiners 35/36, composable Grain+Bloom/Halation/Clarity combiners 11/12, grain-aware Noise Filter, the gated pool hook in both boot and post-half-press states, and SDRAM-pool / Live View fail-safe guards. The 128 cases include the one-shot pool switch (`ap_post`). `verify_stubs.mjs` and `verify_pool_hook.mjs` check the entry stubs (3,072 cases each) and the pool hook (133,128 cases per state) against stock; `verify_fwver.mjs` checks the Firmware screen value (7/7); `verify_plugin.mjs` checks the parked plugin layer (24/24).
+- **Offline real-ISA MN103 emulation ([`cc_profiles/verify_om_emu.mjs`](../cc_profiles/verify_om_emu.mjs)):** **`134/134 PASS`** using `om-emu` with the entire firmware mapped `K_ROM` (read-only) against unmodified official `LOOKS.BIN` v4 (`v0.36.1`) and v3 (`v0.33a`) — covering loader frames & CRC rejections, 12-sector H/S/L, 3×3 matrices, WB shifts, all 7 base curves, split toning, tone curves, Live View idempotence, EXIF, SCP/Menu & Wheel OSD, all 10 B&W linear-RGB mono presets (`R == G == B` bit-exact), hardware grain combiners 35/36, composable Grain+Bloom/Halation/Clarity combiners 11/12, grain-aware Noise Filter, the gated pool hook in both boot and post-half-press states, and SDRAM-pool / Live View fail-safe guards. The 134 cases include the one-shot pool switch and the playback look name (L6g) (`ap_post`). `verify_stubs.mjs` and `verify_pool_hook.mjs` check the entry stubs (3,072 cases each) and the pool hook (133,128 cases per state) against stock; `verify_fwver.mjs` checks the Firmware screen value (7/7); `verify_plugin.mjs` checks the parked plugin layer (24/24).
 - **Flashed on the camera:** every feature group was then flashed one at a time and passed (flash ladder L3–L6f, section 4). The user patch rebuilds the L6f update byte for byte.
 - **On-device zero-flash RAM verification (real E-M5 II 4.1):** **100% of Tier 0, Tier 1, and Tier 2 verified live on real hardware** (full log and quantitative JPEG analysis in [`notes/19-caduceus-on-device-verification.md`](../notes/19-caduceus-on-device-verification.md)) — including Wheel OSD, EXIF, B&W Mono (`R == G == B`), Grain-aware NR (`0 / -1 / -2`), Hardware Fine/Film Grain, Red Halation (`CineStill800`), Amber Bloom (`Polaroid`), Clarity (`Atrophy`), and clean Live View across all modes.
 
@@ -188,7 +189,7 @@ gitignored and stays local.
 ```bash
 # Assemble cc_stub.s, splice the PEN-F builder + hook sites into a local copy of the
 # E-M5 II 4.1 main image, and run every emulator check
-# (om-emu 128/128, plugin layer 24/24, fw_val 7/7, entry stubs, pool gate).
+# (om-emu 134/134, plugin layer 24/24, fw_val 7/7, entry stubs, pool gate).
 bash cc_profiles/build.sh
 
 # Flash ladder: verify every step (static + the camera's own updater in om-emu).

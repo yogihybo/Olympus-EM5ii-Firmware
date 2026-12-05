@@ -2980,3 +2980,109 @@ fw_val:
 fv_sfx:
 	.short	' ','C','C',0               /* value box shows 6 chars: "4.1 CC" */
 fw_val_end:
+
+/*
+ * pb_name_hook (ladder L6g, group pbname, notes/26): the playback detail screen
+ * names a Color Creator photo by its own look, read from the photo's EXIF.
+ *
+ * The playback detail label comes from the (colour tone, string id) table at
+ * 0x60f7a4c0 (Rec_View_Viewer 0x60ca8557; Color Creator = tone 22). The build
+ * changes that entry's id from 1270 to PB_CC_ID, an id no stock code uses, and
+ * points the GetString hook site (0x60bc57e0) here instead of osd_name_hook.
+ * Every other id goes on to osd_name_hook unchanged (d0 intact), so the SCP,
+ * menus and wheel keep the live look.
+ *
+ * For PB_CC_ID: api_play_Get_ExifTag_ASCII(IFD0 = 1, ImageDescription 0x010E)
+ * returns a pointer to the photo's text (or 0). A name of 1..12 printable
+ * characters (trailing spaces trimmed; exif_hook writes it NUL-padded) is
+ * widened into P+7040 and returned. Anything else (no pack yet, no tag, empty,
+ * longer than 12 such as stock "OLYMPUS DIGITAL CAMERA", control bytes) gives
+ * stock id 1270 "Color Creator" in the current language, never the live look.
+ * PB_CC_ID never reaches the stock table lookup (it has no range check).
+ *
+ * Entered by jmp from the GetString entry: the caller's `call ...,[d2],8` has
+ * saved d2. Like stock GetString, only d0/d2/a0 change; d1, a1, mdr, d3, a2, a3
+ * and sp are kept. Stores go only to P+7040..7065 (heap, not image RAM).
+ */
+	.equ	PB_CC_ID,        0x0cc0      /* private playback Color Creator id    */
+	.equ	OSD_BUF_PB,      7040        /* P+7040: 26 B UTF-16LE (12 chars + NUL) */
+	.equ	EXIF_IFD0,       1           /* api_play IFD number of IFD0          */
+	.equ	EXIF_IMG_DESC,   0x010e      /* ImageDescription                     */
+	.section .pbn,"ax"
+	.global	pb_name_hook, pbn_end
+pb_name_hook:
+	mov	d0,d2
+	exthu	d2
+	cmp	PB_CC_ID,d2
+	beq	1f
+	jmp	osd_name_hook                /* every other id: d0 intact */
+1:	mov	(BSS_PACK_PTR),a0
+	cmp	0,a0
+	beq	.Lpb_stock                   /* no LOOKS.BIN loaded: no buffer */
+
+	movm	[d3,a2,a3],(sp)
+	add	-16,sp                       /* (0)ret (4)d1 (8)a1 (12)mdr */
+	mov	d1,(4,sp)
+	mov	a1,(8,sp)
+	mov	mdr,d0
+	mov	d0,(12,sp)
+
+	mov	EXIF_IFD0,d0
+	mov	EXIF_IMG_DESC,d1
+	mov	0,a0                         /* no copy: return the pointer */
+	mov	0,a1
+	call	API_PLAY_EXIF_ASCII,[d2,d3,a2,a3],52
+	mov	0,a2                         /* result: 0 = use stock */
+	cmp	0,a0
+	beq	.Lpb_out
+	mov	a0,a3                        /* a3 = name start */
+	mov	a0,a1
+	clr	d3                           /* d3 = length */
+2:	movbu	(a1),d0
+	cmp	0,d0
+	beq	3f
+	cmp	0x20,d0
+	bcs	.Lpb_out                     /* control byte */
+	cmp	0x7e,d0
+	bhi	.Lpb_out
+	add	1,a1
+	add	1,d3
+	cmp	13,d3
+	bcc	.Lpb_out                     /* longer than 12: not our name */
+	bra	2b
+3:	cmp	0,d3                         /* trim trailing spaces */
+	beq	.Lpb_out
+	movbu	(-1,a1),d0
+	cmp	0x20,d0
+	bne	4f
+	add	-1,a1
+	add	-1,d3
+	bra	3b
+4:	mov	(BSS_PACK_PTR),a2
+	add	OSD_BUF_PB,a2
+	mov	a2,a0
+	mov	a3,a1
+5:	movbu	(a1),d0
+	movhu	d0,(a0)
+	add	1,a1
+	add	2,a0
+	add	-1,d3
+	bne	5b
+	clr	d0
+	movhu	d0,(a0)                      /* NUL */
+.Lpb_out:
+	mov	(12,sp),d0
+	mov	d0,mdr
+	mov	(8,sp),a1
+	mov	(4,sp),d1
+	mov	a2,a0
+	add	16,sp
+	movm	(sp),[d3,a2,a3]
+	cmp	0,a0
+	beq	.Lpb_stock
+	ret	[d2],8                       /* exit GetString with a0 = name */
+.Lpb_stock:
+	mov	OSD_ID_CC,d2                 /* stock "Color Creator" */
+	movbu	(OSD_LANG_ADDR),d0           /* as GetString 0x60bc57e0 */
+	jmp	OSD_STR_RESUME
+pbn_end:

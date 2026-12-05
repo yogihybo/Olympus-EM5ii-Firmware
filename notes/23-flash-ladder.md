@@ -42,6 +42,7 @@ partitions are never touched, notes/11). "Before first half-press" = code that r
 | L6d | + **grain selector, combiner** (hooks 12, 13) via entry stubs = full Tier 2 set | stubs: stock until `LOOKS.BIN` loads | — | `ddeded0cad3e0fd0…` |
 | L6e | + **one-shot auto pool switch** (`autopool`, notes/24): stock `api_rec_Notify_Rec_Mode_Change` on the first half-press after `LOOKS.BIN` loads, Color Creator only. RAM test PASS 2026-12-05 | `ap_post` per HLS event: event/pointer test only until `LOOKS.BIN` loads | — | `cc4a760901005754…` |
 | L6f | + **custom-firmware marker** (`fwver`): Setup › Firmware Body value reads **`4.1 CC`**. The Firmware view's Body call (`0x60c198ab`, `call 0x60bf4071,[d2,d3,a2,a3],24`) goes to `fw_val` (`.fwv` `0x605f6660`, frame 88), which appends `" CC"` and calls the stock setter (heap-copies). Version numbers and updater stock. RAM test PASS; **flashed 2026-12-05: PASS** | nothing new: `fw_val` runs only when the Firmware screen is drawn | — | `60aeb1f81f60b767…` |
+| L6g | + **playback look name** (`pbname`, notes/26): the playback detail label for a Color Creator photo is read from the photo's EXIF ImageDescription. GetString site `0x60bc57e0` → `pb_name_hook` (`.pbn` `0x605f6440`, 167 B), which passes every other id to `osd_name_hook`; playback label table word `0x60f7a57c` 1270 → `0x0cc0`. Emulator/static cleared; **not yet RAM-tested or flashed** | `pb_name_hook` on every GetString: one id compare, then `osd_name_hook` as before | — | `ccd02f9c96ab0732…` |
 | L7 | + **plugin layer** — **PARKED 2026-12-05** (no user-visible feature yet; also blocked: gap not boot-loaded, L1b, so `.plug` must move first); `flash_ladder.py` refuses to emit it | `pl_post` per HLS event | — | `7b31c18bb38bbf7e…` |
 
 Code caves are written from L3 on, but cave code only runs once a hook site jumps in. In L3–L6,
@@ -91,6 +92,7 @@ Code caves are written from L3 on, but cave code only runs once a hook site jump
 | L6d | As L6c; bloom / halation / clarity visible (14 CineStill800, 27 Polaroid, 29 Atrophy); B&W Acros `R == G == B`. Matches the notes/19 RAM results. |
 | L6e | As L6d, plus: Color Creator power-on, first half-press gives pool `1` and grain with no Art Filter round trip; Natural power-on stays pool `2`; Art → CC still switches. Live View smooth, focus normal, no hangs. **Flashed 2026-12-05: PASS** — power-on in Color Creator, half-press, `PC050090` CineStill800 grain 6.03 (no Art round trip); `PC050091` Natural: stock, no look, grain 0.70. |
 | L6f | As L6e, plus Setup › Firmware shows `Body  4.1 CC`; other rows stock. **Flashed 2026-12-05: PASS** — Firmware screen `4.1 CC`; `PC050092` CineStill800 grain 6.09 after power-on + half-press. |
+| L6g | As L6f, plus playback detail (INFO) of Color Creator photos shows each photo's own look (colour, B&W, older pack); slot-0 and pre-port photos show "Color Creator"; Natural etc. unchanged; SCP / Picture Mode menu / wheel still show the live look; Rec View with info. |
 | L7 | Parked (see below). |
 
 ## Camera log

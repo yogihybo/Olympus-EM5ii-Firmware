@@ -22,7 +22,7 @@ Prerequisites are listed in [docs/TECHNICAL.md › Prerequisites](../docs/TECHNI
 | `build.sh` | One-command build plus every emulator check |
 | `flash_ladder.py` | Builds and checks each ladder step; writes an update file only with `--emit Lk --i-understand-brick-risk` |
 | `make_patch.py` | Turns a camera-tested ladder step into the user recipe `patch/<step>.json` |
-| `verify_om_emu.mjs` | Real-ISA emulator checks of the looks pipeline (128 cases, image read-only, PEN-F parity) |
+| `verify_om_emu.mjs` | Real-ISA emulator checks of the looks pipeline (134 cases, image read-only, PEN-F parity) |
 | `verify_stubs.mjs`, `verify_pool_hook.mjs` | Entry stubs and pool gate against stock |
 | `verify_fwver.mjs` | The `4.1 CC` Firmware screen value |
 | `verify_plugin.mjs`, `plugin_ram_check.py` | The parked plugin layer (L7) |

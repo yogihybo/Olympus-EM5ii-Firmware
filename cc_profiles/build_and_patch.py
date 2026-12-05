@@ -50,6 +50,14 @@ FV_BASE = 0x605F6660
 FV_HOOK = 0x60C198AB
 FV_ORIG = bytes.fromhex("ddc6a7fdfff018")   # call 0x60bf4071,[d2,d3,a2,a3],24
 FV_FRAME = 88
+# Playback look name (ladder L6g, group pbname, notes/26): .pbn sits between .ap and
+# .fwv in the reclaimed avm help string. The GetString hook site is re-pointed from
+# osd_name_hook to pb_name_hook, and the playback detail label table entry for colour
+# tone 22 (Color Creator) gets a private string id instead of 1270.
+PBN_BASE = 0x605F6440
+PB_TABLE_WORD = 0x60F7A57C          # (22, 1270) entry at 0x60f7a578 of the table at 0x60f7a4c0
+PB_TABLE_ORIG = struct.pack("<II", 22, 1270)
+PB_CC_ID = 0x0CC0
 PLUG_BASE = PLUG_CLAIM[0] + 16
 PLUG_END = PLUG_CLAIM[1] - 16
 
@@ -198,7 +206,7 @@ def jmp_d32(src: int, dst: int, pad_to: int) -> bytes:
 # are unreachable unless a hook site jumps in); .plug only with "plug".
 # The former "pipeline" group (hooks 10-17) hung Live View at boot when flashed
 # without the pool hook (ladder L6, notes/23), so it is split for a bisect.
-GROUP_ORDER = ("core", "tone", "ui", "pool", "nrreq", "jobwl", "comb", "autopool", "fwver", "plug")
+GROUP_ORDER = ("core", "tone", "ui", "pool", "nrreq", "jobwl", "comb", "autopool", "fwver", "pbname", "plug")
 HOOK_GROUPS = {
     "core":  ("hls", "cc_jtab", "sel", "wb_shift", "wb", "mtx"),        # hooks 1-5
     "tone":  ("gamma", "tone"),                                          # hooks 6-7
@@ -209,6 +217,7 @@ HOOK_GROUPS = {
     "comb":  ("gr_sel", "gr_comb"),                                      # hooks 12, 13
     "autopool": (),   # no new site: hls_exit -> ap_post (build rewrite), ladder L6e
     "fwver":  ("fw_val",),  # Firmware screen Body value "4.1 CC", ladder L6f
+    "pbname": (),   # no new site: osd hook -> pb_name_hook (build rewrite) + 1 table word, ladder L6g
     "plug":  (),
 }
 # Canary (ladder L1b, notes/23): data-only markers, no code at all. One in the
@@ -245,6 +254,8 @@ def main() -> int:
         sys.exit("autopool needs core (hls_hook), pool (the gate) and the stub groups (reclaimed avm string)")
     if "fwver" in groups and not STUB_GROUPS & set(groups):
         sys.exit("fwver needs the stub groups (its code sits in the reclaimed avm string)")
+    if "pbname" in groups and not ("ui" in groups and STUB_GROUPS & set(groups)):
+        sys.exit("pbname needs ui (the osd hook) and the stub groups (reclaimed avm string)")
 
     penf = a.penf.read_bytes()
     penf_sha = sha256(penf)
@@ -263,7 +274,7 @@ def main() -> int:
                  "pl_post", "pl_api", "api_prop_get", "plug_end", "hls_exit", "pool_gate_hook", "pool_end",
                  "nr_get_stub", "req_mode_stub", "job_init_stub", "gr_alloc_stub", "gr_wl_stub",
                  "gr_wl2_stub", "gr_sel_stub", "gr_comb_stub", "stub2_end", "stub3_end",
-                 "ap_post", "ap_exit", "ap_end", "fw_val", "fw_val_end"):
+                 "ap_post", "ap_exit", "ap_end", "fw_val", "fw_val_end", "pb_name_hook", "pbn_end"):
         if need not in syms:
             sys.exit(f"missing symbol {need} in {a.elf}")
 
@@ -284,6 +295,9 @@ def main() -> int:
     fv_addr, fv_bytes = secs[".fwv"]
     assert fv_addr == FV_BASE and syms["fw_val"] == FV_BASE
     assert FV_BASE + len(fv_bytes) <= _s3[0] + _s3[1], ".fwv overruns the reclaimed avm string"
+    pbn_addr, pbn_bytes = secs[".pbn"]
+    assert pbn_addr == PBN_BASE and syms["pb_name_hook"] == PBN_BASE
+    assert AP_BASE + len(ap_bytes) <= PBN_BASE and PBN_BASE + len(pbn_bytes) <= FV_BASE, ".pbn overlaps .ap/.fwv"
     assert pool_addr == POOL_BASE and syms["pool_gate_hook"] == POOL_BASE
     assert POOL_BASE + len(pool_bytes) <= POOL_END, f".pool {len(pool_bytes)} B overruns the sec2 tail"
     assert plug_addr == PLUG_BASE and syms["pl_post"] == PLUG_BASE
@@ -348,6 +362,7 @@ def main() -> int:
     assert bytes(img[TONE_HOOK - BASE:TONE_HOOK - BASE + 5]) == TONE_ORIG, "tone hook site mismatch"
     assert bytes(img[EXIF_HOOK - BASE:EXIF_HOOK - BASE + 7]) == EXIF_ORIG, "EXIF hook site mismatch"
     assert bytes(img[OSD_HOOK - BASE:OSD_HOOK - BASE + 6]) == OSD_ORIG, "OSD hook site mismatch"
+    assert bytes(img[PB_TABLE_WORD - 4 - BASE:PB_TABLE_WORD + 4 - BASE]) == PB_TABLE_ORIG, "playback label table mismatch"
     assert bytes(img[WHEEL_HOOK - BASE:WHEEL_HOOK - BASE + 6]) == WHEEL_ORIG, "wheel hook site mismatch"
     assert bytes(img[GR_ALLOC_HOOK - BASE:GR_ALLOC_HOOK - BASE + 8]) == GR_ALLOC_ORIG, "grain alloc hook mismatch"
     assert bytes(img[GR_WL_HOOK - BASE:GR_WL_HOOK - BASE + 8]) == GR_WL_ORIG, "grain worklist hook mismatch"
@@ -453,6 +468,11 @@ def main() -> int:
     if "fwver" in groups:
         img[FV_BASE - BASE:FV_BASE - BASE + len(fv_bytes)] = fv_bytes
         regions.append((FV_BASE, len(fv_bytes)))
+    if "pbname" in groups:
+        img[PBN_BASE - BASE:PBN_BASE - BASE + len(pbn_bytes)] = pbn_bytes
+        regions.append((PBN_BASE, len(pbn_bytes)))
+        img[PB_TABLE_WORD - BASE:PB_TABLE_WORD - BASE + 4] = struct.pack("<I", PB_CC_ID)
+        regions.append((PB_TABLE_WORD, 4))
     if "pool" in groups:
         assert set(img[POOL_BASE - BASE:POOL_END - BASE]) == {0xFF}, "sec2 tail not free"
         img[POOL_BASE - BASE:POOL_BASE - BASE + len(pool_bytes)] = pool_bytes
@@ -468,6 +488,8 @@ def main() -> int:
             img[site - BASE:site - BASE + len(patch)] = patch
             applied.append(name)
             regions.append((site, len(patch)))
+    if "pbname" in groups:      # the GetString site enters pb_name_hook, which falls through to osd_name_hook
+        img[OSD_HOOK - BASE:OSD_HOOK - BASE + 6] = jmp_d32(OSD_HOOK, syms["pb_name_hook"], 6)
     if a.canary:
         for addr, data in CANARIES:
             assert len(data) == 32 and set(img[addr - BASE:addr - BASE + 32]) == {0xFF}, hex(addr)
@@ -516,7 +538,7 @@ def main() -> int:
             "builder", "gain_ptrs", "gain_data", "blob_end",
             "pl_post", "pl_load_plugin", "pl_api", "api_prop_get", "plug_end", "hls_exit", "pool_gate_hook",
             "nr_get_stub", "req_mode_stub", "job_init_stub", "gr_alloc_stub", "gr_wl_stub", "gr_wl2_stub", "gr_sel_stub", "gr_comb_stub",
-            "ap_post", "ap_exit", "fw_val",
+            "ap_post", "ap_exit", "fw_val", "pb_name_hook",
         )},
         "plug_claim": [hex(PLUG_CLAIM[0]), hex(PLUG_CLAIM[1])],
         "plug_bytes": len(plug_bytes),

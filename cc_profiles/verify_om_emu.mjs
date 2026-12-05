@@ -1078,6 +1078,107 @@ function runOsdGetString(img, { strId, liveHue, packBytes = null }) {
         rBoot.fault === null && rBoot.regsOk && rBoot.retPtr === rBoot.stockPtrs[1270] && rBoot.propCalls.length === 0);
 }
 
+// --- 6b1. Playback detail look name (group pbname, notes/26) ---
+// The playback label table entry (tone 22) carries PB_CC_ID; GetString resolves it
+// from the photo's EXIF ImageDescription via api_play_Get_ExifTag_ASCII (stubbed).
+const PB_CC_ID = 0x0cc0, PB_TABLE_WORD = 0x60f7a57c, EXIF_ASCII = 0x602dea00;
+function runPbGetString(img, { strId = PB_CC_ID, desc = null, liveHue = 4, packBytes = looksV4 }) {
+  const mem = setupMachine(img);
+  if (packBytes) { mem.put(PHY_BUF_UNC, packBytes); mem.w32(BSS_PACK_PTR, PHY_BUF_UNC); }
+  else mem.w32(BSS_PACK_PTR, 0);
+  const STRTAB = 0x61920000;
+  mem.w8(0x615e9b08, 0);
+  mem.w32(0x615f5338, STRTAB);
+  const stockPtrs = { 310: 0x61928000, 1270: 0x61928100, 2323: 0x61928300 };
+  for (const [id, ptr] of Object.entries(stockPtrs)) {
+    mem.w32(STRTAB + Number(id) * 4, ptr);
+    const txt = id === '310' ? 'Vivid' : id === '1270' ? 'Color Creator' : '@A07D@Color Creator';
+    for (let i = 0; i <= txt.length; i++) mem.w16(ptr + i * 2, i < txt.length ? txt.charCodeAt(i) : 0);
+  }
+  mem.w32(STRTAB + PB_CC_ID * 4, 0xdeadbeef);       // must never be read
+  const DESC = 0x61930000;
+  if (desc !== null) mem.put(DESC, Buffer.concat([Buffer.from(desc, 'latin1'), Buffer.alloc(1)]));
+  // canaries around the P+7040 buffer (26 B used)
+  const before = packBytes ? mem.slice(PHY_BUF_UNC, 8192) : null;
+
+  const SP0 = 0x61a00000, STOP = 0x61b00000;
+  C.resetCpu(50000);
+  mem.w32(SP0, STOP);
+  mem.w32(SP0 - 4, 0x22334455);
+  C.R[C.SP] = (SP0 - 8) | 0;
+  C.R[D0] = strId & 0xffff;
+  C.R[D1] = 0x778899aa | 0; C.R[D2] = 0x22334455 | 0; C.R[D3] = 0x55667788 | 0;
+  C.R[A1] = 0x33445566 | 0; C.R[A2] = 0x12345678 | 0; C.R[A3] = 0x9abcdef0 | 0;
+  C.R[C.MDR] = 0x0badf00d | 0;
+  C.R[C.PC] = 0x60bc57e0 | 0;
+
+  const exifCalls = [], propCalls = [];
+  let fault = null, steps = 0;
+  while ((C.R[C.PC] >>> 0) !== STOP && steps < 50000) {
+    const pc = C.R[C.PC] >>> 0;
+    if (pc === EXIF_ASCII) {
+      exifCalls.push([C.R[D0] >>> 0, C.R[D1] >>> 0, C.R[A0] >>> 0, C.R[A1] >>> 0]);
+      C.R[D0] = 1; C.R[D1] = 0x1111; C.R[A1] = 0x2222; C.R[C.MDR] = 0x3333;   // clobber scratch
+      C.R[A0] = (desc === null ? 0 : DESC) | 0;
+      simRet(0xf0, 52);
+      continue;
+    }
+    if (pc === 0x60076bc6) { propCalls.push(C.R[D0] >>> 0); C.R[D0] = liveHue & 0xff; simRet(0, 12); continue; }
+    try { C.step(); } catch (e) { fault = e.message; break; }
+    steps++;
+  }
+  const retPtr = C.R[A0] >>> 0;
+  const regsOk = (C.R[D1] >>> 0) === 0x778899aa && (C.R[D2] >>> 0) === 0x22334455 &&
+                 (C.R[D3] >>> 0) === 0x55667788 && (C.R[A1] >>> 0) === 0x33445566 &&
+                 (C.R[A2] >>> 0) === 0x12345678 && (C.R[A3] >>> 0) === 0x9abcdef0 &&
+                 (C.R[C.MDR] >>> 0) === 0x0badf00d && (C.R[C.SP] >>> 0) === SP0;
+  let strayP = 0;
+  if (before) {
+    const after = mem.slice(PHY_BUF_UNC, 8192);
+    for (let i = 0; i < 8192; i++) if (after[i] !== before[i] && !(i >= 6160 && i < 6304) && !(i >= 7040 && i < 7066)) strayP++;
+  }
+  return { fault, regsOk, retPtr, text: retPtr ? readUtf16z(retPtr) : '', exifCalls, propCalls, stockPtrs, strayP };
+}
+
+{
+  const P = PHY_BUF_UNC;
+  check('pbname: playback label table entry (tone 22) carries PB_CC_ID 0x0cc0; stock had 1270',
+        patchedImg.readUInt32LE(PB_TABLE_WORD - BASE) === PB_CC_ID && patchedImg.readUInt32LE(PB_TABLE_WORD - 4 - BASE) === 22 &&
+        stockImg.readUInt32LE(PB_TABLE_WORD - BASE) === 1270);
+  const ok = (r) => r.fault === null && r.regsOk && r.strayP === 0;
+  const isStock = (r) => ok(r) && r.retPtr === r.stockPtrs[1270];
+  const rV = runPbGetString(patchedImg, { desc: 'Velvia' });
+  check('pbname: EXIF "Velvia" -> "Velvia" @ P+7040; reader called once with (IFD0 1, 0x010E, buf 0, max 0); no PROP_GET',
+        ok(rV) && rV.retPtr === P + 7040 && rV.text === 'Velvia' && rV.propCalls.length === 0 &&
+        rV.exifCalls.length === 1 && rV.exifCalls[0].join() === [1, 0x10e, 0, 0].join());
+  const r12 = runPbGetString(patchedImg, { desc: 'CineStill800' });
+  const rTr = runPbGetString(patchedImg, { desc: 'Acros   ' });
+  check('pbname: 12-char "CineStill800" kept; trailing spaces trimmed ("Acros   " -> "Acros")',
+        ok(r12) && r12.text === 'CineStill800' && ok(rTr) && rTr.text === 'Acros');
+  const cases = {
+    '13 chars': runPbGetString(patchedImg, { desc: 'ABCDEFGHIJKLM' }),
+    'stock description': runPbGetString(patchedImg, { desc: 'OLYMPUS DIGITAL CAMERA          ' }),
+    'empty': runPbGetString(patchedImg, { desc: '' }),
+    'spaces only': runPbGetString(patchedImg, { desc: '    ' }),
+    'control byte': runPbGetString(patchedImg, { desc: 'Vel\x01via' }),
+    'byte > 0x7e': runPbGetString(patchedImg, { desc: 'Vel\xe9' }),
+    'no tag (reader 0)': runPbGetString(patchedImg, { desc: null }),
+  };
+  const bad = Object.entries(cases).filter(([, r]) => !isStock(r) || r.text !== 'Color Creator').map(([k]) => k);
+  check('pbname: 13 chars / stock "OLYMPUS DIGITAL CAMERA" / empty / spaces / control / high byte / no tag -> stock "Color Creator" (never the live look)',
+        bad.length === 0, bad.join(', '));
+  const rNoPack = runPbGetString(patchedImg, { desc: 'Velvia', packBytes: null });
+  check('pbname: no LOOKS.BIN loaded -> stock "Color Creator", reader not called',
+        isStock(rNoPack) && rNoPack.exifCalls.length === 0);
+  const r1270 = runPbGetString(patchedImg, { strId: 1270, desc: 'Velvia', liveHue: 4 });
+  const r2323 = runPbGetString(patchedImg, { strId: 2323, desc: 'Velvia', liveHue: 4 });
+  const r310 = runPbGetString(patchedImg, { strId: 310, desc: 'Velvia' });
+  check('pbname: ids 1270 / 2323 still give the live look (SCP, menus); 310 stock; reader never called',
+        ok(r1270) && r1270.text === 'Classic Neg' && ok(r2323) && r2323.text === '@A07D@Classic Neg' &&
+        ok(r310) && r310.retPtr === r310.stockPtrs[310] &&
+        [r1270, r2323, r310].every((r) => r.exifCalls.length === 0));
+}
+
 // --- 6b2. Screen 129 Color Creator wheel label hook @ 0x60c77556 ---
 function runWheelLabelHook(img, { liveHue, liveVivid = 0, packBytes = null, runBwExpand = false }) {
   const mem = setupMachine(img);

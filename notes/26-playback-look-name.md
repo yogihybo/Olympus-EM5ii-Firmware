@@ -1,7 +1,8 @@
 # Note 26 — Playback info screen shows the current look, not the photo's (bug + fix plan)
 
 **Body:** E-M5 Mark II (`0x1180`), firmware 4.1. **Status:** bug confirmed on camera (2026-12-05);
-fix designed from a static trace (playback-only label table). Nothing built or flashed.
+fix built as ladder step **L6g** (group `pbname`) and cleared by emulator and static checks
+(2026-12-05). Not yet RAM-tested or flashed.
 
 ## Bug
 
@@ -70,10 +71,10 @@ checked 310 Vivid, 311 Natural, 1270 Color Creator, 2323 `@A07D@Color Creator`).
 
 ## Fix: a playback-only string id, resolved from the photo's EXIF
 
-- **Data patch, 2 bytes:** the id word at `0x60f7a57c`, `1270` → a private id `PB_CC` (e.g.
-  `0x84F6`). Only the playback detail table changes; the SCP, menus and wheel keep 1270 and the
+- **Data patch, 2 bytes:** the id word at `0x60f7a57c`, `1270` → a private id `PB_CC`
+  (`0x0cc0`). Only the playback detail table changes; the SCP, menus and wheel keep 1270 and the
   live-look behaviour.
-- **Hook 9, new branch (about 60–80 B):** if `id == PB_CC`, read
+- **New entry in front of hook 9 (`pb_name_hook`, 167 B as built):** if `id == PB_CC`, read
   `api_play_Get_ExifTag_ASCII(1, 0x010E, 0, 0)`:
   - length 1..12 → return it as UTF-16 (own buffer in `P`);
   - otherwise (missing, empty, stock "OLYMPUS DIGITAL CAMERA", 22 chars) → set the id to 1270
@@ -104,12 +105,44 @@ stub, so not that way).
 - A RAM probe logging the draw chain's return addresses stays the fallback if the table route
   fails on the camera.
 
+## Implementation (L6g, group `pbname`)
+
+- `cc_stub.s` `.pbn` at `0x605f6440` (167 B), in the free part of the reclaimed avm help string
+  between `.ap` and `.fwv` (load 3, before the site's load 5). `pb_name_hook`: id `0x0cc0` →
+  EXIF path above; any other id → `jmp osd_name_hook` with `d0` intact. Keeps `d1`, `a1`, `mdr`,
+  `d3`, `a2`, `a3`, `sp`; stores only to `P+7040..7065`. The reader is called in the stock form
+  `call 0x602dea00,[d2,d3,a2,a3],52` (byte-identical to stock call sites).
+- `build_and_patch.py`: group `pbname` (needs `ui` + the stub groups) writes `.pbn`, re-points the
+  GetString site `0x60bc57e0` to `pb_name_hook` (6 B), and sets the table word `0x60f7a57c`
+  to `0x0cc0` after checking the stock entry `(22, 1270)`.
+- `flash_ladder.py`: step **L6g** = L6f + `pbname`; extra RAM-delta windows: the GetString site
+  and the table word (`.pbn` lies in the `.stub3` window). All steps cleared; **L3–L6f are
+  byte-identical to before** (L6f still `60aeb1f81f60b767…`, as `patch/L6f.json`). L6g main-only
+  container `ccd02f9c96ab0732…`.
+- `verify_om_emu.mjs` 134/134 (6 new, reader stubbed at `0x602dea00`): table word; "Velvia";
+  12 chars; trailing spaces trimmed; 13 chars / stock description / empty / spaces / control /
+  high byte / no tag → stock "Color Creator"; no `LOOKS.BIN` → stock, reader not called; ids 1270,
+  2323 still the live look, 310 stock, reader never called; registers, `mdr`, `sp` kept; no
+  other byte of `P` written.
+- **Not covered offline:** the real reader (playback image state is not emulated). The RAM test
+  covers it.
+
+## RAM test (on the L6f camera, before any flash)
+
+Three `file memload` blocks from the L6g image, **in this order**:
+1. `.pbn` (sector `0x605f6400`): unreachable until step 2.
+2. GetString site (sector `0x60bc5600`): now every id passes through `pb_name_hook`, which hands
+   all stock ids to `osd_name_hook`; nothing visible changes yet.
+3. Table word (sector `0x60f7a400`): playback starts using `0x0cc0`.
+
+Never load 3 before 2: stock `GetString` would index its string table with `0x0cc0`, past the
+2,699 strings, and read a garbage pointer. Dump each sector before loading and compare it with
+L6f. Then do the camera checks below; power-off undoes everything.
+
 ## Next steps
 
-1. Implement: the data patch and the hook 9 branch; offline emulator cases for `PB_CC` with
-   a 1..12-char ImageDescription, the stock description, a missing tag, and plain 1270 / 2323
-   (unchanged).
-2. RAM test on the camera (notes/16b, notes/19 method), then flash as a new ladder step.
+1. ~~Implement and emulator-test~~ (done, above).
+2. RAM test on the camera (above), then flash as ladder step L6g.
 
 **Camera checks:** playback detail of a colour look, a B&W look, a slot-0 Color Creator photo,
 a Natural photo, a photo from before `LOOKS.BIN` changed; scroll between them; Rec View with

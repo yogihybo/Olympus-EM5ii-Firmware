@@ -1,6 +1,6 @@
 # Note 24 — Automatic 196 MB pool switch after `LOOKS.BIN` loads (investigation)
 
-**Body:** E-M5 Mark II (`0x1180`), firmware 4.1. **Status:** implemented as group `autopool`, ladder step **L6e**; cleared by emulator and static checks. **RAM test pending.**
+**Body:** E-M5 Mark II (`0x1180`), firmware 4.1. **Status:** implemented as group `autopool`, ladder step **L6e**; cleared by emulator and static checks. **RAM test part 1 (Color Creator) PASSED; part 2 (Natural) pending.**
 
 ## Problem
 
@@ -117,3 +117,22 @@ three blocks is the same as what L6d already has in RAM.
 5. Shots: CineStill800 (grain), a 3-frame burst; a half-press from playback and from the menu.
 6. Power cycle (RAM changes gone). Repeat steps 1–2 in **Natural**: half-press → pool stays
    `2`, marker set. Then Art → CC: pool `1` through the stock path.
+
+### RAM test result, part 1: Color Creator (2026-12-05) — PASS
+
+Camera on flashed L6d, powered on in Color Creator (CineStill800), one U_SHELL session.
+
+- Pre-load dumps `K1`–`K3` equal the L6d bytes (`V1`–`V3`). `Q1`, `Q2`, `Q3` loaded, `status 0x0000`.
+- Pool word: `M0` (before the loads) `2`, `M1` (after) `2`, `M2` (after the first half-press) **`1`**.
+  Pack pointer `0xa14a8f00`, latch `1`.
+- User: Live View stayed smooth, focus time normal, no hang. Shots, a 3-frame burst,
+  half-press from playback and from the menu: no hangs.
+- Grain (flat-tile median high-pass RMS): `PC050084`–`88` **5.98 / 5.99 / 5.98 / 5.98 / 6.13**.
+  Compare L6b (no pool) 1.81 and L6d after a manual Art round trip 6.43/6.38/6.42. Grain is
+  present without the Art round trip.
+- Not read: the `E1AP` heap marker. The heap dump command was 31 chars (limit 30), and
+  `ushell.py` exited on the refusal, closing the one session of that power-on. `ushell.py`
+  now skips a refused command in `--interactive` mode instead of exiting. Right after the
+  half-press, `memdump M2` returned `status 0x0e00` four times before succeeding (card busy).
+
+Remaining: part 2 (Natural: pool stays `2`; marker read; Art → CC still switches).

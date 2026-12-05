@@ -133,7 +133,12 @@ def main() -> int:
                     continue
                 if cmd.lower() in ("quit", "exit"):
                     break
-                send_with_retry(s, cmd, a.wait, a.idle)
+                try:
+                    send_with_retry(s, cmd, a.wait, a.idle)
+                except SystemExit as e:
+                    # One TCP connection per power-on: a refused or failed
+                    # command must not close the only session.
+                    print(f"[skipped] {e}", flush=True)
     return 0
 
 

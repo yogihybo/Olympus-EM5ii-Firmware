@@ -5,36 +5,32 @@ using it, see the [README](../README.md). Detailed research logs are in [`notes/
 
 ## Overview
 
-**What the firmware adds:** small hooks in the stock firmware jump to new code placed in unused space.
+**What the firmware adds:** small hooks in the stock firmware jump to new code placed in unused space,
+shown in the order they come into play. The looks, including their names, come from `LOOKS.BIN` on the
+card; only the 10 B&W stocks are built in.
 The look hooks pass straight through to the stock code until `LOOKS.BIN` has loaded, and in modes other
 than Color Creator; only the `4.1 CC` Firmware screen marker is always on. Nothing on the card is ever run
 as code.
 
 ```mermaid
-flowchart LR
-    subgraph STOCK["Stock E-M5 II 4.1 firmware"]
-        direction TB
-        EV["Half-press event"]
-        PIPE["Image pipeline<br/>colour · WB · matrix · tone<br/>grain · bloom · noise filter"]
-        UI["Screens + EXIF<br/>wheel · SCP · menus · Firmware"]
-        POOL["Memory pool choice"]
+flowchart TB
+    subgraph R1["1 · First half-press"]
+        direction LR
+        EV["Stock: half-press event"] -.->|"hook"| LOAD["Added: loader<br/>reads + CRC-checks<br/>LOOKS.BIN from the SD card"]
     end
-
-    subgraph OURS["Added code, in unused space"]
-        direction TB
-        LOAD["Loader<br/>reads + CRC-checks LOOKS.BIN"]
-        LOOK["Look engine<br/>+ PEN-F colour builder"]
-        NAMES["Look names, 4.1 CC"]
-        GATE["Pool gate + one-shot switch"]
+    subgraph R2["2 · Memory pool"]
+        direction LR
+        POOL["Stock: memory pool choice"] -.->|"hook"| GATE["Added: pool gate<br/>switches once, after the loader"]
     end
-
-    CARD[("SD card<br/>E118MOD/LOOKS.BIN")] --> LOAD
-    EV -.->|"hook"| LOAD
-    PIPE -.->|"15 hooks:<br/>stock until LOOKS.BIN loads"| LOOK
-    UI -.->|"4 hooks"| NAMES
-    POOL -.->|"hook"| GATE
-    LOAD --> LOOK
-    LOAD --> GATE
+    subgraph R3["3 · Every shot"]
+        direction LR
+        PIPE["Stock: image pipeline<br/>colour, WB, matrix, tone,<br/>grain, bloom, noise filter"] -.->|"15 hooks"| LOOK["Added: look engine<br/>+ PEN-F colour builder<br/>+ 10 built-in B&W stocks"]
+    end
+    subgraph R4["4 · Screens and saved photo"]
+        direction LR
+        UI["Stock: wheel, SCP, menus,<br/>EXIF, Setup › Firmware"] -.->|"4 hooks"| NAMES["Added: name display<br/>names from LOOKS.BIN<br/>+ 4.1 CC marker"]
+    end
+    R1 --> R2 --> R3 --> R4
 ```
 
 **How the project fits together:** the firmware is built and camera-tested here, published as a recipe of

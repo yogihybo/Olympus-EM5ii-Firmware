@@ -1,13 +1,16 @@
-# Caduceus Film Looks for the Olympus OM-D E-M5 Mark II
+# Caduceus for the Olympus OM-D E-M5 Mark II
 
-**29 colour film looks and 10 black-and-white film stocks, built into the camera's Color Creator.**
-A port of [Caduceus for the Olympus PEN E-P7](https://github.com/cakelesscoder/caduceus-ep7) by cakelesscoder
-to the E-M5 Mark II (firmware 4.1). It reads the same `LOOKS.BIN` files the
-[Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/) makes, so you can design and share looks in
-your browser.
+**[Caduceus](https://github.com/cakelesscoder/caduceus-ep7), cakelesscoder's open firmware mod for the Olympus
+PEN E-P7, ported to the OM-D E-M5 Mark II (firmware 4.1).** The camera reads the same Caduceus look packs as the
+E-P7, selects them from its Color Creator dial, and renders them with its own image processor, straight into the
+JPEG.
+
+It is a small patch to firmware 4.1 that you build on your own computer from the official Olympus files, flash
+from an SD card, and can remove at any time. Looks are files on the card that you make and share in your browser
+with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/).
 
 <p align="center">
-  <img src="docs/img/color_creator_selection.gif" width="480"
+  <img src="docs/img/color_creator_selection.webp" width="480"
        alt="Through the E-M5 Mark II viewfinder: the Color Creator dial goes from stock (Quit) to 01 Velvia, 02 Astia, 03 Classic Chrome, 04 Classic Neg and 05 Provia 400; with Vivid at -4 it shows BW 05 T-Max 100 down to BW 01 Acros; then 01 Velvia again, live view, and Velvia named in the Super Control Panel and Live Control">
   <br>
   <sub>Through the viewfinder: turning the Color Creator dial through the colour looks, then Vivid −4 for the

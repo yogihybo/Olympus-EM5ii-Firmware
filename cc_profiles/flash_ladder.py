@@ -119,7 +119,7 @@ STEPS = [
      "+ custom-firmware marker: Setup > Firmware Body value \"4.1 CC\" (fw_val on the view's setter call)",
      "nothing new: fw_val runs only when the Firmware screen is drawn"),
     ("L6g", "code", "core,tone,ui,pool,nrreq,jobwl,comb,autopool,fwver,pbname",
-     "+ playback look name (notes/26): playback detail label read from the photo's EXIF (pb_name_hook + 1 table word)",
+     "+ playback look name (notes/26): playback detail label read from the photo's EXIF (pb_name_hook + picmode case 22 immediate)",
      "pb_name_hook on every GetString: one id compare, then osd_name_hook as before"),
     ("L7", "code", "core,tone,ui,pool,nrreq,jobwl,comb,autopool,fwver,pbname,plug",
      "+ plugin layer [PARKED; also BLOCKED: .plug sits in the gap, which boot never loads (L1b)]",
@@ -315,9 +315,9 @@ def main() -> int:
                     extra.append((he, he + 5, "hls_exit"))
                 if "fwver" in man["groups"]:        # Firmware view Body setter call (.fwv is in the .stub3 window)
                     extra.append((bp.FV_HOOK, bp.FV_HOOK + len(bp.FV_ORIG), "fw_val"))
-                if "pbname" in man["groups"]:       # GetString site -> pb_name_hook, playback label word (.pbn: .stub3 window)
+                if "pbname" in man["groups"]:       # GetString site -> pb_name_hook, picmode case 22 immediate (.pbn: .stub3 window)
                     extra.append((bp.OSD_HOOK, bp.OSD_HOOK + len(bp.OSD_ORIG), "osd->pb_name_hook"))
-                    extra.append((bp.PB_TABLE_WORD, bp.PB_TABLE_WORD + 4, "pb_table_word"))
+                    extra.append((bp.PB_IMM, bp.PB_IMM + 3, "pb_picmode_imm"))
                 stray, touched = ram_delta_audit(payload, ram, stock, extra)
                 chk("every changed byte equals the live-RAM-tested image, except the known windows",
                     not stray, (f"windows changed: {','.join(sorted(touched)) or 'none'}" if not stray

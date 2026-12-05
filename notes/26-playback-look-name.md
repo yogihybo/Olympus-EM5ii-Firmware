@@ -223,6 +223,46 @@ file memdump Z4 a140e800 720896 large pool, holds P (snapshot at P+7040)
 file memdump Z5 a15d1800 45056  mid pool, in case P is there
 ```
 
+### Probe result (2026-12-06): the label comes from "GUI App picmode"
+
+`Q5` (probe code), `Q2` (site) loaded. User: the playback INFO screen **and** the SCP both showed
+`12F1084 12F1084` (`0x612f1084`, a data pointer the image-range filter let through: the label
+does go through id 1270 on both screens). Dumps with the camera on playback INFO: `Z3` pack
+pointer `0xa14b0f80`; snapshot found in `X9` (`PRB1`, count 4), kept in
+`cc_profiles/build/live_dumps/probe/`.
+
+- `mdr` = `0x60bf3c2e`: a generic label widget, `movhu (130,a2),d0; call GetString`. The id sits
+  in the widget at `+130`, set earlier from a descriptor, so the stack does not name the screen.
+- Code that loads 1270 as an immediate: `0x60bd9c4d` `mov 1270,d3` is case 22 of the switch in
+  **`0x60bd9b00`** (debug string `[GUI App picmode]:ret = %d`): `d0` = mode code, `d1` = 0 → switch
+  `0x60df0a60` (codes 1..25: 21 e-Portrait 114, **22 Color Creator 1270**, 23 Underwater 2644; the
+  playback colour-tone codes of `0x602e1836`), `d1` ≠ 0 → switch `0x60df0ac4` (other ids, never
+  reaches `0x60bd9c4d`). Returns the id in `d0`.
+- Callers: `0x60bd7374` (`d1` = 1) and **`0x60bd7eac` (`d1` = 0) in
+  `CPlaySingleFrame::showDispDetail_Entry`** (debug string), the playback detail display. So
+  case 22 is reached only from playback detail.
+
+### Fix v2 (2026-12-06): patch the immediate, not the table
+
+- `build_and_patch.py` group `pbname`: `0x60bd9c4d` `2f f6 04` (`mov 1270,d3`) → `2f c0 0c`
+  (`mov 0x0cc0,d3`), after checking the stock bytes. The table word `0x60f7a57c` stays 1270.
+  `.pbn` and the GetString site are unchanged.
+- `verify_om_emu.mjs` runs the real `0x60bd9b00`: stock 22 → 1270, patched 22 → `0x0cc0`; 21, 23
+  and the `d1` = 1 switch unchanged. 134/134. Ladder: all steps cleared, L6f still
+  `60aeb1f8…`; L6g main-only `f779f6fa39ca51aa…`; RAM-delta window `pb_picmode_imm` (3 B).
+
+**RAM test 3 (staged):** delta L6f → L6g = `Q1` (`.pbn`), `Q2` (site), new block `0x60bd9c00`
+(2 B). `Q1`/`Q2` on the card are unchanged; the new block is on the card as `Q6`
+(`cc_profiles/build/sd_ram_test_l6g2/`). One U_SHELL session after a half-press:
+
+```
+file memload Q1 a05f6400 512    .pbn
+file memload Q2 a0bc5600 512    GetString site -> pb_name_hook
+file memload Q6 a0bd9c00 512    picmode case 22 -> 0x0cc0 (last)
+```
+
+Never load `Q6` before `Q2`: stock GetString has no range check for `0x0cc0`.
+
 Never load 3 before 2: stock `GetString` would index its string table with `0x0cc0`, past the
 2,699 strings, and read a garbage pointer. Dump each sector before loading and compare it with
 L6f. Then do the camera checks below; power-off undoes everything.

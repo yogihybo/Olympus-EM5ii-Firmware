@@ -1142,9 +1142,29 @@ function runPbGetString(img, { strId = PB_CC_ID, desc = null, liveHue = 4, packB
 
 {
   const P = PHY_BUF_UNC;
-  check('pbname: playback label table entry (tone 22) carries PB_CC_ID 0x0cc0; stock had 1270',
-        patchedImg.readUInt32LE(PB_TABLE_WORD - BASE) === PB_CC_ID && patchedImg.readUInt32LE(PB_TABLE_WORD - 4 - BASE) === 22 &&
-        stockImg.readUInt32LE(PB_TABLE_WORD - BASE) === 1270);
+  // "GUI App picmode" 0x60bd9b00: d0 = mode code, d1 = 0 (playback detail switch) / 1 (other switch)
+  const picmode = (img, code, sel) => {
+    setupMachine(img);
+    const SP0 = 0x61a00000, STOP = 0x61b00000;
+    C.resetCpu(20000);
+    M.st32(SP0, STOP); M.st32(SP0 - 4, 0x22222222); M.st32(SP0 - 8, 0x33333333); M.st32(SP0 - 12, 0x44444444);
+    C.R[C.SP] = (SP0 - 28) | 0;
+    C.R[D0] = code; C.R[D1] = sel; C.R[A3] = 0x55555555 | 0;
+    C.R[C.PC] = 0x60bd9b00 | 0;
+    let n = 0, fault = null;
+    while ((C.R[C.PC] >>> 0) !== STOP && n < 20000) {
+      if ((C.R[C.PC] >>> 0) === 0x60ceab75) { simRet(0x30, 8); continue; }   // debug printf
+      try { C.step(); } catch (e) { fault = e.message; break; }
+      n++;
+    }
+    return fault ? `fault ${fault}` : (C.R[D0] >>> 0);
+  };
+  const pm = (img) => [21, 22, 23].map((c) => picmode(img, c, 0)).concat([21, 22, 23].map((c) => picmode(img, c, 1)));
+  const pmS = pm(stockImg), pmP = pm(patchedImg);
+  check('pbname: playback picmode (0x60bd9b00) code 22 -> PB_CC_ID 0x0cc0 (stock 1270); codes 21/23 and the d1=1 switch unchanged',
+        pmS[1] === 1270 && pmP[1] === PB_CC_ID && pmS[0] === 114 && pmS[2] === 2644 &&
+        [0, 2, 3, 4, 5].every((i) => pmP[i] === pmS[i]) && patchedImg.readUInt32LE(PB_TABLE_WORD - BASE) === 1270,
+        JSON.stringify({ stock: pmS, patched: pmP }));
   const ok = (r) => r.fault === null && r.regsOk && r.strayP === 0;
   const isStock = (r) => ok(r) && r.retPtr === r.stockPtrs[1270];
   const rV = runPbGetString(patchedImg, { desc: 'Velvia' });

@@ -52,12 +52,15 @@ FV_ORIG = bytes.fromhex("ddc6a7fdfff018")   # call 0x60bf4071,[d2,d3,a2,a3],24
 FV_FRAME = 88
 # Playback look name (ladder L6g, group pbname, notes/26): .pbn sits between .ap and
 # .fwv in the reclaimed avm help string. The GetString hook site is re-pointed from
-# osd_name_hook to pb_name_hook, and the playback detail label table entry for colour
-# tone 22 (Color Creator) gets a private string id instead of 1270.
+# osd_name_hook to pb_name_hook, and the playback detail screen's Picture Mode name
+# ("GUI App picmode" 0x60bd9b00, called only by CPlaySingleFrame::showDispDetail_Entry
+# for code 22 = Color Creator) returns a private string id instead of 1270. Found by the
+# RAM probe of 2026-12-06; the earlier table word (0x60f7a57c) was not this screen.
 PBN_BASE = 0x605F6440
-PB_TABLE_WORD = 0x60F7A57C          # (22, 1270) entry at 0x60f7a578 of the table at 0x60f7a4c0
-PB_TABLE_ORIG = struct.pack("<II", 22, 1270)
+PB_IMM = 0x60BD9C4D                  # mov 1270,d3 (2f f6 04): case 22 of the picmode switch
+PB_IMM_ORIG = bytes.fromhex("2ff604")
 PB_CC_ID = 0x0CC0
+PB_IMM_NEW = bytes([0x2F]) + PB_CC_ID.to_bytes(2, "little")   # mov 0x0cc0,d3
 PLUG_BASE = PLUG_CLAIM[0] + 16
 PLUG_END = PLUG_CLAIM[1] - 16
 
@@ -217,7 +220,7 @@ HOOK_GROUPS = {
     "comb":  ("gr_sel", "gr_comb"),                                      # hooks 12, 13
     "autopool": (),   # no new site: hls_exit -> ap_post (build rewrite), ladder L6e
     "fwver":  ("fw_val",),  # Firmware screen Body value "4.1 CC", ladder L6f
-    "pbname": (),   # no new site: osd hook -> pb_name_hook (build rewrite) + 1 table word, ladder L6g
+    "pbname": (),   # no new site: osd hook -> pb_name_hook (build rewrite) + 1 immediate (picmode case 22), ladder L6g
     "plug":  (),
 }
 # Canary (ladder L1b, notes/23): data-only markers, no code at all. One in the
@@ -362,7 +365,7 @@ def main() -> int:
     assert bytes(img[TONE_HOOK - BASE:TONE_HOOK - BASE + 5]) == TONE_ORIG, "tone hook site mismatch"
     assert bytes(img[EXIF_HOOK - BASE:EXIF_HOOK - BASE + 7]) == EXIF_ORIG, "EXIF hook site mismatch"
     assert bytes(img[OSD_HOOK - BASE:OSD_HOOK - BASE + 6]) == OSD_ORIG, "OSD hook site mismatch"
-    assert bytes(img[PB_TABLE_WORD - 4 - BASE:PB_TABLE_WORD + 4 - BASE]) == PB_TABLE_ORIG, "playback label table mismatch"
+    assert bytes(img[PB_IMM - BASE:PB_IMM - BASE + 3]) == PB_IMM_ORIG, "playback picmode case 22 mismatch"
     assert bytes(img[WHEEL_HOOK - BASE:WHEEL_HOOK - BASE + 6]) == WHEEL_ORIG, "wheel hook site mismatch"
     assert bytes(img[GR_ALLOC_HOOK - BASE:GR_ALLOC_HOOK - BASE + 8]) == GR_ALLOC_ORIG, "grain alloc hook mismatch"
     assert bytes(img[GR_WL_HOOK - BASE:GR_WL_HOOK - BASE + 8]) == GR_WL_ORIG, "grain worklist hook mismatch"
@@ -471,8 +474,8 @@ def main() -> int:
     if "pbname" in groups:
         img[PBN_BASE - BASE:PBN_BASE - BASE + len(pbn_bytes)] = pbn_bytes
         regions.append((PBN_BASE, len(pbn_bytes)))
-        img[PB_TABLE_WORD - BASE:PB_TABLE_WORD - BASE + 4] = struct.pack("<I", PB_CC_ID)
-        regions.append((PB_TABLE_WORD, 4))
+        img[PB_IMM - BASE:PB_IMM - BASE + 3] = PB_IMM_NEW
+        regions.append((PB_IMM, 3))
     if "pool" in groups:
         assert set(img[POOL_BASE - BASE:POOL_END - BASE]) == {0xFF}, "sec2 tail not free"
         img[POOL_BASE - BASE:POOL_BASE - BASE + len(pool_bytes)] = pool_bytes

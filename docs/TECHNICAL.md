@@ -151,7 +151,7 @@ Runtime state is strictly **5 bytes** of verified zero-reference uncached `.bss`
 | 7 | `0x604e036d` | Per-look Tone Curve (H/S/M spline + Blacks/Whites cubic remap) |
 | 8 | `0x60537de4` | EXIF `ImageDescription` (`0x010E`) & `UserComment` (`0x9286`) look name |
 | 9 | `0x60bc57e0` | Global OSD `GetString` (SCP & Picture Mode look name) |
-| 9c | `0x60bc57e0` → `0x605f6440` | Ladder L6g (not yet camera-tested): `pb_name_hook` resolves the playback detail label (table word `0x60f7a57c` → id `0x0cc0`) from the photo's EXIF ImageDescription; other ids go on to hook 9 ([notes/26](../notes/26-playback-look-name.md)) |
+| 9c | `0x60bc57e0` → `0x605f6440` | Ladder L6g (not yet camera-tested): `pb_name_hook` resolves the playback detail label (picmode case 22 at `0x60bd9c4d` → id `0x0cc0`) from the photo's EXIF ImageDescription; other ids go on to hook 9 ([notes/26](../notes/26-playback-look-name.md)) |
 | 9b | `0x60c77556` | Screen 129 Color Creator wheel live bottom-bar label (`"01: Velvia"` / `"BW 01: Acros"`) |
 | 10–13 | `0x604ae733`, `0x604ad605`, `0x604e35d3`, `0x604d2406` | Hardware Film Grain (`0x8001` tile, Combiner 35 Fine / 36 Film) + Combiner 11/12 Bloom / Red Halation / Amber Bloom / Clarity |
 | 14–15 | `0x604a9ff7`, `0x604ad9b7` | Job ctor Hue/Vivid pre-cache + `job[12]=1` SDRAM-pool & LV guards + Soft Focus `0x80` + Block-2 composable Grain+Bloom worklist |

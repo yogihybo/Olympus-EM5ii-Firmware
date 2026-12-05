@@ -1,6 +1,6 @@
 # Note 26 — Playback info screen shows the current look, not the photo's (bug + fix plan)
 
-**Body:** E-M5 Mark II (`0x1180`), firmware 4.1. **Status:** bug confirmed on camera (2026-12-05);
+**Body:** E-M5 Mark II (`0x1180`), firmware 4.1. **Status (2026-12-06): fix v2 RAM-tested PASS on the camera, not yet flashed.** Bug confirmed on camera (2026-12-05);
 fix built as ladder step **L6g** (group `pbname`) and cleared by emulator and static checks
 (2026-12-05). Not yet RAM-tested or flashed.
 
@@ -262,6 +262,11 @@ file memload Q6 a0bd9c00 512    picmode case 22 -> 0x0cc0 (last)
 ```
 
 Never load `Q6` before `Q2`: stock GetString has no range check for `0x0cc0`.
+
+**Result (2026-12-06): PASS.** `Q1`, `Q2`, `Q6` loaded in order, all `status 0x0000`, no
+retries. User: "it works, playback shows each photo's own look." Not yet reported: SCP still live,
+slot-0 / pre-port photo → "Color Creator", Natural unchanged, Rec View with info. Next: flash L6g
+(`f779f6fa39ca51aa…`) on the user's go, then the full L6g camera criteria (notes/23).
 
 Never load 3 before 2: stock `GetString` would index its string table with `0x0cc0`, past the
 2,699 strings, and read a garbage pointer. Dump each sector before loading and compare it with

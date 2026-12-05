@@ -2,7 +2,7 @@
 
 Read-only static and real-ISA `om-emu` pre-flash verification performed against
 the current hardware-verified Tier 1 image
-(`cc_profiles/build/00_0100_40300020.cc.patched.bin`, commit `315c817`).
+(`cc_profiles/build/00_0100_40300020.cc.patched.bin`, commit `477bd3b`).
 **No flashable update image was written to disk during this audit.**
 
 ---

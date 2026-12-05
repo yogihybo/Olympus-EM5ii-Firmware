@@ -23,7 +23,7 @@ Upstream caduceus-ep7 (E-P7) loads from the SD card like this (`patches/plugin_l
 
 ## Why the earlier runtime `PATCH.BIN` loader was dropped
 
-The first attempt (commits `3f57093`, `695c159`, files removed in this change) wrote all of
+The first attempt (commits `09aee87`, `3544935`, files removed in this change) wrote all of
 Caduceus into the image at runtime from `E118MOD\PATCH.BIN`. Live test 1 (v1, 2026-12-04): the
 three `memload`s succeeded in the Menu; the **first half-press froze and rebooted** the camera,
 with no crash log. Its first store after the half-press check was a one-shot latch byte

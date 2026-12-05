@@ -1,7 +1,7 @@
 # Note 21 — Handoff: Permanent SD Firmware Loader & Next-Session Playbook
 
 **Date:** 2026-12-04  
-**Repo commit baseline:** `190c580` (`yogihybo/Olympus-EM5ii-Firmware`, `main`)  
+**Repo commit baseline:** `1723a85` (`yogihybo/Olympus-EM5ii-Firmware`, `main`)  
 **Upstream Control Panel PR:** https://github.com/cakelesscoder/caduceus-ep7/pull/74  
 **Hardware status:** Full Caduceus Tier 0 + Tier 1 + Tier 2 **100% live-verified on real E-M5 Mark II (`0x1180`, fw `4.1`) strictly in volatile RAM** via Wi-Fi `U_SHELL` telnet (`120/120 PASS` in `om-emu` with firmware mapped `K_ROM`). **No flashable update image has been emitted or flashed yet.**
 

@@ -181,7 +181,7 @@ gitignored and stays local.
 3. Checkouts next to the sources: `om-emu/` (the MN103 emulator the checks run on) and `caduceus-ep7/`
    (the test `LOOKS.BIN` files).
 4. For `flash_ladder.py`: the live-RAM-tested reference image `cc_profiles/build/ram_tested/00_0100_40300020.cc.patched.bin`,
-   rebuilt from commit `e5fa92b`.
+   rebuilt from commit `a5dac41`.
 5. `mn10300-elf-as` / `mn10300-elf-ld` toolchain, Python 3.10+, and Node.js 20+.
 
 ### Assemble, Patch & Verify Offline

@@ -305,7 +305,7 @@ A second agent reviewed the flashed L6d package and the photos. Its findings and
   (9 re-routed sites, `.stub3`, `.stub2`, `.pool`). Every stub replays its site's stock
   instructions exactly when `LOOKS.BIN` is not loaded. **Agreed.** This byte diff is now a
   `flash_ladder.py` check (Per-step verification, item 2). It replaces the earlier comparison
-  with a fresh plugin-free build (commit `486d271`), which only compared the build with itself.
+  with a fresh plugin-free build (commit `51efd2b`), which only compared the build with itself.
 - **L6c was skipped** on the camera (L6b → L6d). Recorded in the camera log. L6d passed, so
   nothing to undo, but it broke the one-group-per-flash rule.
 - **Power-on in Color Creator, before the pool change:** until Picture Mode changes after the

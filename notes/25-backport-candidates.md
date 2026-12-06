@@ -336,6 +336,45 @@ redraws it on a GUI data event each time the exposure moves, and that event pass
   and U_SHELL cannot print it). [`read_evprobe.py`](../cc_profiles/read_evprobe.py) finds `EVP1` and prints
   each phase's codes and counts and what the phase added.
 
+### J. Wi-Fi upload / FTP with a send button (Reddit idea, 2026-12-06)
+
+A photojournalist's wish (for the OM-1): the camera joins a phone hotspot or press network in **infrastructure
+mode** and sends pictures to a small FTP server on a programmable button. Checked for our E-M5 II 4.1.
+
+**Wi-Fi chip (from the firmware, 2026-12-06):** **Broadcom BCM43362**, rev a2, on SDIO. The camera downloads the
+chip's firmware at Wi-Fi start; its identity string is `43362a2-roml/sdio-apsta-idsup-idauth-pno`, version
+**220.10.27.0** (2012-10-29), FWID `01-2d041c50` (`0x6112259e`); the NVRAM text at `0x610f34d9` gives `BCM43362`,
+`devid=0x4343`, `boardtype=0x0598`, `xtalfreq=26000`. The BCM43362 is **2.4 GHz only, 802.11b/g/n, one antenna,
+20 MHz**: 65 Mb/s PHY at most (72.2 with short guard interval). The `5GHz` / `40MHz` strings in the driver are the
+generic Broadcom driver printing what a chip reports. The firmware's build flags matter more:
+- `apsta`: the chip firmware supports **station (client) mode** as well as access point;
+- `idsup`: **WPA/WPA2 handshake in the chip** for client mode (no host supplicant needed);
+- `idauth`: the same for the access point (what the camera uses today);
+- `pno`: preferred-network offload (scans for known networks).
+
+**Camera side:** the driver API has `wlanapi_connect_infrastructure`, `wlanapi_disconnect_infrastructure`,
+`wlanapi_scan*`, and the debug table (below) has `join`, `scan`, `stamode` ("Change mode to STA"); the network
+stack has a DHCP client (`ip mode dhcp`, `DHCPCrequest`) and an HTTP client/server. **No FTP protocol code:** no
+`STOR`, `PASV`, `RETR`; the `ftp_cli_username` / `ftp_srv_*` fields at `0x60d7951f` are labels in a network-setting
+printout only. So client mode looks present end to end; uploading needs new code (an HTTP POST to a small receiver
+fits what exists better than FTP).
+
+**The driver's debug commands:** U_SHELL `wifi olnet cli <cmd>` (group `wifi` `0x60ad0d11` → `olnet` → `cli` at
+`0x60aca19d` → dispatcher `0x60ae1821`) reaches a 54-entry table at `0x60d81c80` ({name, function, help}, 12 B):
+`init exit country scan scan_all scan_ssid scan_bssid scan_inc scan_repeat join adhoc dis get_mac rssi ps_on ps_off
+multi apmode channel get_rate set_txpwr get_txpwr get_status ssid set_ch get_ch ap_open ap_wep ap_wpa ap_set_bi
+ap_get_bi ap_maxassoc set_macfltr stop_macfltr start_macfltr bss_start bss_stop stalist stamode brateset ap_wmm_on
+ap_wmm_off ap_11n_on ap_11n_off sta_rssi ap_info deauth set_stealth get_stealth get_chanlist get_ap_stat ver dbglog
+help`. **Their output is not visible over Wi-Fi:** they print through `0x60023259`, which prints only when the
+halfword `0x615dc6d8` is non-zero (0 at boot). The system shell's built-ins `dgpnton` / `dgpntof` (`0x60b6ede2`,
+`0x60b6edfe`, table `0x601e2ea0`) set and clear it, but U_SHELL answers "unknown Command." to both (camera,
+2026-12-06; `ver`, `get_chanlist`, `get_ch`, `get_ap_stat`, `ap_info`, `get_rate` ran with no output). Setting the
+flag with `file memload` is not safe (whole 512-B sectors of live data). A RAM-test hook could set it, or route
+the driver's prints to `0x60023043`.
+
+**Next, if pursued:** a RAM-only test that joins a hotspot (the driver's own `join` path, with the network name and
+password from a card file) and reports the address it got, before any upload code.
+
 ## Reassessment after the screenshot work (2026-12-06)
 
 What changed the costs today: ≈ 12.5 KB of verified code caves (notes/28); the HLS hook already sees every key

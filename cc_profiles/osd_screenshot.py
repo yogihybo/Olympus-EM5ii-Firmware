@@ -22,10 +22,11 @@ Live view (notes/25 G): the panel's live-view frame is not in the OSD planes. Th
 controller scans it out as layer img1, YCbCr 4:2:2 (Y0 Cb Y1 Cr), 3,840 B per row, 720 x 480 on
 the LCD (the 4:3 picture with 40-px black bars), 1024 x 768 in the EVF. The camera double-buffers
 it at fixed addresses, found by a memory scan (2026-12-06; the same address as fenykl's E-M10 II):
-  frame A 0xbe47d3c0, frame B 0xbe871bc0 (A + 1080 rows of 3,840 B)
-  a. One Wi-Fi session, both frames and the OSD:  --capture   (EVF: --capture --evf, frame A only)
-  b. Decode with --src as below; L, M (frame A) and N, O (frame B) are picked up automatically and
-     give live_view.png and screenshot.png (and _b versions for frame B).
+  frame A 0xbe47d3c0, B 0xbe871bc0, C 0xbec663c0 (1080 rows of 3,840 B apart; C is used on the
+  Color Creator screen, empty in plain live view)
+  a. One Wi-Fi session, the frames and the OSD:  --capture   (EVF: --capture --evf, frame A only)
+  b. Decode with --src as below; L, M (A), N, O (B) and Q, R (C) are picked up automatically and
+     give live_view.png and screenshot.png (and _b, _c versions).
 
 Usage:
   1. Print read-only U_SHELL dump commands (all <= 29 chars):
@@ -70,20 +71,20 @@ PAL_OFFSETS = {
 HIDE_BIT = {1: 0x0001, 2: 0x0010, 0: 0x0100}
 
 # Live view (img1) on E-M5 II 4.1: double-buffered at fixed addresses (memory scan, 2026-12-06)
-LV_FRAMES = (0xBE47D3C0, 0xBE871BC0)   # frame A, frame B (A + 1080 * 3840)
+LV_FRAMES = (0xBE47D3C0, 0xBE871BC0, 0xBEC663C0)   # frames A, B, C (1080 * 3840 apart)
 LV_PITCH = 3840                        # 64 * 60, set at 0x60302b38
 LV_SIZES = {"lcd": (720, 480), "evf": (1024, 768)}
-LV_NAMES = ("L", "M", "N", "O")
+LV_NAMES = ("L", "M", "N", "O", "Q", "R")
 
 
 def lv_commands(screen: str = "lcd") -> list[str]:
-    """LCD: frame A as L, M and frame B as N, O. EVF: frame A as L..O (each command <= 30 chars)."""
+    """LCD: frames A, B, C as L+M, N+O, Q+R. EVF: frame A as L..O (each command <= 30 chars)."""
     w, h = LV_SIZES[screen]
     total = h * LV_PITCH
     if screen == "lcd":
         size = total // 2
         cmds = [f"file memdump {LV_NAMES[2 * k + i]} {LV_FRAMES[k] + i * size:x} {size}"
-                for k in range(2) for i in range(2)]
+                for k in range(3) for i in range(2)]
     else:
         size = total // 4
         cmds = [f"file memdump {LV_NAMES[i]} {LV_FRAMES[0] + i * size:x} {size}" for i in range(4)]
@@ -159,16 +160,16 @@ def scale_nearest(rgba: bytes, w: int, h: int, nw: int, nh: int) -> bytearray:
 
 
 def load_live_view(src_dir: Path, order: str) -> list[tuple[str, bytearray, int, int]]:
-    """Frames in src_dir: LCD halves (921,600 B) pair up as L+M (A) and N+O (B); EVF quarters
+    """Frames in src_dir: LCD halves (921,600 B) pair up as L+M (A), N+O (B), Q+R (C); EVF quarters
     (737,280 B) make one frame L..O."""
     files = {nm: (src_dir / nm).read_bytes() for nm in LV_NAMES if (src_dir / nm).exists()}
     lcd_half = LV_SIZES["lcd"][1] * LV_PITCH // 2
     evf_quarter = LV_SIZES["evf"][1] * LV_PITCH // 4
     frames = []
-    if files and all(len(d) == evf_quarter for d in files.values()) and len(files) == 4:
-        frames.append(("", b"".join(files[nm] for nm in LV_NAMES), "evf"))
+    if files and all(len(files.get(nm, b"")) == evf_quarter for nm in LV_NAMES[:4]):
+        frames.append(("", b"".join(files[nm] for nm in LV_NAMES[:4]), "evf"))
     else:
-        for tag, (a, b) in (("", ("L", "M")), ("_b", ("N", "O"))):
+        for tag, (a, b) in (("", ("L", "M")), ("_b", ("N", "O")), ("_c", ("Q", "R"))):
             if len(files.get(a, b"")) == lcd_half and len(files.get(b, b"")) == lcd_half:
                 frames.append((tag, files[a] + files[b], "lcd"))
     out = []

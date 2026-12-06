@@ -89,8 +89,12 @@ def print_layer_state(src_dir: Path) -> None:
                                   (0x02, "osd"), (0x01, "osd")) if en & bit]
         print(f"Layers on (0xa1c1cd08 = 0x{en:02x}): {', '.join(names)}")
     if k.exists():
-        a1, a2, a3 = struct.unpack_from("<III", k.read_bytes(), 0x50)
+        kb = k.read_bytes()
+        a1, a2, a3 = struct.unpack_from("<III", kb, 0x50)
         print(f"Layer addresses: img1 0x{a1:08x}, img2 0x{a2:08x}, img3 0x{a3:08x}")
+        w = struct.unpack_from("<8I", kb, 0x60)
+        print("Driver words 0xa1c1ab60..7c:", " ".join(f"{x:08x}" for x in w),
+              "| OSD buffers:", " ".join(f"{n}=0x{a:08x}" for (n, a) in PLANE_ADDRS.items()))
 
 
 def lv_commands(screen: str = "lcd") -> list[str]:
@@ -121,10 +125,11 @@ def capture(host: str, screen: str, all_planes: bool) -> int:
     n = default_names()
     planes = {"p2b0": (2, 0), "p2b1": (2, 1), "p1b0": (1, 0), "p1b1": (1, 1), "p0b0": (0, 0), "p0b1": (0, 1)}
     keys = ["p2b0", "p2b1"] + (["p1b0", "p1b1", "p0b0", "p0b1"] if all_planes else [])
-    cmds = [f"file memdump {nm} {a:x} {ln}" for nm, a, ln in LAYER_DUMPS] + lv_commands(screen) + [
+    # the small state blocks first, with many retries (the card answers "busy" at times), then the buffers
+    small = [f"file memdump {nm} {a:x} {ln}" for nm, a, ln in LAYER_DUMPS] + [
         f"file memdump {n['pal']} {PAL_DUMP_ADDR:x} {PAL_DUMP_LEN}",
-        f"file memdump {n['state']} {STATE_DUMP_ADDR:x} {STATE_DUMP_LEN}",
-    ] + [f"file memdump {n[k]} {PLANE_ADDRS[planes[k]]:x} {PLANE_SIZE}" for k in keys]
+        f"file memdump {n['state']} {STATE_DUMP_ADDR:x} {STATE_DUMP_LEN}"]
+    cmds = small + lv_commands(screen) + [f"file memdump {n[k]} {PLANE_ADDRS[planes[k]]:x} {PLANE_SIZE}" for k in keys]
     ok = 0
     with socket.create_connection((host, 23), timeout=5.0) as s:
         s.setblocking(False)
@@ -133,7 +138,7 @@ def capture(host: str, screen: str, all_planes: bool) -> int:
             s.sendall(b"\r\n")
             ushell.recv_idle(s, first_wait=3.0, idle_wait=0.5, max_wait=5.0)
         for c in cmds:
-            ok += "status = 0x0000" in ushell.send_with_retry(s, c, 4.0, 0.8)
+            ok += "status = 0x0000" in ushell.send_with_retry(s, c, 8.0, 2.0, retries=25 if c in small else 10)
     print(f"[{ok}/{len(cmds)} dumps written]")
     return 0 if ok == len(cmds) else 2
 

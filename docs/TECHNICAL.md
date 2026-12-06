@@ -259,6 +259,15 @@ The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BI
 ### Other Planned Work
 - **Upstream Control Panel support:** Follow [`cakelesscoder/caduceus-ep7#74`](https://github.com/cakelesscoder/caduceus-ep7/pull/74) so users can select **Olympus E-M5 Mark II** directly in the shared Caduceus Control Panel and export `E118MOD/LOOKS.BIN`.
 - **Drop PEN-F binary build dependency:** Replace the build-time relocated PEN-F 3.1 12-sector table builder (`sec0`) with a clean-room MN103 routine so local builds only require E-M5 II `4.1` stock firmware.
+- **Live-view HUD** (from [atx/fenykl](https://github.com/atx/fenykl), [`notes/25`](../notes/25-backport-candidates.md) §G, §I): readouts on the live-view info screen:
+  - **Look name** on live view;
+  - **Focus distance** and **depth of field** (lens record `*(0xa1c00608)+0xC` in mm, focal length `0xa1c1371c`, aperture property `0xA03A`);
+  - **Battery %** (8-bit body/grip readings at `0xa1bf8418` / `0xa1bf841a`, needs a voltage-to-% calibration);
+  - **Focus meter** (AF contrast evaluation; source not yet traced).
+
+  The values are all found on 4.1; a zero-flash `memdump` check confirms them. Showing them live is the hard part: the live-view info draws image widgets, so a readout needs an image record, the stock font renderer and a periodic driver. Next step: the GUI event probe (built, not yet run) hooks the event filter at `0x60bb43dc` to see whether live view sends a steady event to drive the redraw. Cheaper interim routes: the readout in a label the GUI already redraws (our `GetString` hook, e.g. the SCP's Picture Mode label), or in the EXIF and playback INFO.
+- **Custom-menu tab or info row** (fenykl): a "Caduceus" row or tab drawn by the stock menu code: pack loaded, pack name and version, later settings such as grain on/off. Row records, cells and labels are mapped ([`notes/27`](../notes/27-button-function-screenshot.md) §4); the tab records and a place to keep settings are still to find.
+- **Boot-region free space** (fenykl): 18,240 B of `0xFF` at `0x6005b8c0..0x60060000` in the boot region, which would load before every section and lift the load-order rule. Zero-flash check first (`memdump` of `0xa005b800` shows whether boot copies it), then a data-marker flash step as L1b before any code goes there. Lower priority while the help-text caves ([`notes/28`](../notes/28-code-caves.md)) have room.
 - **Plugin layer (L7):** parked; see [`notes/23`](../notes/23-flash-ladder.md).
 
 ---

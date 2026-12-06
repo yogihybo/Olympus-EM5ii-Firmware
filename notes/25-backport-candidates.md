@@ -348,7 +348,7 @@ live-view frames and OSD planes; and a file writer that runs from the HLS task (
 |---|---|---|---|
 | Movie limit 29 min → longer (B2) | easy, waiting | **easy, waiting** | 4 bytes; only the go-ahead is missing |
 | Focus stacking (B1, E) | probe | **probe** | first the menu check with each lens, then `mcon` |
-| Screenshot button (H) | design | **built, RAM test 1 staged** | notes/27 |
+| Screenshot button (H) | design | **done: flashed L6h 2026-12-06** | notes/27 |
 | **Look status in the mode guide / menus** (E, "status line") | moderate | **easy** | our `GetString` hook (hook 9) already replaces string ids at run time; point the Color Creator guide/help string ids at a P-buffer text such as "Caduceus: 29 looks (v4)" or "no LOOKS.BIN". No new hook site |
 | **Button "next look"** (G, fenykl's other use of the entry) | idea | **moderate** | the same ghost-ID entry as the screenshot; the press steps the Color Creator slot through the setting layer (find its setter); a second label, or a second ghost ID if one exists |
 | Custom-menu info row / tab (G) | hard | **moderate** | row records (36 B), cells and kind-5 labels are mapped (notes/27 §4); a read-only row needs a copy of one tab's row list plus a label whose text points at a RAM string; the tab records themselves are still to find |

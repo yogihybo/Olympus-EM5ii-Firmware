@@ -232,113 +232,14 @@ Every address must be found again in our 4.1. The user's picks are the three bel
 - Also there, not picked: extra Picture Mode entries (`pmode.md`), pre-capture (`precap.md`), own image-DSP
   programs with a Python assembler/emulator (`dsp.md`), R/B swap for IR.
 
-### H. Screenshot on a Button Function: design (2026-12-06, static)
+### H. Screenshot on a Button Function (2026-12-06, static)
 
-fenykl's way (`sdk/docs/fnfunc.md`): a ghost function ID that every button rule already allows, appended
-to the buttons' value lists and label tables; a press of a button holding it calls the plugin. fenykl
-swaps tables at run time; **we make the same edits in flash** (copies in a cave, pointers and counts
-edited), which keeps "no CPU stores into image RAM". Everything below is in our 4.1 main image.
-
-**Ghost ID: `0x3d1`** (fenykl's E-M10 II: `0x3BF`, which does not occur in our tables). The mode-rule
-tables `0x6035fd70..0x603623b4` (2,449 `{u16 from, u16 to}` pairs) and the per-mode lists
-`0x60355594..0x6035c7xx` hold exactly one ID that no button list has: `0x3d1`. It behaves like `0x6a` and
-`0x92f` (to itself in 63 rules, to Off `0x7d0` in 16), fenykl's "listed wherever Preview is", so the
-picker will offer it where it offers those. No label table has it. The 18 `mov 977,dN` in code are line
-numbers and message ids, not function IDs (contexts at `0x605647ce`, `0x6091a9c4`, `0x60b484cf`, ...).
-
-**Value lists (setting records, table `0x603ad82c`, 0x14 B: `{u16 id, u16 0x80, u32 vals, u32 xlat,
-u16 bytes, u16 width, u8 0, u8 kind 5}`).** Nine button settings:
-
-| setting | record | vals | IDs |
-|---|---|---|---|
-| `0x2f`, `0x30`, `0x31`, `0x36`, `0x37` | `0x603adae8`, `..afc`, `..b10`, `..b60`, `..b74` | `0x603abd80`, `..dba`, `..df4`, `..e8e`, `..ec8` | 29, identical, ending Off `0x7d0` |
-| `0x23d`, `0x23b`, `0x23c` | `0x603afab4`, `..ac8`, `..adc` | `0x603aca04`, `..a3e`, `..a78` | the same 29 |
-| `0x38` (L-Fn) | `0x603adb4c` | `0x603abe52` | 30 (`0x7d9` first) |
-
-Edit: one shared 30-entry copy (29 + `0x3d1`) for the eight, a 31-entry copy for `0x38`; repoint `vals`
-and raise `bytes` (`0x3a` → `0x3c`, `0x3c` → `0x3e`). Put the copies in a load-1 cave (the records are
-in load 1 and may be read at boot when stored values are checked). `0x33`/`0x35` (9 entries) are the
-arrow keys: left alone, as fenykl does.
-
-**Label tables (sec4, 12-B entries `{u32 id, u16 kind, u16 lang, u32 aux}`).** Names `0x60f995dc`
-(37, `0x7d9`..`0x306`), icons `0x60f99798` (21), help `0x60f99894` (37). The **15 key records**
-(28 B from `0x60f99a8c`) are `{names*, icons*, help*, footer*, u16 key, u16 names count 0x25,
-u16 icons count 0x15, u16 help count 0x25, u32 ...}`. Edit: names and help copies with
-`{0x3d1, kind 5, 0, "text"}` appended (38 each), repoint and set the counts to `0x26` in all 15
-(icons unchanged: the icon cell stays empty, as on fenykl). **Row value cells** `0x60f904a0` (40
-entries used) are shared by 11 Custom-menu button rows (`0x2f`, `0x31`, `0x30`, `0x23b`, `0x23c`,
-`0x23d`, `0x35`, `0x33`, `0x36`, `0x37`, `0x38`; records from `0x60f92ad4`, 36 B, cells* at +12,
-count `0x28` at +16). Edit: a 41-entry copy, repoint and count `0x29` in the 11 rows. Kind 5 =
-inline ASCII (≤ 32 characters; kind-5 entries exist in our tables at `0x60f9d1d4`). Texts:
-"Screenshot" and "(Caduceus) Save the screen".
-
-**Press: no new hook site.** Keys are posted as `0x0200xxxx` (press) / `0x0201xxxx` (release) by
-`key_appevent_queue` `0x6018957c`, the same family as the half-press `0x02000100` that our loader hook
-already sees in `d0` right after `appevent::Wait_Event` (HLS task, `0x606cd4a8`). fenykl's key codes
-occur in our code too: Fn1 `0x0200000b` (22 uses), Fn2 `0x02001209` (24), REC `0x0200120a` (20),
-L-Fn `0x02002202` (24), mostly in the `0x608…` sequence code. The stub gets one more test: a press
-of a button whose setting holds `0x3d1` → the screenshot routine. The firmware still gets the event
-and treats `0x3d1` as no function (fenykl's camera result: like Off).
-
-**Screenshot routine.** The `memdump` handler `0x6058a26a` with argv built on the stack, once per file
-(the 16 dumps of `osd_screenshot.py --capture`: layer state, three live-view frames, palettes,
-GPI state, six OSD buffers; ≈ 9 MB). Names fixed at first (each press overwrites); numbered names need
-a counter in RAM (a verified free `.bss` byte, as for the loader latch).
-
-**Size.** Data ≈ 1.6 KB (lists 122 B, names + help 912 B, cells 492 B, texts ≈ 40 B); code ≈ 400 B
-(press test + setting read + 16 calls). The reclaimed help strings hold ≈ 37 KB more.
-
-**Buttons, key codes and storage (2026-12-06, static).** `0x60824635` reads each button's setting with
-the setting getter **`0x602d6bc4(d0 = setting) → d0`** (frame `[],4`, 2,128 callers) and returns the key
-event of the one holding function `0x2c`, which pairs every setting with its key. The settings map
-`0x603c612c` (`{u16 property, u16 element}` per setting id) gives where each value lives:
-
-| setting | key event | stored in | button (row title) |
-|---|---|---|---|
-| `0x2f` | `0x0200000b` | `0xECC2[0]` | Fn1 (`@A061@Function`, lang `0x4c8` as on fenykl) |
-| `0x31` | `0x02001209` | `0xECC2[2]` | Fn2 (`@A059@`); `0x243` in another mode |
-| `0x30` | `0x0200120a` | `0xECC2[1]` | REC (`@A021@`); `0x211` in another mode |
-| `0x23b` | `0x02001224` | `0xECC2[4]` | 4th row (`@A093@`; fenykl: Fn3) |
-| `0x23c` | `0x02001225` | `0xECC2[5]` | 5th row (`@A094@`) |
-| `0x23d` | `0x02001227` | `0xECC2[3]` | 6th row (`@A089@`) |
-| `0x36` | `0x02002004` | `0xECD2[0]` | `@A063@`, own property: likely grip B-Fn1 |
-| `0x37` | `0x02002005` | `0xECD2[1]` | `@A064@`: likely grip B-Fn2 |
-| `0x38` | `0x02002202` | `0xECE2[0]` | L-Fn (`@A062@`) |
-
-Row titles are "@Axxx@Function": `@Axxx@` is the button's icon glyph. The UI strings are UTF-16 in
-block 1, stored one after another in id order (the English run holds 310 Vivid, 311 Natural,
-1270 Color Creator, 2323 at the expected places). The arrow keys `0x33` (`0xECC2[7]`) and `0x35`
-(`0xECC2[9]`) keep their short lists. The press test in the stub: event `0x0200xxxx` with `xxxx` in the
-nine key codes above → `0x602d6bc4(the matching setting) == 0x3d1` → screenshot.
-
-**Saving a viewable file directly: 24-bit BMP.** `fileif_fwrite` is `0x6058c5b7` (notes/08: same
-convention as `fread`, `[d2,d3,a2,a3],0x18`), so the camera can write a finished image. The routine
-builds the screen the way `osd_screenshot.py` does: for each output pixel the live-view YUYV
-(frame A `0xbe47d3c0`, 3,840 B rows), converted to RGB with integer BT.601, then the three OSD planes
-(front buffer from the GPI state `0x615e8500 + 0x5c`, hide mask `+0x78`, palettes `{R, G, B, alpha 0..31}`
-at `0x618c5600 + 0x135 / 0x535 / 0x5b5`) blended in the order 1, 2, 0. Output 720 × 480 on the LCD (the
-panel's own size; OSD sampled at x × 10/9, y × 5/4 from its 800 × 600 canvas): 54-byte header +
-480 rows of 2,160 B, written bottom-up in strips of 16 rows (34,560 B, `scheap_phyalloc`), 1,036,854 B
-per file. Estimated 600–900 B of code; ≈ 21 M instructions per shot plus a 1 MB write, well under
-2 s, less card time than the 9 MB of raw dumps. Names `SHOT0000.BMP` onward: skip existing names with
-`fileif_fsize` (`0x6058ce3b`). BMP rather than fenykl's PPM because every PC and phone opens it; PNG would
-need CRC-32/Adler-32 and stored deflate blocks (more code, same size); JPEG would need the camera's
-encoder (much more work). **Verifiable offline:** run the routine in om-emu over today's real dumps and
-compare the BMP with `osd_screenshot.py`'s `screenshot.png`. Open points: the EVF (1024 × 768 frames;
-the routine must know the output device) and which of the three frames is on screen (≤ 1/60 s apart;
-frame A is fine for a first version).
-
-**Still to settle before a ladder step:**
-1. Name rows 4–6 and `0x36`/`0x37` on the camera (Custom menu B › Button Function lists them in this
-   order: Fn1, Fn2, REC, row 4, row 5, row 6, the arrow keys, `0x36`, `0x37`, L-Fn).
-2. That Fn presses reach the HLS `Wait_Event` (camera, zero flash: a RAM probe that records the last
-   events fetched there into `P`, read with `memdump`).
-3. That blocking card writes (`fileif_fwrite`, ≈ 1 MB per BMP) are safe from the HLS task (the loader
-   already reads `LOOKS.BIN` there).
-4. The menu side: a RAM test of the table edits (memload of the edited records), checking that the
-   picker lists "Screenshot" after Off on each button and that the row shows it.
-5. Without this firmware, a button left on `0x3d1` does nothing and shows an empty cell (fenykl, camera);
-   say so in the restore instructions.
+Full research record: **[notes/27](27-button-function-screenshot.md)**. In short: fenykl's Button
+Function design maps onto our 4.1 with flash-time data edits. Ghost function ID `0x3d1` (fenykl's `0x3BF`
+does not occur here); nine button settings with their value lists, settings map and key codes; the
+picker's label tables and the eleven Custom-menu rows; the press caught by our existing HLS hook; and a
+screenshot routine that writes a finished 24-bit BMP with `fileif_fwrite` (`0x6058c5b7`). Open points and
+the test plan are in notes/27 §8.
 
 ## Suggested order
 

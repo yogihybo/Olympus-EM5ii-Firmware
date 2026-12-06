@@ -288,10 +288,49 @@ a counter in RAM (a verified free `.bss` byte, as for the loader latch).
 **Size.** Data ≈ 1.6 KB (lists 122 B, names + help 912 B, cells 492 B, texts ≈ 40 B); code ≈ 400 B
 (press test + setting read + 16 calls). The reclaimed help strings hold ≈ 37 KB more.
 
+**Buttons, key codes and storage (2026-12-06, static).** `0x60824635` reads each button's setting with
+the setting getter **`0x602d6bc4(d0 = setting) → d0`** (frame `[],4`, 2,128 callers) and returns the key
+event of the one holding function `0x2c`, which pairs every setting with its key. The settings map
+`0x603c612c` (`{u16 property, u16 element}` per setting id) gives where each value lives:
+
+| setting | key event | stored in | button (row title) |
+|---|---|---|---|
+| `0x2f` | `0x0200000b` | `0xECC2[0]` | Fn1 (`@A061@Function`, lang `0x4c8` as on fenykl) |
+| `0x31` | `0x02001209` | `0xECC2[2]` | Fn2 (`@A059@`); `0x243` in another mode |
+| `0x30` | `0x0200120a` | `0xECC2[1]` | REC (`@A021@`); `0x211` in another mode |
+| `0x23b` | `0x02001224` | `0xECC2[4]` | 4th row (`@A093@`; fenykl: Fn3) |
+| `0x23c` | `0x02001225` | `0xECC2[5]` | 5th row (`@A094@`) |
+| `0x23d` | `0x02001227` | `0xECC2[3]` | 6th row (`@A089@`) |
+| `0x36` | `0x02002004` | `0xECD2[0]` | `@A063@`, own property: likely grip B-Fn1 |
+| `0x37` | `0x02002005` | `0xECD2[1]` | `@A064@`: likely grip B-Fn2 |
+| `0x38` | `0x02002202` | `0xECE2[0]` | L-Fn (`@A062@`) |
+
+Row titles are "@Axxx@Function": `@Axxx@` is the button's icon glyph. The UI strings are UTF-16 in
+block 1, stored one after another in id order (the English run holds 310 Vivid, 311 Natural,
+1270 Color Creator, 2323 at the expected places). The arrow keys `0x33` (`0xECC2[7]`) and `0x35`
+(`0xECC2[9]`) keep their short lists. The press test in the stub: event `0x0200xxxx` with `xxxx` in the
+nine key codes above → `0x602d6bc4(the matching setting) == 0x3d1` → screenshot.
+
+**Saving a viewable file directly: 24-bit BMP.** `fileif_fwrite` is `0x6058c5b7` (notes/08: same
+convention as `fread`, `[d2,d3,a2,a3],0x18`), so the camera can write a finished image. The routine
+builds the screen the way `osd_screenshot.py` does: for each output pixel the live-view YUYV
+(frame A `0xbe47d3c0`, 3,840 B rows), converted to RGB with integer BT.601, then the three OSD planes
+(front buffer from the GPI state `0x615e8500 + 0x5c`, hide mask `+0x78`, palettes `{R, G, B, alpha 0..31}`
+at `0x618c5600 + 0x135 / 0x535 / 0x5b5`) blended in the order 1, 2, 0. Output 720 × 480 on the LCD (the
+panel's own size; OSD sampled at x × 10/9, y × 5/4 from its 800 × 600 canvas): 54-byte header +
+480 rows of 2,160 B, written bottom-up in strips of 16 rows (34,560 B, `scheap_phyalloc`), 1,036,854 B
+per file. Estimated 600–900 B of code; ≈ 21 M instructions per shot plus a 1 MB write, well under
+2 s, less card time than the 9 MB of raw dumps. Names `SHOT0000.BMP` onward: skip existing names with
+`fileif_fsize` (`0x6058ce3b`). BMP rather than fenykl's PPM because every PC and phone opens it; PNG would
+need CRC-32/Adler-32 and stored deflate blocks (more code, same size); JPEG would need the camera's
+encoder (much more work). **Verifiable offline:** run the routine in om-emu over today's real dumps and
+compare the BMP with `osd_screenshot.py`'s `screenshot.png`. Open points: the EVF (1024 × 768 frames;
+the routine must know the output device) and which of the three frames is on screen (≤ 1/60 s apart;
+frame A is fine for a first version).
+
 **Still to settle before a ladder step:**
-1. Key codes and settings on our body: which of the nine settings is which button (row titles: lang
-   ids `0x4c8`, `0x17c`, `0x17b`, `0xa2f`, `0xa30`, `0xa2e`, `0x5b9`, `0x5ba`, `0x58a`), each one's key
-   code, and the settings map entry (property and element) to read its value.
+1. Name rows 4–6 and `0x36`/`0x37` on the camera (Custom menu B › Button Function lists them in this
+   order: Fn1, Fn2, REC, row 4, row 5, row 6, the arrow keys, `0x36`, `0x37`, L-Fn).
 2. That Fn presses reach the HLS `Wait_Event` (camera, zero flash: a RAM probe that records the last
    events fetched there into `P`, read with `memdump`).
 3. That `memdump` (file server, blocking) is safe from the HLS task for ≈ 9 MB (≈ 1–2 s of UI wait).

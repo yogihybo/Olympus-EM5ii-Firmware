@@ -40,3 +40,12 @@ CAVE_SHOT=0x$(awk '$3=="shot_bmp"{print $1}' "$O/cave.sym")
 "$MN/mn10300-elf-objcopy.exe" -O binary "$O/cave_entry.elf" "$O/cave_entry.bin"
 "$MN/mn10300-elf-nm.exe" "$O/cave_entry.elf" > "$O/cave_entry.sym"
 echo "cave.bin $(stat -c %s "$O/cave.bin") B at $CAVE (shot_bmp at $CAVE_SHOT); room to 0x6064ac0b: $((0x6064ac0b - CAVE)) B"
+
+# RAM-only GUI event probe (notes/25 I) in the reclaimed "mvr trace" help string.
+printf '\t.am33_2\n' | cat - cc_profiles/probe_guievt.s > "$O/probe_guievt_arch.s"
+"$MN/mn10300-elf-as.exe" "$O/probe_guievt_arch.s" -o "$O/probe_guievt.o"
+"$MN/mn10300-elf-ld.exe" -Ttext=0x6064a2c0 -e evprobe \
+  --defsym BSS_PACK_PTR=0xa1c18afc --defsym EVENT_FILTER=0x60cec1d1 --defsym EVF_RESUME=0x60bb43e3 \
+  "$O/probe_guievt.o" -o "$O/evprobe.elf"
+"$MN/mn10300-elf-objcopy.exe" -O binary "$O/evprobe.elf" "$O/evprobe.bin"
+echo "evprobe.bin $(stat -c %s "$O/evprobe.bin") B at 0x6064a2c0"

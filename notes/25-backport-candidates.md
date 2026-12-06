@@ -313,6 +313,29 @@ Cheaper routes, each with a catch:
   record), the image record format and the image-handle setter (fenykl's `gui_image_set_handle`), and the
   stock font renderer (fenykl: `gpi_get_glyph`; ours has the `vgcFontState_*` family).
 
+**GUI event probe: built, not yet run (2026-12-06).** Prompted by the live shutter speed: the live-view panel
+redraws it on a GUI data event each time the exposure moves, and that event passes the filter at `0x60bb43dc`.
+- [`probe_guievt.s`](../cc_profiles/probe_guievt.s), 118 B in the reclaimed `mvr trace` help text
+  (`0x6064a2bb`, kept as `"mvr\n"`, code from `0x6064a2c0`; notes/28). The call at `0x60bb43dc` becomes
+  `jmp evprobe` + 2 `nop`s; once `LOOKS.BIN` is loaded the probe logs the event code into `P+7360..8015`
+  (`EVP1`, events seen, a ring of the last 64 codes, a table of up to 48 codes with counts), reloads `a0`
+  from `a3`, replays `call 0x60cec1d1,[d2,a2,a3],168` and returns to `0x60bb43e3`.
+- Emulator ([`verify_guievt_probe.mjs`](../cc_profiles/verify_guievt_probe.mjs), 6/6): nothing written before
+  `LOOKS.BIN`; 190 events give the right counter, ring and table (full-table count too); the filter gets the
+  record in `a0`; `d0` (its result), `d2`, `d3`, `a2`, `a3`, `sp` kept; writes only inside `P+7360..8015`.
+- Image: [`make_guievt_probe.py`](../cc_profiles/make_guievt_probe.py) from L6g (asserts the stock string, its
+  single reference, the 7 stock call bytes `dd f5 7d 13 00 b0 a8`, and nothing else changed: 127 B), staged by
+  `make_ram_test_files.py --enable-last 0x60bb43dc` into `cc_profiles/build/sd_ram_test_evp`: `Q1`
+  (`a064a200`, the probe) and `Q2` (`a0bb4200`, the call site, last). The names clash with RAM test 1's: stage
+  and run the two tests separately.
+- Session: [`evprobe_session.py`](../cc_profiles/evprobe_session.py) (one connection): before-images `D1` `D2`,
+  the two loads, then four timed phases (default 30 s each: half-press and hold still; pan bright/dark so the
+  shutter speed moves; the Color Creator wheel; MF focus near/far), each ending with three heap dumps
+  (`A B C`, `E F G`, `H I J`, `K L M`: `0xa1400000..0xa1500000` and `0xa15d0000..0xa15e0000`, where `P` has been
+  seen at `0xa1410580`, `0xa1470b80`, `0xa1474bc0`, `0xa14b0f80`, `0xa15d2880`; its address changes every boot
+  and U_SHELL cannot print it). [`read_evprobe.py`](../cc_profiles/read_evprobe.py) finds `EVP1` and prints
+  each phase's codes and counts and what the phase added.
+
 ## Reassessment after the screenshot work (2026-12-06)
 
 What changed the costs today: ≈ 12.5 KB of verified code caves (notes/28); the HLS hook already sees every key

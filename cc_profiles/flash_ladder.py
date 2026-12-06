@@ -121,6 +121,9 @@ STEPS = [
     ("L6g", "code", "core,tone,ui,pool,nrreq,jobwl,comb,autopool,fwver,pbname",
      "+ playback look name (notes/26): playback detail label read from the photo's EXIF (pb_name_hook + picmode case 22 immediate)",
      "pb_name_hook on every GetString: one id compare, then osd_name_hook as before"),
+    ("L6h", "shot", "core,tone,ui,pool,nrreq,jobwl,comb,autopool,fwver,pbname",
+     "+ Screenshot Button Function (notes/27): shot_try on hls_exit, BMP of the screen to the card",
+     "shot_try on every HLS event: one event compare (key press), then ap_post as before"),
     ("L7", "code", "core,tone,ui,pool,nrreq,jobwl,comb,autopool,fwver,pbname,plug",
      "+ plugin layer [PARKED; also BLOCKED: .plug sits in the gap, which boot never loads (L1b)]",
      "pl_post gate on every HLS event"),
@@ -146,6 +149,41 @@ def build_step(sid, kind, groups):
          "--blob", str(B / "cc_stub.bin"), "--out", str(d / "block0.decoded.bin"),
          "--manifest", str(d / "manifest.json"), *args])
     return (d / "block0.decoded.bin").read_bytes(), json.loads((d / "manifest.json").read_text())
+
+
+# L6h: the flashed L6g (its block 0, exactly) plus make_shot_ram_test.py's edits, which must equal
+# the image that ran live in RAM (pinned once the camera passes it; until then L6h is not cleared).
+L6G_SHA = "e2e381070acb36e82a515aecd51e6ba983409dee45ea2571a7f6e8e94aa35f17"
+_SHOT_REF = B / "ram_tested/shot_L6h.decoded.bin"
+SHOT_RAM_TESTED = _SHOT_REF if _SHOT_REF.exists() else None
+SHOT_RAM_TESTED_SHA = None          # set after the RAM test of this exact image passes
+SHOT_ELFS = [B / "shot/cave.elf", B / "shot/try.elf"]
+HLS_HOOK_SITE = 0x606CD4A8          # hls_exit is reached only from hls_hook's chain (load 4)
+
+
+def build_shot(sid, groups):
+    base, man = build_step(sid, "code", groups)
+    d = OUT / sid
+    run([sys.executable, "-I", str(ROOT / "cc_profiles/make_shot_ram_test.py"),
+         "--base", str(d / "block0.decoded.bin"), "--out", str(d / "block0.decoded.bin")])
+    return base, (d / "block0.decoded.bin").read_bytes(), man
+
+
+def pointer_load_audit(base, payload):
+    """Every 32-bit image pointer the shot edits replace must point into a section loaded no later than
+    the one holding it (setting records -> value lists, key records / rows -> label copies)."""
+    bad, seen = [], 0
+    caves = [(st, st + ln) for st, ln, _ in RECLAIM]     # cave contents are new code/data, not replaced pointers
+    for i in range(0, len(payload) - 3):
+        if payload[i:i + 4] == base[i:i + 4] or any(lo <= BASE + i < hi for lo, hi in caves):
+            continue
+        old, new = (int.from_bytes(x[i:i + 4], "little") for x in (base, payload))
+        if not (0x60020000 <= old < 0x61B00000 and 0x60020000 <= new < 0x61B00000):
+            continue
+        seen += 1
+        if load_index(new) > load_index(BASE + i):
+            bad.append(f"{BASE + i:#x} (load {load_index(BASE + i)}) -> {new:#x} (load {load_index(new)})")
+    return bad, seen
 
 
 def container_for(block0_payload):
@@ -209,7 +247,16 @@ def load_order_audit(hooks, payload):
 
 
 # Reclaimed help strings (must match build_and_patch.RECLAIM): (start, length, kept prefix length)
-RECLAIM = [(0x605F62EB, 999, 4), (0x603B9E7C, 115, 4)]
+RECLAIM = [(0x605F62EB, 999, 4), (0x603B9E7C, 115, 4),
+           # L6h: make_shot_ram_test.CAVES (prefix kept: mvr, file or api + newline)
+           (0x6064A676, 1429, 4), (0x6064A5D2, 163, 4), (0x6064A2BB, 790, 4), (0x6064AFA1, 467, 4),
+           (0x6064AD4E, 433, 4), (0x6065703F, 965, 5), (0x603B9AE9, 112, 4), (0x603B9BF9, 111, 4)]
+# Unaligned matches checked by hand (notes/28 "odd"): bytes that only look like pointers into a freed part.
+RECLAIM_ODD_OK = {
+    0x607661B2: "code: cd 72 65 a0 48 = call (pc+0x6572),[a0],0x48",
+    0x60B78ECF: "code: fc dd 78 56 34 12 / cd af 64 a0 08 = call (pc+0x64af),[a0],8",
+    0x60D70292: "packed table data (12-bit pattern a6 f8 / a7 64 60 a7 95 ...), 2-aligned only",
+}
 
 
 def reclaim_audit(stock):
@@ -228,7 +275,7 @@ def reclaim_audit(stock):
             if c in starts:
                 starts[c] += 1
             for lo, hi in lo_hi:
-                if lo <= c < hi:
+                if lo <= c < hi and BASE + shift + 4 * i not in RECLAIM_ODD_OK:
                     inside.append(f"{BASE + shift + 4 * i:#x} -> {c:#x}")
     missing = [f"{st:#x}" for st, k in starts.items() if k == 0]
     return inside, missing
@@ -236,7 +283,8 @@ def reclaim_audit(stock):
 
 def store_audit():
     """Absolute stores from our code into the loaded image range (upstream rule)."""
-    dis = run([str(MN / "mn10300-elf-objdump.exe"), "-d", str(B / "cc_stub.elf")]).stdout
+    dis = "".join(run([str(MN / "mn10300-elf-objdump.exe"), "-d", str(e)]).stdout
+                  for e in [B / "cc_stub.elf", *SHOT_ELFS])
     bad = []
     for line in dis.splitlines():
         m = re.search(r"\tmov(?:bu|hu)?\t[ad][0-3],\((0x[0-9a-f]{8})\)", line)
@@ -288,7 +336,10 @@ def main() -> int:
         steps = [s for s in STEPS if s[0] == a.emit]
     for sid, kind, groups, title, boot in steps:
         print(f"\n== {sid}: {title}")
-        payload, man = build_step(sid, kind, groups)
+        if kind == "shot":
+            base, payload, man = build_shot(sid, groups)
+        else:
+            payload, man = build_step(sid, kind, groups)
         checks = []
 
         def chk(name, cond, detail=""):
@@ -322,7 +373,27 @@ def main() -> int:
                 chk("every changed byte equals the live-RAM-tested image, except the known windows",
                     not stray, (f"windows changed: {','.join(sorted(touched)) or 'none'}" if not stray
                                 else f"{len(stray)} runs outside them, first {stray[0]}"))
-        if kind == "code":
+        if kind == "shot":
+            chk("base is the flashed L6g block 0", hashlib.sha256(base).hexdigest() == L6G_SHA)
+            if SHOT_RAM_TESTED is None or SHOT_RAM_TESTED_SHA is None:
+                chk("every byte equals the live-RAM-tested shot image", False,
+                    "RAM-test this exact image, then pin it as build/ram_tested/shot_L6h.decoded.bin")
+            else:
+                ref = SHOT_RAM_TESTED.read_bytes()
+                chk("every byte equals the live-RAM-tested shot image",
+                    hashlib.sha256(ref).hexdigest() == SHOT_RAM_TESTED_SHA and payload == ref)
+            pl_bad, pl_n = pointer_load_audit(base, payload)
+            chk("boot load order: replaced pointers lead to the same or an earlier section", not pl_bad,
+                "; ".join(pl_bad[:3]) or f"{pl_n} pointers")
+            he = site_target(payload, int(man["symbols"]["hls_exit"], 16))
+            chk("boot load order: hls_exit -> shot_try loads no later than hls_hook",
+                he == 0x6064A5D8 and load_index(he) <= load_index(HLS_HOOK_SITE),
+                f"{he:#x} load {load_index(he)}, hls_hook load {load_index(HLS_HOOK_SITE)}")
+            r = subprocess.run(["node", str(ROOT / "cc_profiles/verify_shot_bmp.mjs"), "--cave"],
+                               capture_output=True, text=True)
+            chk("om-emu: shot_try + shot_bmp from the cave build", r.returncode == 0,
+                (r.stdout.strip().splitlines() or ["no output"])[-1])
+        if kind in ("code", "shot"):
             lo_bad = load_order_audit(man["hooks_applied"], payload)
             chk("boot load order: no hook jumps into a later-loaded section (upstream lesson 5)",
                 not lo_bad, "; ".join(lo_bad))

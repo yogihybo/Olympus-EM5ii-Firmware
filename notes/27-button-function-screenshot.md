@@ -448,3 +448,13 @@ after its own prefix and NUL (a 6-byte prefix had overlapped the data). Shot cod
    screen: later; frame A is fine for a first version.
 7. **Restore note:** after flashing back to stock, a button left on Screenshot does nothing and shows an
    empty name until another function is chosen (fenykl, camera); say so in the README.
+
+**Flash step L6h (2026-12-06).** The two value lists moved from the `mvr trace` cave (sec2) to two sec1 caves,
+the reclaimed `api init prm level…` (`0x603b9ae9`, 31-entry list at `0x603b9af0`) and `api dbglvl func level…`
+(`0x603b9bf9`, 30-entry list at `0x603b9c00`), both kept as `"api\n"`: the setting records they serve are in sec1
+and may be read at boot. `flash_ladder.py` step **L6h** = the flashed L6g block 0 + `make_shot_ram_test.py`'s edits
+(3,532 B). New checks: base sha = flashed L6g; every replaced image pointer (50: 9 records, 30 key-record fields,
+11 rows) leads to the same or an earlier-loaded section; `hls_exit` → `shot_try` (load 3) no later than
+`hls_hook` (load 4); the 8 caves in the reclaim audit (three unaligned look-alikes checked by hand and listed);
+shot ELFs in the store audit; om-emu `--cave` 15/15. Not cleared until the RAM test of this exact image passes and
+is pinned as `build/ram_tested/shot_L6h.decoded.bin`. Staged as `sd_ram_test_shot_flash` (19 blocks, `hls_exit` last).

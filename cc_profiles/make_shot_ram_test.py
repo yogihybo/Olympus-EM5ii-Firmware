@@ -6,7 +6,9 @@ Edits (each place asserted stock first; nothing else may change):
   caves (reclaimed debug-shell help strings, notes/28, each kept as "mvr\\n"):
     0x6064a676 "mvr extif" -> shot_bmp (cave.bin) from 0x6064a680
     0x6064a5d2 "mvr frame" -> shot_try (try.bin) from 0x6064a5d8
-    0x6064a2bb "mvr trace" -> name table copy (38 entries), the two value lists, the two texts
+    0x6064a2bb "mvr trace" -> name table copy (38 entries), the two texts
+    0x603b9ae9 / 0x603b9bf9 (sec1, kept as "api\n") -> the 31- and 30-entry value lists, loaded with the
+      setting records they serve (sec1), so a boot-time read of a record never meets an unloaded list
     0x6064afa1 "mvr"       -> help table copy (38 entries)
   9 setting records: vals -> the 30-entry list (the eight 29-entry buttons) or the 31-entry list (L-Fn), bytes + 2
   15 picker key records 0x60f99a80 + 0x1c*k: names* and help* -> the copies, their counts 0x25 -> 0x26
@@ -38,8 +40,10 @@ CAVES = {  # start: (stock length, stock head)
     0x6064AFA1: (467, b"mvr debug commands"),
     0x6064AD4E: (433, b"mvr dump debug commands"),   # shot v4: img2 overlay + BMP header / alpha tables
     0x6065703F: (965, b"FileSystem Debug Command"),  # U_SHELL `file` help text: only `file help` gets shorter
+    0x603B9AE9: (112, b"api init prm level"),        # sec1: the 31-entry value list (setting records may be read at boot)
+    0x603B9BF9: (111, b"api dbglvl func level"),     # sec1: the 30-entry value list
 }
-KEEP_OF = {0x6065703F: b"file\n\0"}               # the prefix kept; "mvr\n" for the others
+KEEP_OF = {0x6065703F: b"file\n\0", 0x603B9AE9: b"api\n\0", 0x603B9BF9: b"api\n\0"}               # the prefix kept; "mvr\n" for the others
 CELLS, ROWS = 0x60F904A0, [0x60F92AD4 + 0x24 * k for k in (0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11)]
 NAMES, HELP, KEYREC = 0x60F995DC, 0x60F99894, 0x60F99A80
 RECORDS = {  # setting: (record, stock vals, stock bytes)
@@ -59,8 +63,13 @@ def jmp32(src, dst):
     return bytes([0xDC]) + ((dst - src) & 0xFFFFFFFF).to_bytes(4, "little")
 
 
-def main():
-    base = L6G.read_bytes()
+def main(argv=None):
+    import argparse
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--base", type=Path, default=L6G)
+    ap.add_argument("--out", type=Path, default=OUT)
+    args = ap.parse_args(argv)
+    base = args.base.read_bytes()
     stock = STOCK.read_bytes()
     t = bytearray(base)
     o = lambda a: a - BASE
@@ -98,8 +107,8 @@ def main():
     assert names[0][:3] == (0x7D9, 4, 0x58D) and names[-1][0] == 0x306 and helps[0][:3] == (0x7D9, 4, 0x959)
     assert all(e[0] != SHOT_FN for e in names + helps)
     names_at = d; d += 38 * 12
-    list30_at = d; d += 60
-    list31_at = d; d += 64
+    list31_at, list30_at = room[0x603B9AE9][0], room[0x603B9BF9][0]   # sec1: loaded with the records
+    assert list31_at + 64 <= room[0x603B9AE9][1] and list30_at + 60 <= room[0x603B9BF9][1]
     name_txt_at = d; d += len(NAME_TXT) + 1 & ~1
     help_txt_at = d; d += len(HELP_TXT)
     assert d <= end, f"data cave 1 overflows by {d - end}"
@@ -153,9 +162,9 @@ def main():
     diff = [i for i in range(len(base)) if base[i] != t[i]]
     stray = [i for i in diff if not any(lo <= BASE + i < hi for lo, hi, _ in changed)]
     assert not stray, [hex(BASE + i) for i in stray[:5]]
-    OUT.write_bytes(t)
+    args.out.write_bytes(t)
     print(f"L6g    sha256 {hashlib.sha256(base).hexdigest()[:16]}")
-    print(f"target sha256 {hashlib.sha256(t).hexdigest()[:16]} -> {OUT.relative_to(ROOT)} ({len(diff)} B changed)")
+    print(f"target sha256 {hashlib.sha256(t).hexdigest()[:16]} -> {args.out} ({len(diff)} B changed)")
     print(f"names copy {names_at:#x}, help copy {d2:#x}, lists {list30_at:#x}/{list31_at:#x}, texts {name_txt_at:#x}/{help_txt_at:#x}")
     return 0
 

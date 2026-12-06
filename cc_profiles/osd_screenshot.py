@@ -291,6 +291,11 @@ def decode_palette(pal_dump: bytes, plane: int) -> list[tuple[int, int, int, int
         # Clear index is 0xFF (255) on Plane 2 and 0x1F (31) on Planes 0/1 (also a5 == 0).
         a = 0 if (i == 0 or i == count - 1 or a5 == 0) else min(255, round(a5 * 255 / 31))
         out.append((r, g, b, a))
+    if plane == 0:   # 64 entries: 32..63 follow at +0x635, opaque (the battery and Wi-Fi icons; camera 2026-12-06)
+        for i in range(32):
+            o = off + count * 4 + i * 4
+            r, g, b = pal_dump[o:o + 3] if o + 3 <= len(pal_dump) else (255, 0, 255)
+            out.append((r, g, b, 255))
     return out
 
 

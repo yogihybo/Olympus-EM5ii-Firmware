@@ -371,6 +371,11 @@ each complete: live view with histogram; Custom Menu B with its help pop-up over
 Super Control Panel ("Classic Neg", our look name) over live view. Menus now come out as on screen. Left: plane 0's
 out-of-palette pixels (magenta marks at top left), the button row's empty value cell, the colour-wheel ring (img3?).
 
+**Plane 0 palette (2026-12-06):** the magenta marks were the battery and Wi-Fi icons, drawn with plane 0
+indices 32–36. Plane 0 has **64 entries**: 0–31 at `+0x5b5` (index 31 clear) and 32–63 right after them at
+`+0x635`, whose fourth byte is 0 but which are shown opaque. `osd_screenshot.py`, `shot_bmp.s` (TAB0 64 entries,
+context 5,984 B, cave 1,372 B) and the emulator reference fixed; `--cave` 15/15 on both captures; the icons render.
+
 ## 7. Things learned on the way
 
 - U_SHELL cannot print memory: the system shell's `mdump4` / `mem_get*` (help text `0x6009f288`, group

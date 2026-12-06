@@ -29,20 +29,20 @@
 	/* ctx block (second buffer): RGBA tables, then the three plane rows */
 	.equ	TAB2,        0               /* 256 * 4 */
 	.equ	TAB1,        1024            /*  32 * 4 */
-	.equ	TAB0,        1152            /*  32 * 4 */
-	.equ	CTX_P1,      1280
-	.equ	CTX_P2,      1284
-	.equ	CTX_P0,      1288
-	.equ	CTX_LV,      1292            /* live-view base for this shot */
+	.equ	TAB0,        1152            /*  64 * 4: plane 0 has 64 entries (32.. opaque: battery, Wi-Fi icons) */
+	.equ	CTX_P1,      1408
+	.equ	CTX_P2,      1412
+	.equ	CTX_P0,      1416
+	.equ	CTX_LV,      1420            /* live-view base for this shot */
 	.equ	DRV_IMG,     0xa1c1ab50      /* driver copies: img1, img2 (+4) addresses */
 	.equ	DRV_OSD,     0xa1c1ab70      /* driver copies: shown OSD buffers of planes 2, 1, 0 */
 	.equ	DRV_LAYER_EN, 0xa1c1cd08     /* layer enable copy: 0x20 img1, 0x10 img2 (0x27 live view, 0x37 menu) */
-	.equ	OB1,         1296            /* plane 1 row copy (800 B, cached) */
-	.equ	OB2,         2096            /* plane 2 row copy */
-	.equ	OB0,         2896            /* plane 0 row copy */
-	.equ	ROWBUF,      3696            /* one BGR output row (2,160 B, cached) */
-	.equ	CTX_B,       5856            /* the context lives on the stack (HLS stack 16,360 B) */
-	.equ	CTX_FR,      5864            /* + the outgoing-call slot, rounded */
+	.equ	OB1,         1424            /* plane 1 row copy (800 B, cached) */
+	.equ	OB2,         2224            /* plane 2 row copy */
+	.equ	OB0,         3024            /* plane 0 row copy */
+	.equ	ROWBUF,      3824            /* one BGR output row (2,160 B, cached) */
+	.equ	CTX_B,       5984            /* the context lives on the stack (HLS stack 16,360 B) */
+	.equ	CTX_FR,      5992            /* + the outgoing-call slot */
 
 	.global	shot_bmp
 	.text
@@ -87,6 +87,22 @@ shot_core:
 	add	TAB0,a1
 	mov	32,d0
 	call	pal_conv,[d2,d3,a2,a3],0x10
+	mov	PAL_SRC+0x635,a0             /* plane 0 entries 32..63: R G B, opaque (camera 2026-12-06) */
+	mov	(8,sp),a1
+	add	TAB0+128,a1
+	mov	32,d1
+1:	movbu	(0,a0),d0
+	movbu	d0,(0,a1)
+	movbu	(1,a0),d0
+	movbu	d0,(1,a1)
+	movbu	(2,a0),d0
+	movbu	d0,(2,a1)
+	mov	255,d0
+	movbu	d0,(3,a1)
+	add	4,a0
+	add	4,a1
+	add	-1,d1
+	bne	1b
 
 	/* v3: what the display shows (driver copies, camera 2026-12-06; the GPI byte +0x5c is the buffer being
 	   drawn): OSD planes 2/1/0 at DRV_OSD +0/+4/+8, hidden planes (GPI hide mask) -> 0; live view from img2
@@ -498,7 +514,7 @@ pixel:
 	add	d0,d3
 	PLANE	16, TAB1, 32
 	PLANE	20, TAB2, 0
-	PLANE	24, TAB0, 32
+	PLANE	24, TAB0, 64
 	mov	(4,a3),a0                    /* store B G R */
 	movbu	(58,a3),d0
 	movbu	d0,(0,a0)

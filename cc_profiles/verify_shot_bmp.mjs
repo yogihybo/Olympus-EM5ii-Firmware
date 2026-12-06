@@ -140,12 +140,16 @@ function run({ existing = new Set(), allocFail = 0, fopenFail = false, writeShor
 
 // ---- reference implementation (same algorithm as shot_bmp.s) ----
 const ALPHA = Array.from({ length: 64 }, (_, a) => Math.min(255, Math.round(a * 255 / 31)));
-function palTable(off, count) {
+function palTable(off, count, extra = 0) {
   const t = [];
   for (let i = 0; i < count; i++) {
     const [r, g, b, a5] = cap.P.subarray(off + 4 * i, off + 4 * i + 4);
     const a = (i === 0 || i === count - 1 || a5 === 0) ? 0 : ALPHA[Math.min(a5, 63)];
     t.push([r, g, b, a]);
+  }
+  for (let i = 0; i < extra; i++) {   // plane 0: 32 more entries after the 32, opaque
+    const o = off + 4 * count + 4 * i;
+    t.push([cap.P[o], cap.P[o + 1], cap.P[o + 2], 255]);
   }
   return t;
 }
@@ -153,7 +157,7 @@ function reference(S) {
   const hide = S.readUInt16LE(0x78), K = cap.K, en = cap.J.readUInt32LE(8);
   const byAddr = Object.fromEntries(Object.entries(PLANES).map(([n, a]) => [a, n]));
   const shown = { 2: K.readUInt32LE(0x70), 1: K.readUInt32LE(0x74), 0: K.readUInt32LE(0x78) };
-  const planes = [[1, 0x0001, palTable(0x535, 32)], [2, 0x0010, palTable(0x135, 256)], [0, 0x0100, palTable(0x5b5, 32)]]
+  const planes = [[1, 0x0001, palTable(0x535, 32)], [2, 0x0010, palTable(0x135, 256)], [0, 0x0100, palTable(0x5b5, 32, 32)]]
     .map(([p, bit, tab]) => [hide & bit || !shown[p] ? null : cap[byAddr[shown[p]]], tab]);
   let lvA = en & 0x10 ? K.readUInt32LE(0x54) : K.readUInt32LE(0x50);
   if (!lvA) lvA = LV_A;

@@ -199,6 +199,19 @@ Every address must be found again in our 4.1. The user's picks are the three bel
       "02: Astia"). Still to check: the EVF (`--evf`).
     - The colour wheel ring is not on OSD plane 2 (only its labels are), so `--capture` now dumps all three
       planes by default (12 dumps; `--main-plane-only` for the old 8).
+    - **Colour wheel ring: not found yet (camera, 2026-12-06).** A 12-dump capture of the Color Creator screen
+      shows live view, "03: Cl. Chrome", the Color/Vivid labels and hints (plane 2), the grey name bar
+      (plane 1) and a 20 × 20 block of out-of-palette indices at top left (plane 0, the magenta square), but
+      no ring. The ring is a smooth full-colour gradient, so it cannot be a 12–256-colour OSD plane; it
+      must be on an image layer (img2 or img3; fenykl: MENU and the EV control take img2).
+    - A second 32 MB scan with the wheel on screen (`0xbe000000..0xc0000000`): a **third live-view frame
+      at `0xbec663c0`** (A + 2 × 1,080 rows) is in use on this screen (it was empty in plain live view), so
+      the capture should dump all three. No other image at 3,840 B per row. Most other changed areas were
+      only cleared to 0xFF. `0xbfb10000..0xbfc5d000` is an 896-wide 8-bit OSD-style work buffer
+      (grid lines, Wi-Fi and touch icons, "RESET"), not the ring. The ring's buffer is outside this
+      range or in another format. Next: find where the Color Creator screen sets img2/img3 (the
+      `Disp_LayerCustom` / `Disp_Direct_Custom` img2/img3 paths, strings at `0x603bafdd`, `0x603c19ac`)
+      to get its address and format statically; reading the controller registers stays off limits.
   - **Tooling.** `osd_screenshot.py --capture` (one Wi-Fi session, read-only): frame A as `L`/`M`, frame B as
     `N`/`O` (EVF, `--evf`: frame A as `L`..`O`), then the OSD (`P`, `S`, `2`, `3`). `--src` writes
     `live_view.png` / `screenshot.png` and `_b` versions for frame B. `ushell.py` refuses `mem_put*` and any

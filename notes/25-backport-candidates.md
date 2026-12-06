@@ -241,6 +241,30 @@ picker's label tables and the eleven Custom-menu rows; the press caught by our e
 screenshot routine that writes a finished 24-bit BMP with `fileif_fwrite` (`0x6058c5b7`). Open points and
 the test plan are in notes/27 §8.
 
+## Reassessment after the screenshot work (2026-12-06)
+
+What changed the costs today: ≈ 12.5 KB of verified code caves (notes/28); the HLS hook already sees every key
+event (`0x0200xxxx` press, `0x0201xxxx` release, notes/27 §5); the firmware's setting getter `0x602d6bc4`, settings
+map `0x603c612c` and record table `0x603ad82c`; the menu's row, label and string formats (12-byte labels, kind 5 =
+inline ASCII, UTF-16 strings in id order in block 1); a key-event poster `0x600424c8` (`key_appevent_queue`); the
+live-view frames and OSD planes; and a file writer that runs from the HLS task (RAM test 1 will confirm).
+
+| Candidate | Was | Now | Why |
+|---|---|---|---|
+| Movie limit 29 min → longer (B2) | easy, waiting | **easy, waiting** | 4 bytes; only the go-ahead is missing |
+| Focus stacking (B1, E) | probe | **probe** | first the menu check with each lens, then `mcon` |
+| Screenshot button (H) | design | **built, RAM test 1 staged** | notes/27 |
+| **Look status in the mode guide / menus** (E, "status line") | moderate | **easy** | our `GetString` hook (hook 9) already replaces string ids at run time; point the Color Creator guide/help string ids at a P-buffer text such as "Caduceus: 29 looks (v4)" or "no LOOKS.BIN". No new hook site |
+| **Button "next look"** (G, fenykl's other use of the entry) | idea | **moderate** | the same ghost-ID entry as the screenshot; the press steps the Color Creator slot through the setting layer (find its setter); a second label, or a second ghost ID if one exists |
+| Custom-menu info row / tab (G) | hard | **moderate** | row records (36 B), cells and kind-5 labels are mapped (notes/27 §4); a read-only row needs a copy of one tab's row list plus a label whose text points at a RAM string; the tab records themselves are still to find |
+| Zoomed Rec View (F) | moderate | **moderate, clearer** | key events can be posted (`0x600424c8`) and seen; still the zero-code `sdk macro` probe first, then a few calls after a shot |
+| Colour-wheel ring in screenshots | open | open | one `--capture` with the wheel up (the J/K dumps) shows its layer and buffer |
+| HUD look name on live view (G) | hard | hard | needs a periodic task and the GUI's widget slots; drawing into the OSD planes ourselves would fight the GUI's redraws |
+| On-camera sector editor (E) | hard | hard | key handling is now easy, but it needs drawing and a persistent-settings write (never done here) |
+| Boot-padding free space (G) | check | **lower priority** | the caves cover current plans; the zero-flash `memdump` check stays cheap if load order ever bites |
+| Sharpening per look, mono shading, lens info, AF pad, Log400 (B3–B7) | as ranked | unchanged | |
+| RAW Data Edit with looks (E) | untested | untested | a camera check only: does a look apply on RAW Data Edit, and when |
+
 ## Suggested order
 
 1. **Focus stacking, zero-flash probe** over Wi-Fi (`mcon focus stacking 1`, plus the lens flag if needed), then shoot

@@ -86,8 +86,8 @@ No OM firmware is on disk here; this is from upstream's `docs/BODIES.md`, `OM3_N
     - **On-camera sector editor.** 12 sectors × H/S/L −7..+7, edited with the dials, live view matching the JPEG,
       kept after power-off. They put it on the ART dial position (art filters then only via the menu). For us: "tweak
       the current look's sectors" or a user slot inside Color Creator, keeping ART. Cost: new key handling and
-      drawing, a persistent-settings write (never done here; the riskiest part), and code space (all caves are full,
-      0–4 B free).
+      drawing, a persistent-settings write (never done here; the riskiest part), and code space (the section tails
+      are full, but the reclaimable help strings hold ≈ 12 KB: notes/28).
     - **Key hint on the editor screen**, drawn with the screen's own draw call on layer 1 and its palette
       (their `docs/DEVELOPMENT.md`). Same technique could label our Color Creator wheel.
     - **Status line in the mode guide** ("COLOR WHEEL / RECIPE ON or EMPTY"). Ours could show the pack name or
@@ -169,7 +169,7 @@ Every address must be found again in our 4.1. The user's picks are the three bel
   equally free in our button tables; the same entry could also cycle looks. We already have screenshots over Wi-Fi
   (`osd_screenshot.py`).
   - **Fit check (2026-12-06, static).** *Space:* fits. Only two reclaimed help strings are used; loads 1–3 have
-    ≈37 KB more of the same kind. *Writer:* tiny. The U_SHELL `memdump` handler `0x6058a26a` (`[d2,a2,a3],44`)
+    ≈37 KB more of the same kind (first estimate; the stricter list in notes/28 counts ≈ 12.5 KB). *Writer:* tiny. The U_SHELL `memdump` handler `0x6058a26a` (`[d2,a2,a3],44`)
     takes `d0 = argc`, `a0 = argv` (`{"memdump", NAME, ADR hex, LEN dec}`), parses them, allocates its own
     buffers and writes through the file server `0x6058202f`. Our code would call it three times with argv
     built on the stack (no image-RAM stores): OSD planes `0xbfcec800` + `3225600`, palettes `0x618c5600`

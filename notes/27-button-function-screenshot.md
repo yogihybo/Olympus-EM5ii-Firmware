@@ -24,7 +24,7 @@ so every table change here is a copy in a reclaimed cave plus pointer and count 
 | Screenshot | new routine (§6) | composes live view + OSD, writes `SHOTnnnn.BMP` |
 
 Estimated size: ≈ 1.6 KB of data, ≈ 1 KB of code. Reclaimed debug-shell help strings in loads 1–3 hold
-≈ 37 KB more (notes/23).
+≈ 12.5 KB more by the strict count in [notes/28](28-code-caves.md) (notes/23's first estimate was ≈ 37 KB).
 
 ## 2. The ghost function ID: `0x3d1`
 

@@ -1,0 +1,161 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""List reclaimable debug-shell help strings ("caves") in the E-M5 II 4.1 main block (notes/23, notes/28).
+
+A help string is reclaimable when the firmware only ever uses its start: every reference is
+`mov <string>,a0` followed by `call 0x60023043` (the print routine), and nothing points inside it.
+Truncating it after a short prefix (an early NUL) frees the rest; the only effect is a shorter help
+message in a debug shell ordinary users never see.
+
+Checks per string (in a loaded section, at least --min bytes):
+  refs    references to the start (disassembly DB xrefs), and whether all are print calls
+  inside  anything pointing into (start, end]: a DB xref or instruction immediate, or a 32-bit
+          value at an aligned offset of the image (both the 0x6... and the 0xa... alias)
+  odd     32-bit values equal to an inside address at unaligned image offsets only (almost always
+          coincidences in unrelated data; listed, not disqualifying)
+
+Inputs are local, derived from the official firmware (gitignored): the decoded main block and the
+disassembly DB from notes/07.
+
+  python -I tools/find_caves.py --image em5ii_4.1/00_0100_40300020.decoded.bin \\
+      --db disasm/em5ii.db --out notes/28-code-caves.md
+"""
+import argparse
+import bisect
+import sqlite3
+import struct
+import sys
+
+BASE = 0x60021020
+PRINT = 0x60023043
+# section ranges from the boot tables (descriptors 0x60026d24, ends 0x600420ad); "load n" = sec n-1
+SECTIONS = [(0, 0x60130000, 0x601D7000), (1, 0x60218000, 0x603F8800), (2, 0x60411000, 0x6068F800),
+            (3, 0x606C6000, 0x60A5F800), (4, 0x60AAA000, 0x60FE2800), (5, 0x61042000, 0x61124000)]
+IN_USE = {  # start -> what we use it for
+    0x605F62EB: "used: .stub3 / .ap / .pbn / .fwv (kept as \"avm\\n\")",
+    0x603B9E7C: "used: .stub2 nr_get (kept as \"api\\n\")",
+    0x6064A676: "planned: shot_bmp + RAM test 1 stub (notes/27 §6a)",
+    0x6065703F: "avoid: U_SHELL `file` help, which our tests use",
+}
+
+
+def section_of(a):
+    for n, lo, hi in SECTIONS:
+        if lo <= a < hi:
+            return n
+    return None
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--image", required=True)
+    ap.add_argument("--db", required=True)
+    ap.add_argument("--min", type=int, default=60, help="minimum string length (bytes)")
+    ap.add_argument("--out", help="write the Markdown list here (default: stdout)")
+    a = ap.parse_args()
+
+    img = open(a.image, "rb").read()
+    db = sqlite3.connect(a.db)
+    lo_all, hi_all = SECTIONS[0][1], SECTIONS[-1][2]
+
+    # every 32-bit value that lands in a loaded section, split by alignment of its image offset
+    aligned, odd = set(), set()
+    for phase in range(4):
+        tgt = aligned if (BASE + phase) % 4 == 0 else odd
+        n = (len(img) - phase) // 4
+        for v in struct.unpack_from(f"<{n}I", img, phase):
+            if lo_all <= v < hi_all:
+                tgt.add(v)
+            elif lo_all + 0x40000000 <= v < hi_all + 0x40000000:
+                tgt.add(v - 0x40000000)
+    imms = {v for (v,) in db.execute("select imm from insn where imm >= ? and imm < ?", (lo_all, hi_all))}
+    xdst = {v for (v,) in db.execute("select dst from xref where dst >= ? and dst < ?", (lo_all, hi_all))}
+    hard = sorted(aligned | imms | xdst)
+    soft = sorted(odd)
+
+    def inside(sorted_vals, s, e):
+        i = bisect.bisect_right(sorted_vals, s)
+        out = []
+        while i < len(sorted_vals) and sorted_vals[i] <= e:
+            out.append(sorted_vals[i]); i += 1
+        return out
+
+    rows = []
+    for addr, s in db.execute("select addr, s from str where length(s) >= ?", (a.min,)):
+        sec = section_of(addr)
+        if sec is None:
+            continue
+        o = addr - BASE
+        end = img.find(b"\0", o)
+        if end < 0:
+            continue
+        n = end - o                      # bytes before the NUL
+        refs = [r for (r,) in db.execute("select src from xref where dst = ?", (addr,))]
+        if not refs:
+            continue
+        prints = 0
+        for r in refs:
+            nxt = db.execute("select mnem, ops from insn where addr > ? and addr <= ? order by addr", (r, r + 12)).fetchall()
+            prints += any(m == "call" and (ops or "").startswith(f"0x{PRINT:08x}") for m, ops in nxt)
+        hin = inside(hard, addr, addr + n)
+        sin = inside(soft, addr, addr + n)
+        text = img[o:o + 40].decode("latin1").split("\n")[0].strip()
+        rows.append(dict(sec=sec, addr=addr, n=n, refs=len(refs), prints=prints, hin=hin, sin=sin,
+                         pct="%" in img[o:end].decode("latin1"), text=text))
+
+    ok = [r for r in rows if r["prints"] == r["refs"] and not r["hin"]]
+    out = []
+    w = out.append
+    w("# 28 — Code caves: reclaimable debug-shell help strings (E-M5 II 4.1)")
+    w("")
+    w("Generated by [`tools/find_caves.py`](../tools/find_caves.py) from the decoded main block and the")
+    w("disassembly DB (notes/07); rerun it rather than editing this list. Method and rules: notes/23")
+    w("(\"Found: debug-shell help texts\"). A string qualifies when every reference to it is")
+    w(f"`mov <string>,a0` + `call 0x{PRINT:08x}` (print) and nothing points inside it: no DB xref, no")
+    w("instruction immediate, no 32-bit value at an aligned image offset (either alias). Values that match")
+    w("an inside address only at **unaligned** offsets are listed under *odd*: almost always coincidences in")
+    w("unrelated data, but check them before use. Keep a short prefix and a NUL (as `\"avm\\n\"`), place code")
+    w("after it, and let `build_and_patch.py` / `flash_ladder.py` assert the stock bytes and the print site.")
+    w("")
+    w("**Load order:** code in section *n* is only present once section *n* is loaded (notes/23). A hook")
+    w("may only jump to a cave in its own or an earlier section (\"load n\" in older notes = sec n-1).")
+    w("")
+    w(f"Minimum length {a.min} B; `%` = the string contains a printf format (keep no `%` in the prefix).")
+    w("These totals are lower than notes/23's first estimate (≈ 10.4 / 12.9 / 14.1 KB in loads 1–3): that")
+    w("count took strings referenced only at their start; this list also requires every reference to be a")
+    w("print call and rejects any aligned pointer into the string.")
+    w("")
+    for sec in range(6):
+        sr = sorted([r for r in ok if r["sec"] == sec], key=lambda r: -r["n"])
+        if not sr:
+            continue
+        total = sum(r["n"] for r in sr)
+        w(f"## sec{sec} (load {sec + 1}): {len(sr)} strings, {total:,} B")
+        w("")
+        w("| start | bytes | refs | odd | % | status | begins |")
+        w("|---|---:|---:|---|---|---|---|")
+        for r in sr:
+            odd_s = ", ".join(f"`0x{v:08x}`" for v in r["sin"][:2]) + (" …" if len(r["sin"]) > 2 else "")
+            text = r["text"].replace("|", "\\|").replace("`", "'")[:34]
+            w(f"| `0x{r['addr']:08x}` | {r['n']:,} | {r['refs']} | {odd_s} | {'%' if r['pct'] else ''} | "
+              f"{IN_USE.get(r['addr'], '')} | `{text}` |")
+        w("")
+    rej = [r for r in rows if r["prints"] == r["refs"] and r["hin"] and r["n"] >= 400]
+    if rej:
+        w("## Not usable as is (something points inside), ≥ 400 B")
+        w("")
+        w("| start | bytes | sec | first inside reference |")
+        w("|---|---:|---|---|")
+        for r in sorted(rej, key=lambda r: -r["n"]):
+            w(f"| `0x{r['addr']:08x}` | {r['n']:,} | {r['sec']} | `0x{r['hin'][0]:08x}` |")
+        w("")
+    text = "\n".join(out) + "\n"
+    if a.out:
+        open(a.out, "w", encoding="utf-8", newline="\n").write(text)
+        print(f"wrote {a.out}: {len(ok)} usable strings, {sum(r['n'] for r in ok):,} B")
+    else:
+        sys.stdout.write(text)
+
+
+if __name__ == "__main__":
+    main()

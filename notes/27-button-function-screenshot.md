@@ -237,7 +237,7 @@ About 100 B of code, but 16 files / ≈ 9 MB per shot and a PC step to view them
 Proves open points 3 and 4 together, needs no menu edits and changes nothing the user can reach: Fn2 set
 to **Off** does nothing in the stock firmware, so the test uses that state as its trigger.
 
-- **Cave:** the `mvr extif` debug-shell help text `0x6064a676` (1,429 B, sec2), printed only at its start
+- **Cave:** the `mvr extif` debug-shell help text `0x6064a676` (1,429 B, sec2; the largest usable one in [notes/28](28-code-caves.md)), printed only at its start
   (one reference, a print call); the one 32-bit value inside its range is at the unaligned data offset
   `0x60d70292`, a coincidence. Kept as `"mvr\n"`, code from `0x6064a680` (≈ 1,419 B free; shot_bmp + stub ≈
   1,330 B). sec2 is loaded before sec3, which holds the HLS task's own code, so the cave is present whenever

@@ -187,7 +187,15 @@ Every address must be found again in our 4.1. The user's picks are the three bel
     `0x9c000038`), our counterpart of fenykl's `0xA1C1A050`. It can be read with `memdump`; the MMIO
     registers should not be. **Zero-flash test:** in live view, dump `a1c1cd00` (256 B), then the
     buffer at `0xB…` of that address, 3,840 × 480 B (two 921,600-B dumps to keep each command ≤ 30
-    characters), and decode YUYV on the PC; extend `osd_screenshot.py` to put the OSD over it. *Trigger:* the real work. `0x3BF` appears in many 8-byte rule records next to `0x3BE`/`0x3C0`
+    characters), and decode YUYV on the PC; extend `osd_screenshot.py` to put the OSD over it.
+  - **Tooling (2026-12-06).** `osd_screenshot.py --capture` runs it in one Wi-Fi session: `mdump4 a1c1cd14 16`
+    (the system shell's memory print, help at `0x6009f288`, handler group `0x600706b1`; whether U_SHELL reaches
+    it is the first thing the test shows), `file memdump C a1c1cd00 256` as a record, the frame as `L`/`M`
+    (EVF: `L`..`O`), then the OSD (`P`, `S`, `2`, `3`). Without an address from `mdump4` it stops after the
+    record and OSD; `--shadow C` then gives the frame commands for a second session. Decoding `--src` writes
+    `live_view.png` and `screenshot.png` (live view under the OSD, both stretched to the 800 × 600 canvas;
+    the real alignment is to be checked). `ushell.py` now also refuses `mem_put*` and any memory read of the
+    display controller's registers (`0x9c000000..`, `0xdc000000..`). *Trigger:* the real work. `0x3BF` appears in many 8-byte rule records next to `0x3BE`/`0x3C0`
     (`0x6037696c` onward, about 240 hits), the same shape as fenykl's remap tables. Still to find: our Fn
     settings' store lists and label tables (copied with `0x3BF` appended into a cave, pointers edited in
     flash), and the press dispatch for one hook. Still to check: that `memdump` is safe from the

@@ -7,7 +7,8 @@ E-M5 II 4.1 WIFI WSHELL facts (disasm 0x60ade33c / 0x60ade61b):
   - Accept task (0x60ade61b) accepts ONLY ONE TCP connection per power-on!
     Keep one session open (--interactive) or batch commands in one invocation.
 
-Refuses dangerous commands (`flash`, `format`, `rm`, `rmdir`, `umount`).
+Refuses dangerous commands (`flash`, `format`, `rm`, `rmdir`, `umount`, `mem_put*`) and memory reads
+of the display controller's registers (0x9c000000.., 0xdc000000..).
 """
 import argparse
 import re
@@ -17,9 +18,20 @@ import sys
 import time
 
 BLOCKED = re.compile(
-    r"^\s*(flash|format|formatex|rm|rmdir|umount|file\s+(format|formatex|rm|rmdir|umount))\b",
+    r"^\s*(flash|format|formatex|rm|rmdir|umount|mem_put\w*|file\s+(format|formatex|rm|rmdir|umount))\b",
     re.IGNORECASE,
 )
+# Memory reads by address (system shell mdump*/mem_get*, file memdump): never the display
+# controller's registers (0x9c000000.., uncached alias 0xdc000000..); reading MMIO may have effects.
+MEM_READ = re.compile(r"^\s*(mdump\w*|mem_get\w*)\s+([0-9a-f]+)|^\s*file\s+memdump\s+\S+\s+([0-9a-f]+)", re.IGNORECASE)
+
+
+def mmio_address(cmd: str) -> bool:
+    m = MEM_READ.match(cmd)
+    if not m:
+        return False
+    a = int(m.group(2) or m.group(3), 16)
+    return 0x9C000000 <= a < 0xA0000000 or 0xDC000000 <= a < 0xE0000000
 
 
 def strip_telnet_iac(data: bytes) -> bytes:
@@ -64,7 +76,7 @@ def recv_idle(sock: socket.socket, first_wait: float, idle_wait: float, max_wait
 
 
 def send_cmd(sock: socket.socket, cmd: str, wait: float, idle: float) -> str:
-    if BLOCKED.search(cmd):
+    if BLOCKED.search(cmd) or mmio_address(cmd):
         raise SystemExit(f"REFUSED: dangerous command blocked by ushell.py: {cmd!r}")
     if len(cmd) > 30:
         raise SystemExit(f"REFUSED: command >30 chars ({len(cmd)} B) exceeds WIFI WSHELL 32-byte rxd.block_size: {cmd!r}")
@@ -104,7 +116,7 @@ def main() -> int:
     a = ap.parse_args()
 
     for cmd in a.commands:
-        if BLOCKED.search(cmd):
+        if BLOCKED.search(cmd) or mmio_address(cmd):
             sys.exit(f"REFUSED: dangerous command blocked by ushell.py: {cmd!r}")
 
     print(f"Connecting to {a.host}:{a.port} ...", flush=True)

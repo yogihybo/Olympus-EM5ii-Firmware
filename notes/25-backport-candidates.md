@@ -212,6 +212,19 @@ Every address must be found again in our 4.1. The user's picks are the three bel
       range or in another format. Next: find where the Color Creator screen sets img2/img3 (the
       `Disp_LayerCustom` / `Disp_Direct_Custom` img2/img3 paths, strings at `0x603bafdd`, `0x603c19ac`)
       to get its address and format statically; reading the controller registers stays off limits.
+    - **Layer trace (2026-12-06, static).** The driver writes the img2 address (`0x9c00003c`) only in the
+      full layer setup `0x60303194` (from a record: +0 img1, +4 img2, +8 img3, +0x20.. the OSD layers),
+      called from the display-mode setups `0x602fd79a`..`0x602ff97d`. img3 also has a **runtime setter**
+      `0x603021e1` (address != 0: write `0x9c000040`, enable bit `0x08`; 0: clear the bit), called only
+      from `0x602fec48`. That takes a buffer ID, gets its address from `0x60531c12` (ID → address via the
+      runtime pool descriptors listed at `0x606455a4`, 81 entries; not readable from the file) and keeps it
+      in RAM at **`0xa1c1ab58`** (img1/img2/img3 copies at `0xa1c1ab50/54/58`, also written by the setups
+      `0x602fd1f8`..`0x602fdb02`). `0x602fec48` is called from the message handler `0x602f11a3` (cases 1/2 set,
+      4 clear). So an overlay switched on while the camera runs, like the wheel, is most likely img3.
+    - **Next camera step:** `--capture` now also dumps `J` (`a1c1cd00`, 256 B: layer-enable copy at +8) and
+      `K` (`a1c1ab00`, 256 B: layer address copies at +0x50..0x58), and the decoder prints them. A capture
+      with the wheel on screen shows which layer is on (`0x08` img3, `0x10` img2) and its buffer address;
+      a following session dumps that buffer.
   - **Tooling.** `osd_screenshot.py --capture` (one Wi-Fi session, read-only): frame A as `L`/`M`, frame B as
     `N`/`O` (EVF, `--evf`: frame A as `L`..`O`), then the OSD (`P`, `S`, `2`, `3`). `--src` writes
     `live_view.png` / `screenshot.png` and `_b` versions for frame B. `ushell.py` refuses `mem_put*` and any

@@ -75,6 +75,22 @@ LV_FRAMES = (0xBE47D3C0, 0xBE871BC0, 0xBEC663C0)   # frames A, B, C (1080 * 3840
 LV_PITCH = 3840                        # 64 * 60, set at 0x60302b38
 LV_SIZES = {"lcd": (720, 480), "evf": (1024, 768)}
 LV_NAMES = ("L", "M", "N", "O", "Q", "R")
+# Display driver state (RAM, read with memdump; the controller's registers are never read):
+#   J = 0xa1c1cd00: +0x08 layer-enable copy (0x20 img1, 0x10 img2, 0x08 img3, 0x07 OSD; 0x27 in live view)
+#   K = 0xa1c1ab00: +0x50/+0x54/+0x58 img1/img2/img3 address copies (0x602fd1f8; img3 also 0x602fec98)
+LAYER_DUMPS = (("J", 0xA1C1CD00, 256), ("K", 0xA1C1AB00, 256))
+
+
+def print_layer_state(src_dir: Path) -> None:
+    j, k = src_dir / "J", src_dir / "K"
+    if j.exists():
+        en = struct.unpack_from("<I", j.read_bytes(), 0x08)[0]
+        names = [n for bit, n in ((0x20, "img1"), (0x10, "img2"), (0x08, "img3"), (0x04, "osd"),
+                                  (0x02, "osd"), (0x01, "osd")) if en & bit]
+        print(f"Layers on (0xa1c1cd08 = 0x{en:02x}): {', '.join(names)}")
+    if k.exists():
+        a1, a2, a3 = struct.unpack_from("<III", k.read_bytes(), 0x50)
+        print(f"Layer addresses: img1 0x{a1:08x}, img2 0x{a2:08x}, img3 0x{a3:08x}")
 
 
 def lv_commands(screen: str = "lcd") -> list[str]:
@@ -105,7 +121,7 @@ def capture(host: str, screen: str, all_planes: bool) -> int:
     n = default_names()
     planes = {"p2b0": (2, 0), "p2b1": (2, 1), "p1b0": (1, 0), "p1b1": (1, 1), "p0b0": (0, 0), "p0b1": (0, 1)}
     keys = ["p2b0", "p2b1"] + (["p1b0", "p1b1", "p0b0", "p0b1"] if all_planes else [])
-    cmds = lv_commands(screen) + [
+    cmds = [f"file memdump {nm} {a:x} {ln}" for nm, a, ln in LAYER_DUMPS] + lv_commands(screen) + [
         f"file memdump {n['pal']} {PAL_DUMP_ADDR:x} {PAL_DUMP_LEN}",
         f"file memdump {n['state']} {STATE_DUMP_ADDR:x} {STATE_DUMP_LEN}",
     ] + [f"file memdump {n[k]} {PLANE_ADDRS[planes[k]]:x} {PLANE_SIZE}" for k in keys]
@@ -396,6 +412,7 @@ def decode_dumps(
         alpha_over(bg, comp)
         write_png_rgba(out_dir / "osd_composite.png", width, out_h, bg)
 
+    print_layer_state(src_dir)
     frames = load_live_view(src_dir, yuv_order)
     if frames and not plane_rgba:
         out_h = HEIGHT

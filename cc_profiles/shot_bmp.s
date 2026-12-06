@@ -29,7 +29,7 @@
 	/* ctx block (second buffer): RGBA tables, then the three plane rows */
 	.equ	TAB2,        0               /* 256 * 4 */
 	.equ	TAB1,        1024            /*  32 * 4 */
-	.equ	TAB0,        1152            /*  64 * 4: plane 0 has 64 entries (32.. opaque: battery, Wi-Fi icons) */
+	.equ	TAB0,        1152            /*  32 * 4 (room for 64 kept; planes 0 and 1 use index & 31) */
 	.equ	CTX_P1,      1408
 	.equ	CTX_P2,      1412
 	.equ	CTX_P0,      1416
@@ -90,22 +90,6 @@ shot_core:
 	add	TAB0,a1
 	mov	32,d0
 	call	pal_conv,[d2,d3,a2,a3],0x10
-	mov	PAL_SRC+0x635,a0             /* plane 0 entries 32..63: R G B, opaque (camera 2026-12-06) */
-	mov	(8,sp),a1
-	add	TAB0+128,a1
-	mov	32,d1
-1:	movbu	(0,a0),d0
-	movbu	d0,(0,a1)
-	movbu	(1,a0),d0
-	movbu	d0,(1,a1)
-	movbu	(2,a0),d0
-	movbu	d0,(2,a1)
-	mov	255,d0
-	movbu	d0,(3,a1)
-	add	4,a0
-	add	4,a1
-	add	-1,d1
-	bne	1b
 
 	/* v3: what the display shows (driver copies, camera 2026-12-06; the GPI byte +0x5c is the buffer being
 	   drawn): OSD planes 2/1/0 at DRV_OSD +0/+4/+8, hidden planes (GPI hide mask) -> 0; live view from img2
@@ -497,17 +481,13 @@ copy_words:
 	beq	98f
 	movbu	(d3,a0),d0                   /* palette index */
 	.if \cnt
-	cmp	\cnt,d0
-	bcs	97f
-	mov	magenta,a0                   /* index past the palette: opaque magenta (as the PC decoder) */
-	bra	96f
-97:
+	and	\cnt-1,d0                   /* 32-colour planes use the low 5 bits (battery 35 -> red, Wi-Fi 36 -> green) */
 	.endif
 	asl2	d0
 	mov	(8,a3),a0
 	add	d0,a0
 	add	\tab,a0
-96:	call	blend_e,[],4
+	call	blend_e,[],4
 98:
 	.endm
 
@@ -530,7 +510,7 @@ pixel:
 	mov	(28,a3),d3                   /* sx = x (OSD 1:1 with the live view) */
 	PLANE	16, TAB1, 32
 	PLANE	20, TAB2, 0
-	PLANE	24, TAB0, 64
+	PLANE	24, TAB0, 32
 	mov	(4,a3),a0                    /* store B G R */
 	movbu	(58,a3),d0
 	movbu	d0,(0,a0)
@@ -580,6 +560,3 @@ shot_name:
 	.ascii	"C:\\SHOT0000.BMP\0"         /* 16 bytes: digits at +7..+10 */
 mode_w:
 	.asciz	"w"
-	.balign	4
-magenta:
-	.byte	255,0,255,255

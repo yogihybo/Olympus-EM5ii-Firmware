@@ -171,7 +171,7 @@ function reference(S) {
   const hide = S.readUInt16LE(0x78), K = cap.K, en = cap.J.readUInt32LE(8);
   const byAddr = Object.fromEntries(Object.entries(PLANES).map(([n, a]) => [a, n]));
   const shown = { 2: K.readUInt32LE(0x70), 1: K.readUInt32LE(0x74), 0: K.readUInt32LE(0x78) };
-  const planes = [[1, 0x0001, palTable(0x535, 32)], [2, 0x0010, palTable(0x135, 256)], [0, 0x0100, palTable(0x5b5, 32, 32)]]
+  const planes = [[1, 0x0001, palTable(0x535, 32)], [2, 0x0010, palTable(0x135, 256)], [0, 0x0100, palTable(0x5b5, 32)]]
     .map(([p, bit, tab]) => [hide & bit || !shown[p] ? null : cap[byAddr[shown[p]]], tab]);
   const img2 = K.readUInt32LE(0x54);
   let lvA = en & 0x10 && [0xbe47d3c0, 0xbe871bc0, 0xbec663c0].includes(img2) ? img2 : K.readUInt32LE(0x50);
@@ -203,7 +203,7 @@ function reference(S) {
       for (const [buf, tab] of planes) {
         if (!buf) continue;
         const idx = buf[sy * 896 + sx];
-        const e = idx < tab.length ? tab[idx] : [255, 0, 255, 255];
+        const e = tab[idx & (tab.length - 1)];
         const a = e[3];
         if (a === 0) continue;
         rgb = a === 255 ? e.slice(0, 3) : rgb.map((d, c) => div255(d * 255 + (e[c] - d) * a + 127));

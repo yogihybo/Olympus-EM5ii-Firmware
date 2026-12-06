@@ -404,6 +404,12 @@ every screen tried except the wheel's ring.
 - Emulator `--cave` 15/15 on the wheel, live-view and menu captures (wheel: ring composited between "Color" and
   "Vivid" with simulated window registers). Image 13 blocks (`mvr dump` block added), `hls_exit` last.
 
+**Correction: planes 0 and 1 use the low 5 bits of the index (user, 2026-12-06).** On the screen the Wi-Fi icon is
+green and the battery red, without the white outline we drew. Both icons use indices 32 (background), 33 (outline),
+35 (battery) and 36 (Wi-Fi); with `index & 31` they are plane 0's own entries 0 (transparent), 1 (black), 3 (`ff6900`)
+and 4 (`00ff00`): exactly what the camera shows. The "64 entries at `+0x635`" reading above was wrong (those bytes only
+look alike). `shot_bmp` (1,272 B), the reference and `osd_screenshot.py` mask instead; 15/15 on the three captures.
+
 ## 7. Things learned on the way
 
 - U_SHELL cannot print memory: the system shell's `mdump4` / `mem_get*` (help text `0x6009f288`, group

@@ -333,7 +333,8 @@ frame A is fine for a first version).
    order: Fn1, Fn2, REC, row 4, row 5, row 6, the arrow keys, `0x36`, `0x37`, L-Fn).
 2. That Fn presses reach the HLS `Wait_Event` (camera, zero flash: a RAM probe that records the last
    events fetched there into `P`, read with `memdump`).
-3. That `memdump` (file server, blocking) is safe from the HLS task for ≈ 9 MB (≈ 1–2 s of UI wait).
+3. That blocking card writes (`fileif_fwrite`, ≈ 1 MB per BMP) are safe from the HLS task (the loader
+   already reads `LOOKS.BIN` there).
 4. The menu side: a RAM test of the table edits (memload of the edited records), checking that the
    picker lists "Screenshot" after Off on each button and that the row shows it.
 5. Without this firmware, a button left on `0x3d1` does nothing and shows an empty cell (fenykl, camera);

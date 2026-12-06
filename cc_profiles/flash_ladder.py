@@ -156,7 +156,7 @@ def build_step(sid, kind, groups):
 L6G_SHA = "e2e381070acb36e82a515aecd51e6ba983409dee45ea2571a7f6e8e94aa35f17"
 _SHOT_REF = B / "ram_tested/shot_L6h.decoded.bin"
 SHOT_RAM_TESTED = _SHOT_REF if _SHOT_REF.exists() else None
-SHOT_RAM_TESTED_SHA = None          # set after the RAM test of this exact image passes
+SHOT_RAM_TESTED_SHA = "21608f0d9ecd52306b4e5bc11052454cc9482d2036af1303cdbd5aee8e596327"  # RAM test PASS 2026-12-06 (sd_ram_test_shot_flash)
 SHOT_ELFS = [B / "shot/cave.elf", B / "shot/try.elf"]
 HLS_HOOK_SITE = 0x606CD4A8          # hls_exit is reached only from hls_hook's chain (load 4)
 

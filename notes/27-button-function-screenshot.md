@@ -458,3 +458,8 @@ and may be read at boot. `flash_ladder.py` step **L6h** = the flashed L6g block 
 `hls_hook` (load 4); the 8 caves in the reclaim audit (three unaligned look-alikes checked by hand and listed);
 shot ELFs in the store audit; om-emu `--cave` 15/15. Not cleared until the RAM test of this exact image passes and
 is pinned as `build/ram_tested/shot_L6h.decoded.bin`. Staged as `sd_ram_test_shot_flash` (19 blocks, `hls_exit` last).
+
+**L6h RAM test on the camera (2026-12-06): PASS.** 38/38 commands `0x0000`; D1–D19 = L6g as flashed. `SHOT0039`–`0042`:
+live view, Custom Menu B › Button Function with the ◉ row reading **Screenshot**, the Super Control Panel ("Velvia"),
+the Color Creator wheel with its ring. The image is pinned as `build/ram_tested/shot_L6h.decoded.bin` (sha in
+`flash_ladder.py`); L6h can now clear the ladder.

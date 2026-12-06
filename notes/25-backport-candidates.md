@@ -290,6 +290,29 @@ Cheaper routes, each with a catch:
 - **On a button:** the Button Function entry (notes/27) could show a one-shot readout instead of a
   screenshot. Needs a way to draw it.
 
+**Using the GUI's own event stream as the periodic driver (2026-12-06, static).** Instead of fenykl's task:
+
+- **Every GUI event passes one filter.** The GUI main loop calls the event filter
+  `call 0x60cec1d1,[d2,a2,a3],168` at **`0x60bb43dc`** (`a0` = `a3` = the event record, its first word the
+  event code; the result `d0` decides whether the loop goes on). `0x60cec1d1` is a switch over event codes;
+  one case is `guiEventFilter::check_Sync_Osd_update` (`0x60cece6f`, string `0x60fa884c`), others are
+  `check_Rec_Disp_Event`, `DRAW_RECVIEW_SYNC`, dial and touch filters. The GUI also has timer callbacks
+  (`GM_CB_ONTIMER`) and posts events with `GuiCallerImp::GESetEvent` (`0x60bad0xx`).
+- **Hook shape:** the same as our HLS hook: the call at `0x60bb43dc` becomes `jmp stub`; the stub replays
+  `call 0x60cec1d1,[d2,a2,a3],168`, does its work at most every *n*-th event or every *t* ms, and jumps back to
+  `0x60bb43e3`. It runs in the GUI task, the right context to touch widgets.
+- **What the live-view info draws with:** image widgets, not text (no `TEXT_SETTER` call from the live-view
+  app `0x60c60be0..0x60c9e91c`; fenykl: the stock items are images, fmt 0x03). So a readout means an image
+  record we render into (8-bit, the OSD palette) and an image handle set on a widget: either a stock item we
+  take over, or a widget added at the panel's create (fenykl's way, static vtable edits for us).
+- **Probe first (zero flash, RAM test like notes/26):** the stub at `0x60bb43dc` records the event code of each
+  GUI event into a ring buffer in `P` with a counter; two `memdump`s some seconds apart in live view (still,
+  half-pressed, panning, on the colour wheel) give the event codes and rates. That tells whether live view
+  produces a steady event (e.g. the OSD sync update) often enough to drive a readout, before any drawing work.
+- **Then:** find our live-view info panel's widget for a test item (fenykl copies the ISO item's widget
+  record), the image record format and the image-handle setter (fenykl's `gui_image_set_handle`), and the
+  stock font renderer (fenykl: `gpi_get_glyph`; ours has the `vgcFontState_*` family).
+
 ## Reassessment after the screenshot work (2026-12-06)
 
 What changed the costs today: ≈ 12.5 KB of verified code caves (notes/28); the HLS hook already sees every key

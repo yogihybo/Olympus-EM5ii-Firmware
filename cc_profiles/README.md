@@ -30,4 +30,5 @@ Prerequisites are listed in [docs/TECHNICAL.md › Prerequisites](../docs/TECHNI
 | `make_ram_test_files.py` | Stages zero-flash RAM test files for the SD card |
 | `probe_pbcaller.s`, `make_pb_probe.py`, `verify_pb_probe.mjs` | RAM-only probe (never flashed) that shows a label's caller chain on screen; found the playback look-name site (notes/26) |
 | `ushell.py` | Guarded client for the camera's Wi-Fi debug shell |
-| `osd_screenshot.py` | Decodes the camera's screen memory into PNG screenshots |
+| `osd_screenshot.py` | Screenshots over Wi-Fi: dumps the OSD and live-view frames (`--capture`) and decodes them into PNGs |
+| `find_lv_frames.py` | Finds live-view frames (YCbCr 4:2:2, 3,840 B rows) in a memory scan; found the frame addresses (notes/25) |

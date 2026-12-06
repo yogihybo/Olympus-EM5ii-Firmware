@@ -20,12 +20,12 @@ E-M5 II 4.1 (verified from 0x6053101f..0x60531082 & 0x60ab0607..0x60ab1bdc):
 
 Live view (notes/25 G): the panel's live-view frame is not in the OSD planes. The display
 controller scans it out as layer img1, YCbCr 4:2:2 (Y0 Cb Y1 Cr), 3,840 B per row, 720 x 480 on
-the LCD, 1024 x 768 in the EVF. The display driver keeps the img1 address in RAM at 0xa1c1cd14
-(0x60300e62 copies it to the img1 register 0x9c000038; same controller as fenykl's E-M10 II).
-That word is read with `mdump4` or `file memdump`, never the controller's registers.
-  a. In live view, print the frame commands:   --lv-probe
-  b. Read the address (mdump4 output or the dumped C file): --lv-commands <value> | --shadow <C file>
-  c. Decode with --src as below; files L, M (N, O for the EVF) are picked up automatically.
+the LCD (the 4:3 picture with 40-px black bars), 1024 x 768 in the EVF. The camera double-buffers
+it at fixed addresses, found by a memory scan (2026-12-06; the same address as fenykl's E-M10 II):
+  frame A 0xbe47d3c0, frame B 0xbe871bc0 (A + 1080 rows of 3,840 B)
+  a. One Wi-Fi session, both frames and the OSD:  --capture   (EVF: --capture --evf, frame A only)
+  b. Decode with --src as below; L, M (frame A) and N, O (frame B) are picked up automatically and
+     give live_view.png and screenshot.png (and _b versions for frame B).
 
 Usage:
   1. Print read-only U_SHELL dump commands (all <= 29 chars):
@@ -69,96 +69,56 @@ PAL_OFFSETS = {
 # Hide mask bits in *(u16*)0x615e8578: bit 0 = layer 0 (plane 1), bit 4 = layer 1 (plane 2), bit 8 = layer 2 (plane 0)
 HIDE_BIT = {1: 0x0001, 2: 0x0010, 0: 0x0100}
 
-# Live view (img1) on E-M5 II 4.1
-LV_SHADOW_ADDR = 0xA1C1CD14   # display driver's RAM copy of the img1 address (0x60300e62)
-LV_SHADOW_DUMP = 0xA1C1CD00   # dump start: 256 B around it
-LV_PITCH = 3840               # 64 * 60, set at 0x60302b38
+# Live view (img1) on E-M5 II 4.1: double-buffered at fixed addresses (memory scan, 2026-12-06)
+LV_FRAMES = (0xBE47D3C0, 0xBE871BC0)   # frame A, frame B (A + 1080 * 3840)
+LV_PITCH = 3840                        # 64 * 60, set at 0x60302b38
 LV_SIZES = {"lcd": (720, 480), "evf": (1024, 768)}
 LV_NAMES = ("L", "M", "N", "O")
 
 
-def lv_uncached(value: int) -> int:
-    """Uncached CPU alias of an img1 address as the controller holds it (bit 31 clear)."""
-    value &= 0xFFFFFFFF
-    if 0x20000000 <= value < 0x40000000:      # bus form, as fenykl reads it (0x3E.. -> 0xBE..)
-        return value + 0x80000000
-    if 0x60000000 <= value < 0x80000000:      # cached alias
-        return value + 0x40000000
-    if 0xA0000000 <= value < 0xC0000000:      # already uncached
-        return value
-    raise ValueError(f"0x{value:08x} is not a DRAM address; not dumping it")
-
-
-def lv_commands(value: int, screen: str = "lcd") -> list[str]:
+def lv_commands(screen: str = "lcd") -> list[str]:
+    """LCD: frame A as L, M and frame B as N, O. EVF: frame A as L..O (each command <= 30 chars)."""
     w, h = LV_SIZES[screen]
-    base = lv_uncached(value)
     total = h * LV_PITCH
-    parts = 2 if screen == "lcd" else 4
-    size = total // parts
-    assert size * parts == total and size % LV_PITCH == 0
-    cmds = [f"file memdump {LV_NAMES[i]} {base + i * size:x} {size}" for i in range(parts)]
+    if screen == "lcd":
+        size = total // 2
+        cmds = [f"file memdump {LV_NAMES[2 * k + i]} {LV_FRAMES[k] + i * size:x} {size}"
+                for k in range(2) for i in range(2)]
+    else:
+        size = total // 4
+        cmds = [f"file memdump {LV_NAMES[i]} {LV_FRAMES[0] + i * size:x} {size}" for i in range(4)]
+    assert size % LV_PITCH == 0
     for c in cmds:
         assert len(c) <= 30, f"Command too long ({len(c)}): {c}"
     return cmds
 
 
-def print_lv_probe() -> None:
-    print("# 1. In live view, read the img1 address (one of these; mdump4 prints it, memdump saves it as C):")
-    print(f"mdump4 {LV_SHADOW_ADDR:x} 16")
-    print(f"file memdump C {LV_SHADOW_DUMP:x} 256")
-    print("# 2. Then: python cc_profiles/osd_screenshot.py --lv-commands <first word printed>")
-    print("#    (or --shadow <C file> once the card is in the PC), and dump the OSD as usual (--commands).")
-
-
 def capture(host: str, screen: str, all_planes: bool) -> int:
-    """One U_SHELL session (one TCP connection per power-on): read the img1 address with mdump4,
-    dump the frame it points to, the address record C and the OSD. Read-only; uses ushell.py's guards."""
-    import re
+    """One U_SHELL session (one TCP connection per power-on): the live-view frames, then the OSD.
+    Read-only dumps to the card; uses ushell.py's guards and retries."""
     import socket
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     import ushell
 
-    def run(sock, cmd):
-        return ushell.send_with_retry(sock, cmd, 4.0, 0.8)
-
+    n = default_names()
+    planes = {"p2b0": (2, 0), "p2b1": (2, 1), "p1b0": (1, 0), "p1b1": (1, 1), "p0b0": (0, 0), "p0b1": (0, 1)}
+    keys = ["p2b0", "p2b1"] + (["p1b0", "p1b1", "p0b0", "p0b1"] if all_planes else [])
+    cmds = lv_commands(screen) + [
+        f"file memdump {n['pal']} {PAL_DUMP_ADDR:x} {PAL_DUMP_LEN}",
+        f"file memdump {n['state']} {STATE_DUMP_ADDR:x} {STATE_DUMP_LEN}",
+    ] + [f"file memdump {n[k]} {PLANE_ADDRS[planes[k]]:x} {PLANE_SIZE}" for k in keys]
+    ok = 0
     with socket.create_connection((host, 23), timeout=5.0) as s:
         s.setblocking(False)
         banner = ushell.recv_idle(s, first_wait=2.0, idle_wait=0.5, max_wait=4.0)
         if b"USR>" not in banner:
             s.sendall(b"\r\n")
             ushell.recv_idle(s, first_wait=3.0, idle_wait=0.5, max_wait=5.0)
-        out = run(s, f"mdump4 {LV_SHADOW_ADDR:x} 16")
-        m = re.search(r"a1c1cd14\W*\s+([0-9a-fA-F]{8})\b", out, re.IGNORECASE)
-        run(s, f"file memdump C {LV_SHADOW_DUMP:x} 256")
-        value = None
-        if m:
-            try:
-                value = int(m.group(1), 16)
-                lv_uncached(value)
-            except ValueError as e:
-                print(f"[mdump4 gave {m.group(1)}: {e}]")
-                value = None
-        if value is None:
-            print("[no img1 address from mdump4: the frame needs a second session with --shadow C]")
-        else:
-            print(f"[img1 address 0x{value:08x}]")
-            for c in lv_commands(value, screen):
-                run(s, c)
-        n = default_names()
-        cmds = [f"file memdump {n['pal']} {PAL_DUMP_ADDR:x} {PAL_DUMP_LEN}",
-                f"file memdump {n['state']} {STATE_DUMP_ADDR:x} {STATE_DUMP_LEN}"]
-        keys = ["p2b0", "p2b1"] + (["p1b0", "p1b1", "p0b0", "p0b1"] if all_planes else [])
-        planes = {"p2b0": (2, 0), "p2b1": (2, 1), "p1b0": (1, 0), "p1b1": (1, 1), "p0b0": (0, 0), "p0b1": (0, 1)}
-        cmds += [f"file memdump {n[k]} {PLANE_ADDRS[planes[k]]:x} {PLANE_SIZE}" for k in keys]
         for c in cmds:
-            run(s, c)
-    return 0 if value is not None else 2
-
-
-def shadow_value(path: Path) -> int:
-    d = path.read_bytes()
-    return struct.unpack_from("<I", d, LV_SHADOW_ADDR - LV_SHADOW_DUMP)[0]
+            ok += "status = 0x0000" in ushell.send_with_retry(s, c, 4.0, 0.8)
+    print(f"[{ok}/{len(cmds)} dumps written]")
+    return 0 if ok == len(cmds) else 2
 
 
 def yuyv_to_rgba(buf: bytes, width: int, height: int, pitch: int = LV_PITCH, order: str = "yuyv") -> bytearray:
@@ -198,17 +158,25 @@ def scale_nearest(rgba: bytes, w: int, h: int, nw: int, nh: int) -> bytearray:
     return out
 
 
-def load_live_view(src_dir: Path, order: str) -> tuple[bytearray, int, int] | None:
-    files = [src_dir / n for n in LV_NAMES if (src_dir / n).exists()]
-    if not files:
-        return None
-    data = b"".join(f.read_bytes() for f in files)
-    rows = len(data) // LV_PITCH
-    screen = "lcd" if rows <= LV_SIZES["lcd"][1] else "evf"
-    w, h = LV_SIZES[screen]
-    h = min(h, rows)
-    print(f"Live view: {', '.join(f.name for f in files)} = {len(data)} B -> {screen.upper()} {w}x{h} ({order})")
-    return yuyv_to_rgba(data, w, h, order=order), w, h
+def load_live_view(src_dir: Path, order: str) -> list[tuple[str, bytearray, int, int]]:
+    """Frames in src_dir: LCD halves (921,600 B) pair up as L+M (A) and N+O (B); EVF quarters
+    (737,280 B) make one frame L..O."""
+    files = {nm: (src_dir / nm).read_bytes() for nm in LV_NAMES if (src_dir / nm).exists()}
+    lcd_half = LV_SIZES["lcd"][1] * LV_PITCH // 2
+    evf_quarter = LV_SIZES["evf"][1] * LV_PITCH // 4
+    frames = []
+    if files and all(len(d) == evf_quarter for d in files.values()) and len(files) == 4:
+        frames.append(("", b"".join(files[nm] for nm in LV_NAMES), "evf"))
+    else:
+        for tag, (a, b) in (("", ("L", "M")), ("_b", ("N", "O"))):
+            if len(files.get(a, b"")) == lcd_half and len(files.get(b, b"")) == lcd_half:
+                frames.append((tag, files[a] + files[b], "lcd"))
+    out = []
+    for tag, data, screen in frames:
+        w, h = LV_SIZES[screen]
+        print(f"Live view{tag or ''}: {len(data)} B -> {screen.upper()} {w}x{h} ({order})")
+        out.append((tag, yuyv_to_rgba(data, w, h, order=order), w, h))
+    return out
 
 
 def default_names(tag: str = "") -> dict[str, str]:
@@ -427,17 +395,16 @@ def decode_dumps(
         alpha_over(bg, comp)
         write_png_rgba(out_dir / "osd_composite.png", width, out_h, bg)
 
-    lv = load_live_view(src_dir, yuv_order)
-    if lv is not None:
-        lv_rgba, lw, lh = lv
-        write_png_rgba(out_dir / "live_view.png", lw, lh, lv_rgba)
-        # The OSD canvas and the img1 window both cover the whole panel (to be checked on the camera).
-        if not plane_rgba:
-            out_h = HEIGHT
-            comp = bytearray(width * out_h * 4)
+    frames = load_live_view(src_dir, yuv_order)
+    if frames and not plane_rgba:
+        out_h = HEIGHT
+        comp = bytearray(width * out_h * 4)
+    for tag, lv_rgba, lw, lh in frames:
+        write_png_rgba(out_dir / f"live_view{tag}.png", lw, lh, lv_rgba)
+        # The OSD canvas and the img1 window both cover the whole panel (they line up on the LCD).
         under = scale_nearest(lv_rgba, lw, lh, width, out_h)
         alpha_over(under, comp)
-        write_png_rgba(out_dir / "screenshot.png", width, out_h, under)
+        write_png_rgba(out_dir / f"screenshot{tag}.png", width, out_h, under)
 
     print(f"Wrote PNGs to {out_dir}")
 
@@ -452,26 +419,19 @@ def main() -> None:
     ap.add_argument("--buf", type=int, choices=(0, 1), help="Override double-buffer index (0 or 1)")
     ap.add_argument("--z-order", default="1,2,0", help="Bottom-to-top plane composite order (default: 1,2,0)")
     ap.add_argument("--full-pitch", action="store_true", help="Export full 896x600 pitch instead of 800x600")
-    ap.add_argument("--lv-probe", action="store_true", help="Print the commands that read the live-view address")
-    ap.add_argument("--lv-commands", metavar="VALUE", help="Print the live-view dump commands for this img1 address (hex)")
-    ap.add_argument("--shadow", type=Path, help="Dumped C file (256 B at a1c1cd00): print its img1 address and commands")
+    ap.add_argument("--lv-commands", action="store_true", help="Print the live-view frame dump commands")
     ap.add_argument("--evf", action="store_true", help="Live view on the EVF (1024x768) instead of the LCD (720x480)")
     ap.add_argument("--yuv-order", default="yuyv", choices=("yuyv", "uyvy", "yvyu", "vyuy"),
                     help="Byte order of the live-view pixels (default yuyv)")
     ap.add_argument("--capture", metavar="HOST", nargs="?", const="192.168.0.10",
-                    help="One Wi-Fi session: live-view address, frame, OSD (read-only dumps to the card)")
+                    help="One Wi-Fi session: live-view frames and OSD (read-only dumps to the card)")
     ap.add_argument("--all-planes", action="store_true", help="With --capture: dump all six OSD buffers")
     args = ap.parse_args()
 
     if args.capture:
         raise SystemExit(capture(args.capture, "evf" if args.evf else "lcd", args.all_planes))
-    if args.lv_probe:
-        print_lv_probe()
-        return
-    if args.lv_commands or args.shadow:
-        value = int(args.lv_commands, 16) if args.lv_commands else shadow_value(args.shadow)
-        print(f"# img1 address 0x{value:08x} -> uncached 0x{lv_uncached(value):08x}")
-        for c in lv_commands(value, "evf" if args.evf else "lcd"):
+    if args.lv_commands:
+        for c in lv_commands("evf" if args.evf else "lcd"):
             print(c)
         return
     if args.commands:

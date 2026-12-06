@@ -175,31 +175,31 @@ Every address must be found again in our 4.1. The user's picks are the three bel
     built on the stack (no image-RAM stores): OSD planes `0xbfcec800` + `3225600`, palettes `0x618c5600`
     + `2048`, GPI state `0x615e8500` + `512`. `osd_screenshot.py` already turns those into a PNG. About 100–150 B.
     Live view is not included (its buffer address is not known on our body; fenykl's img1/img2 research is
-    the lead).
-  - **Live view (2026-12-06, static).** fenykl reads the shown live-view frame from the display controller:
-    img1 = the panel's live-view buffer, YCbCr 4:2:2 (YUYV, 2 B/pixel), address bit 31 clear (uncached alias
-    `0xB…`), stride `64 × (0x9C000050)` = 3,840 B, window 720 × 480 on the LCD and 1024 × 768 on the EVF; in
-    the menu, img2 holds the live-view frame shown when the menu opened. **Our firmware has the same
-    controller with the same register layout:** `0x60302176` reads `0x9c000038` (programmed img1),
-    `0x9c001c38` (scanned-out img1) and `0xa1c1cd14`, and the next accessors read img2 `0x9c00003c` /
-    `0x9c001c3c` and img3 `0x9c001c40`. The stride is set to `60` (×64 = 3,840) at `0x60302b38`. **`0xa1c1cd14` is
-    the RAM copy of the img1 address** (`0x60300e62`: if non-zero and different, it is stored to
-    `0x9c000038`), our counterpart of fenykl's `0xA1C1A050`. It can be read with `memdump`; the MMIO
-    registers should not be. **Zero-flash test:** in live view, dump `a1c1cd00` (256 B), then the
-    buffer at `0xB…` of that address, 3,840 × 480 B (two 921,600-B dumps to keep each command ≤ 30
-    characters), and decode YUYV on the PC; extend `osd_screenshot.py` to put the OSD over it.
-  - **Tooling (2026-12-06).** `osd_screenshot.py --capture` runs it in one Wi-Fi session: `mdump4 a1c1cd14 16`
-    (the system shell's memory print, help at `0x6009f288`, handler group `0x600706b1`; whether U_SHELL reaches
-    it is the first thing the test shows), `file memdump C a1c1cd00 256` as a record, the frame as `L`/`M`
-    (EVF: `L`..`O`), then the OSD (`P`, `S`, `2`, `3`). Without an address from `mdump4` it stops after the
-    record and OSD; `--shadow C` then gives the frame commands for a second session. Decoding `--src` writes
-    `live_view.png` and `screenshot.png` (live view under the OSD, both stretched to the 800 × 600 canvas;
-    the real alignment is to be checked). `ushell.py` now also refuses `mem_put*` and any memory read of the
-    display controller's registers (`0x9c000000..`, `0xdc000000..`). *Trigger:* the real work. `0x3BF` appears in many 8-byte rule records next to `0x3BE`/`0x3C0`
+    the lead). *Trigger:* the real work. `0x3BF` appears in many 8-byte rule records next to `0x3BE`/`0x3C0`
     (`0x6037696c` onward, about 240 hits), the same shape as fenykl's remap tables. Still to find: our Fn
     settings' store lists and label tables (copied with `0x3BF` appended into a cave, pointers edited in
     flash), and the press dispatch for one hook. Still to check: that `memdump` is safe from the
     button task's context.
+  - **Live view: found (2026-12-06, camera, zero flash).** fenykl reads the shown frame from the display
+    controller: img1, YCbCr 4:2:2 (Y0 Cb Y1 Cr), 3,840 B per row, 720 × 480 on the LCD, 1024 × 768 in the
+    EVF. **Our firmware has the same controller and register layout:** `0x60302176` reads `0x9c000038`
+    (programmed img1) and `0x9c001c38` (scanned-out img1), the next accessors img2 `0x9c00003c` /
+    `0x9c001c3c` and img3 `0x9c001c40`; the stride is set to `60` (× 64 = 3,840) at `0x60302b38`.
+    - `0xa1c1cd14` is **not** the frame address: it reads 0 in live view (camera). It holds an address only
+      while an update is pending (`0x6030245f` writes the register directly). The word at `0xa1c1cd08`
+      reads `0x27`, fenykl's live-view layer-enable value, so this is the driver's state block.
+    - The system shell's `mdump4` (help at `0x6009f288`) is **not** reachable from U_SHELL: "unknown Command."
+    - **Memory scan** (`0xbe000000..0xc0000000`, 34 dumps, `cc_profiles/find_lv_frames.py`): two frames,
+      **A at `0xbe47d3c0`** (the same address as fenykl's E-M10 II, `0x3E47D3C0`) and **B at `0xbe871bc0`**
+      (A + 1,080 rows); the next slots at that spacing hold no image. Each is the 4:3 picture with 40-px
+      black bars at the sides. YUYV decodes with correct colours, and the OSD (scanned in the same session)
+      lines up when both are stretched to the 800 × 600 canvas.
+    - Still to confirm: that the addresses are the same after another power-on (fenykl's identical
+      address suggests fixed buffers), and on the EVF.
+  - **Tooling.** `osd_screenshot.py --capture` (one Wi-Fi session, read-only): frame A as `L`/`M`, frame B as
+    `N`/`O` (EVF, `--evf`: frame A as `L`..`O`), then the OSD (`P`, `S`, `2`, `3`). `--src` writes
+    `live_view.png` / `screenshot.png` and `_b` versions for frame B. `ushell.py` refuses `mem_put*` and any
+    memory read of the display controller's registers (`0x9c000000..`, `0xdc000000..`).
 - Also there, not picked: extra Picture Mode entries (`pmode.md`), pre-capture (`precap.md`), own image-DSP
   programs with a Python assembler/emulator (`dsp.md`), R/B swap for IR.
 

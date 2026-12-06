@@ -366,6 +366,11 @@ it, else img1 (frame A if both are 0). 1,328 B. Emulator `--cave` 15/15 on both 
 whole Custom Menu B with its help pop-up). `osd_screenshot.py --capture` now dumps `J K P S` first with many
 retries. Restaged `sd_ram_test_shot2` (12 blocks, same addresses).
 
+**Shot v3 on the camera (2026-12-06): PASS.** 24/24 commands `0x0000`; D1–D12 = L6g as flashed. `SHOT0015`–`0018`,
+each complete: live view with histogram; Custom Menu B with its help pop-up over the gears background (twice); the
+Super Control Panel ("Classic Neg", our look name) over live view. Menus now come out as on screen. Left: plane 0's
+out-of-palette pixels (magenta marks at top left), the button row's empty value cell, the colour-wheel ring (img3?).
+
 ## 7. Things learned on the way
 
 - U_SHELL cannot print memory: the system shell's `mdump4` / `mem_get*` (help text `0x6009f288`, group

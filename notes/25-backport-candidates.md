@@ -241,6 +241,55 @@ picker's label tables and the eleven Custom-menu rows; the press caught by our e
 screenshot routine that writes a finished 24-bit BMP with `fileif_fwrite` (`0x6058c5b7`). Open points and
 the test plan are in notes/27 §8.
 
+### I. Live readouts: focus distance, depth of field, battery %, focus meter (2026-12-06, static)
+
+fenykl's main plugin shows these on the live-view INFO screen (`feat_focus.c`, `main_dof.c`, `main_batt.c`,
+`main_fmeter.c`; `sdk/docs/hud.md`). Two halves: the numbers, and putting them on screen.
+
+**The numbers: all present on our 4.1.**
+
+| Value | E-M5 II 4.1 | Notes |
+|---|---|---|
+| Battery voltage, body | u16 `0xa1bf8418`: A/D channel 13 `>> 2` (8-bit), written by `0x6007763a` | same battery-check record as fenykl's (`0xa1bf83f8..`, `BCHK_MAIN`; fenykl's `vbat16` address `0xa1bf8414` is also ours, but here it is set from property `0x314A`) |
+| Battery voltage, grip (HLD-8) | u16 `0xa1bf841a`, writer `0x60077650` | getter "vbat now" `0x60079b62` returns the battery in use (body or grip), as a byte; "vbat body" `0x60079b86`, "vbat pbh" `0x60079b98` (debug command at `0x60077f40`) |
+| Battery level (icon) | u16 `0xa1bf840e`, `0x60079b13` (`api_system_Get_BatteryLevel` `0x602ecf6b`) | the stock coarse level |
+| Focus (object) distance | `*(*(0xa1c00608) + 0xC)`, u32 mm, `0xFFFFFFFF` = infinity | lens record pointer `0xa1c00608` (lens 0; `0xa1c0984c` lens 1) via `0x6014ff1b` (`lens_info_get`); the status parser `0x6015188b..0x601518b7` stores raw × 5, `0xFFFF` → −1: fenykl's encoding exactly |
+| Focal length | u32 `0xa1c1371c` "focal_length_official.current" (min `0xa1c13720`) | printed by the debug code at `0x601763cd`; unit to confirm |
+| Aperture | property `0xA03A` (8 uses here, as on fenykl) | via `PROP_GET` `0x60076bc6` |
+| Focus meter | AF contrast evaluation (fenykl: `fcs_af_eval_*`, a client on the contrast driver) | the hard one; ours has the `fcs_*` family (`fcs_lens_mfts_*`, `fcs_lens_iaf_chg`, ...) but it is not traced |
+
+Battery % needs a calibration of the 8-bit reading (fenykl uses a generic Li-ion rest-voltage curve on a
+calibrated millivolt scale); depth of field is arithmetic on distance, focal length, aperture and a circle of
+confusion (fenykl `main_dof.c`).
+
+**Zero-flash check of the numbers** (one Wi-Fi session each, read-only, names free on the card):
+```
+file memdump B a1bf8400 64        battery record (+0x0e level, +0x18 body, +0x1a grip)
+file memdump R a1c00000 4096      lens record pointer 0xa1c00608 and, likely, the record
+file memdump F a1c13700 64        focal length (+0x1c current, +0x20 min)
+```
+Repeat with focus near / far (MF), zoom wide / tele, and at two battery levels; the words that move are
+confirmed. If the record is not inside `a1c00000..a1c01000`, the pointer read there gives its address for a
+second session.
+
+**Putting them on screen: the hard half.** fenykl runs its own task every 100 ms and adds image widgets to the
+live-view info panel by swapping three GUI methods at run time (the panel's OnCreate and destroy, the GUI
+app's OnMessage), copying the ISO item's widget record, rendering text in the stock font into 8-bit images,
+and posting a private GUI event to swap them; it also rebuilds the panel once at boot. For us that means:
+static vtable edits in flash instead of run-time swaps (allowed), the info panel's class, widget record and
+image records found on our body, the GUI's font and glyph renderer (fenykl: `gpi_get_glyph`, RLE fmt 0x09),
+and **a periodic driver**, which we do not have (our hooks run on events). Estimate: 2–4 KB of code (fits
+the caves, notes/28) and the largest research step so far.
+
+Cheaper routes, each with a catch:
+- **Text the firmware already redraws:** our `GetString` hook can replace any string id when the GUI asks
+  for it (the SCP and Live Control labels are asked on each redraw). A readout in such a label (e.g. the
+  SCP's Picture Mode label: "Velvia · 2.3 m · 78 %") costs little, but updates only when that screen redraws.
+- **Into the photo:** write distance, depth of field and battery into EXIF next to the look name (our EXIF
+  hook), shown on the playback INFO screen we already changed. Not live.
+- **On a button:** the Button Function entry (notes/27) could show a one-shot readout instead of a
+  screenshot. Needs a way to draw it.
+
 ## Reassessment after the screenshot work (2026-12-06)
 
 What changed the costs today: ≈ 12.5 KB of verified code caves (notes/28); the HLS hook already sees every key
@@ -260,6 +309,7 @@ live-view frames and OSD planes; and a file writer that runs from the HLS task (
 | Zoomed Rec View (F) | moderate | **moderate, clearer** | key events can be posted (`0x600424c8`) and seen; still the zero-code `sdk macro` probe first, then a few calls after a shot |
 | Colour-wheel ring in screenshots | open | open | one `--capture` with the wheel up (the J/K dumps) shows its layer and buffer |
 | HUD look name on live view (G) | hard | hard | needs a periodic task and the GUI's widget slots; drawing into the OSD planes ourselves would fight the GUI's redraws |
+| Focus distance, depth of field, battery % (G, I) | hard | **numbers easy, display hard** | every source found on our 4.1 (I); a zero-flash memdump check confirms them; the live display is the HUD problem above |
 | On-camera sector editor (E) | hard | hard | key handling is now easy, but it needs drawing and a persistent-settings write (never done here) |
 | Boot-padding free space (G) | check | **lower priority** | the caves cover current plans; the zero-flash `memdump` check stays cheap if load order ever bites |
 | Sharpening per look, mono shading, lens info, AF pad, Log400 (B3–B7) | as ranked | unchanged | |

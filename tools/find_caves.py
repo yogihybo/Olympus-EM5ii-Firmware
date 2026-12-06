@@ -35,7 +35,7 @@ IN_USE = {  # start -> what we use it for
     0x605F62EB: "used: .stub3 / .ap / .pbn / .fwv (kept as \"avm\\n\")",
     0x603B9E7C: "used: .stub2 nr_get (kept as \"api\\n\")",
     0x6064A676: "planned: shot_bmp + RAM test 1 stub (notes/27 §6a)",
-    0x6065703F: "avoid: U_SHELL `file` help, which our tests use",
+    0x6065703F: "used: RAM test 4 button-row cell copy (kept as \"file\n\"; only `file help` prints less)",
 }
 
 

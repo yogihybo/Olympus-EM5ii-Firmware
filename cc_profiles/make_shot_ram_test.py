@@ -11,8 +11,9 @@ Edits (each place asserted stock first; nothing else may change):
   9 setting records: vals -> the 30-entry list (the eight 29-entry buttons) or the 31-entry list (L-Fn), bytes + 2
   15 picker key records 0x60f99a80 + 0x1c*k: names* and help* -> the copies, their counts 0x25 -> 0x26
   hls_exit 0x603f8158: jmp AP_POST -> jmp shot_try
-The button rows' value cells are left alone (their 41-entry copy does not fit the caves left): the row of a
-button set to Screenshot shows an empty value. Writes cc_profiles/build/shot/ram_test2.bin; stage with
+The 11 button rows (Custom menu B > Button Function) point at a 41-entry value-cell copy with Screenshot, in
+the reclaimed U_SHELL `file` help text (0x6065703f, kept as "file\n"; `file help` prints less, the commands
+are unchanged). Writes cc_profiles/build/shot/ram_test2.bin; stage with
   python -I cc_profiles/make_ram_test_files.py --delta-base <L6g> --delta-target <ram_test2.bin> \\
       --enable-last 0x603f8158 --out cc_profiles/build/sd_ram_test_shot2
 RAM only: never makes a flashable file.
@@ -36,7 +37,10 @@ CAVES = {  # start: (stock length, stock head)
     0x6064A2BB: (790, b"mvr trace debug commands"),
     0x6064AFA1: (467, b"mvr debug commands"),
     0x6064AD4E: (433, b"mvr dump debug commands"),   # shot v4: img2 overlay + BMP header / alpha tables
+    0x6065703F: (965, b"FileSystem Debug Command"),  # U_SHELL `file` help text: only `file help` gets shorter
 }
+KEEP_OF = {0x6065703F: b"file\n\0"}               # the prefix kept; "mvr\n" for the others
+CELLS, ROWS = 0x60F904A0, [0x60F92AD4 + 0x24 * k for k in (0, 1, 2, 3, 4, 5, 6, 7, 9, 10, 11)]
 NAMES, HELP, KEYREC = 0x60F995DC, 0x60F99894, 0x60F99A80
 RECORDS = {  # setting: (record, stock vals, stock bytes)
     0x2F: (0x603ADAE8, 0x603ABD80, 0x3A), 0x30: (0x603ADAFC, 0x603ABDBA, 0x3A), 0x31: (0x603ADB10, 0x603ABDF4, 0x3A),
@@ -72,8 +76,9 @@ def main():
         assert stock[o(a):o(a) + len(head)] == head and stock[o(a + n)] == 0 and 0 not in stock[o(a):o(a + n)], hex(a)
         assert base[o(a):o(a + n) + 1] == stock[o(a):o(a + n) + 1], f"L6g changed {a:#x}"
         assert stock.count(a.to_bytes(4, "little")) == 1, f"{a:#x} referenced more than once"
-        put(a, KEEP, "prefix")
-        room[a] = (a + 8 & ~3, a + n)        # usable [start, end) after the prefix, 4-aligned
+        put(a, KEEP_OF.get(a, KEEP), "prefix")
+        keep = KEEP_OF.get(a, KEEP)
+        room[a] = (a + len(keep) + 3 & ~3, a + n)   # usable [start, end) after the prefix and its NUL, 4-aligned
 
     cave, cave_sym = (SHOT / "cave.bin").read_bytes(), sym("cave.sym")
     trybin, try_sym = (SHOT / "try.bin").read_bytes(), sym("try.sym")
@@ -118,6 +123,18 @@ def main():
         assert stock[o(vals):o(vals) + nbytes] == (l29 if nbytes == 0x3A else l30), hex(s)
         put(rec + 4, struct.pack("<I", list31_at if nbytes == 0x3C else list30_at), f"record {s:#x} vals")
         put(rec + 12, struct.pack("<H", nbytes + 2), f"record {s:#x} bytes")
+
+    # button rows (Custom menu B > Button Function): a 41-entry value-cell copy with Screenshot
+    d3, end3 = room[0x6065703F]
+    cells = table(CELLS, 40)
+    assert cells[0][:3] == (0x7D9, 4, 0x58D) and cells[-1][0] == 0x306 and all(e[0] != SHOT_FN for e in cells)
+    assert d3 + 41 * 12 <= end3
+    put(d3, b"".join(struct.pack("<IHHI", *e) for e in cells) + struct.pack("<IHHI", SHOT_FN, 5, 0, name_txt_at), "cells copy")
+    for r in ROWS:
+        sid, kind, lang, aux, cp, cnt = struct.unpack_from("<IHHIII", stock, o(r))
+        assert kind == 4 and cp == CELLS and cnt == 0x28, hex(r)
+        put(r + 12, struct.pack("<I", d3), f"row {sid:#x} cells*")
+        put(r + 16, struct.pack("<I", 0x29), f"row {sid:#x} count")
 
     # picker key records
     for k in range(15):

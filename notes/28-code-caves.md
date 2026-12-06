@@ -84,7 +84,8 @@ print call and rejects any aligned pointer into the string.
 |---|---:|---:|---|---|---|---|
 | `0x6064a676` | 1,429 | 1 | `0x6064a779` |  | planned: shot_bmp + RAM test 1 stub (notes/27 §6a) | `mvr extif debug commands` |
 | `0x605f62eb` | 999 | 1 |  |  | used: .stub3 / .ap / .pbn / .fwv (kept as "avm\n") | `avm debug print tools` |
-| `0x6065703f` | 965 | 1 | `0x606572cd` |  | avoid: U_SHELL `file` help, which our tests use | `FileSystem Debug Command` |
+| `0x6065703f` | 965 | 1 | `0x606572cd` |  | used: RAM test 4 button-row cell copy (kept as "file
+"; only `file help` prints less) | `FileSystem Debug Command` |
 | `0x6064a2bb` | 790 | 1 |  |  |  | `mvr trace debug commands` |
 | `0x6064afa1` | 467 | 1 | `0x6064afcd` |  |  | `mvr debug commands` |
 | `0x6064ad4e` | 433 | 1 |  |  |  | `mvr dump debug commands` |

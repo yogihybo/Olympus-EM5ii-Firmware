@@ -417,6 +417,13 @@ the real window registers, ring between "Color" and "Vivid"), playback INFO, the
 Panel; Wi-Fi green and battery red throughout; OSD 1:1 with the live view. Every screen tried is now captured
 correctly. Still open: the button row's empty value cell (copy of the 41-entry cell table needs a cave), and a flash step.
 
+**RAM test 4 (built): the button row shows "Screenshot".** A 41-entry copy of the row value cells (`0x60f904a0`, 40
+entries + `{0x3d1, kind 5, "Screenshot"}`) in the reclaimed U_SHELL `file` help text `0x6065703f` (965 B, kept as
+`"file
+"`: `file help` prints less, `file memdump`/`memload` are separate code), at `0x60657048`; the 11 button rows
+(`0x60f92ad4 + 0x24·k`, the `0x9e` row skipped) repointed with count `0x28` → `0x29`. The builder now starts each cave
+after its own prefix and NUL (a 6-byte prefix had overlapped the data). Shot code unchanged. 17 blocks, `hls_exit` last.
+
 ## 7. Things learned on the way
 
 - U_SHELL cannot print memory: the system shell's `mdump4` / `mem_get*` (help text `0x6009f288`, group

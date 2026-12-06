@@ -410,6 +410,13 @@ green and the battery red, without the white outline we drew. Both icons use ind
 and 4 (`00ff00`): exactly what the camera shows. The "64 entries at `+0x635`" reading above was wrong (those bytes only
 look alike). `shot_bmp` (1,272 B), the reference and `osd_screenshot.py` mask instead; 15/15 on the three captures.
 
+**RAM test 3 on the camera (2026-12-06): PASS.** 26/26 commands `0x0000`; D1–D13 = L6g as flashed. `SHOT0032`–`0038`,
+all complete and, per the user, as on the screen: Custom Menu B (with and without its help pop-up), live view with the
+level gauge, **the Color Creator wheel with its ring** ("04: Classic Neg"; the header's img2 origin **(432, 112)** from
+the real window registers, ring between "Color" and "Vivid"), playback INFO, the Erase Selected dialog, the Super Control
+Panel; Wi-Fi green and battery red throughout; OSD 1:1 with the live view. Every screen tried is now captured
+correctly. Still open: the button row's empty value cell (copy of the 41-entry cell table needs a cave), and a flash step.
+
 ## 7. Things learned on the way
 
 - U_SHELL cannot print memory: the system shell's `mdump4` / `mem_get*` (help text `0x6009f288`, group

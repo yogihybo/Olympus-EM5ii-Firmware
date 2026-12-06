@@ -33,7 +33,12 @@
 	.equ	CTX_P1,      1280
 	.equ	CTX_P2,      1284
 	.equ	CTX_P0,      1288
-	.equ	CTX_B,       2048
+	.equ	OB1,         1296            /* plane 1 row copy (800 B, cached) */
+	.equ	OB2,         2096            /* plane 2 row copy */
+	.equ	OB0,         2896            /* plane 0 row copy */
+	.equ	ROWBUF,      3696            /* one BGR output row (2,160 B, cached) */
+	.equ	CTX_B,       5856            /* the context lives on the stack (HLS stack 16,360 B) */
+	.equ	CTX_FR,      5864            /* + the outgoing-call slot, rounded */
 
 	.global	shot_bmp
 	.text
@@ -45,17 +50,22 @@
  * ========================================================================== */
 	.equ	SHOT_FRAME, 0x40
 	.balign	2
-shot_bmp:
+shot_bmp:                                    /* v2: the context (tables, row copies) on the stack */
+	add	-CTX_FR,sp
+	mov	sp,a0
+	add	4,a0                         /* ctx; (0,sp) stays free for the call */
+	call	shot_core,[d2,d3,a2,a3],SHOT_FRAME
+	add	CTX_FR,sp
+	ret	[d2,d3,a2,a3],SHOT_FRAME
+
+	.balign	2
+shot_core:
+	mov	a0,(8,sp)                    /* ctx */
 	mov	STRIP_B,d0
 	call	SCHEAP_PHYALLOC,[],4
 	cmp	0,a0
 	beq	.Lfail1
 	mov	a0,(4,sp)
-	mov	CTX_B,d0
-	call	SCHEAP_PHYALLOC,[],4
-	cmp	0,a0
-	beq	.Lfail2
-	mov	a0,(8,sp)
 
 	/* palettes -> RGBA tables */
 	mov	PAL_SRC+0x135,a0
@@ -203,7 +213,7 @@ shot_bmp:
 	mov	(4,sp),a0
 	add	d1,a0
 	mov	(8,sp),a1
-	call	render_row,[d2,d3,a2,a3],0x50
+	call	render_row,[d2,d3,a2,a3],0x5c
 	mov	(20,sp),d0
 	add	1,d0
 	mov	d0,(20,sp)
@@ -239,16 +249,9 @@ shot_bmp:
 .Lfail4:
 	mov	4,d2
 .Lfree:
-	mov	(8,sp),a0
-	call	SCHEAP_PHYFREE,[],4
 	mov	(4,sp),a0
 	call	SCHEAP_PHYFREE,[],4
 	mov	d2,d0
-	ret	[d2,d3,a2,a3],SHOT_FRAME
-.Lfail2:
-	mov	(4,sp),a0
-	call	SCHEAP_PHYFREE,[],4
-	mov	2,d0
 	ret	[d2,d3,a2,a3],SHOT_FRAME
 .Lfail1:
 	mov	1,d0
@@ -279,9 +282,9 @@ pal_conv:
 	beq	.Lpc_clear
 	cmp	0,d0
 	beq	.Lpc_store
-	cmp	63,d0
+	cmp	31,d0
 	bls	1f
-	mov	63,d0
+	mov	31,d0                        /* a5 > 31: 255, as entry 31 */
 1:	mov	alpha_lut,a2
 	movbu	(d0,a2),d0
 	bra	.Lpc_store
@@ -296,17 +299,42 @@ pal_conv:
 	bne	.Lpc_loop
 	ret	[d2,d3,a2,a3],0x10
 
+/* ROWCOPY: plane row = ctx base + sy * 896 (d1), copied as 200 words into ctx + buf; row pointer
+   (local off) = the copy, or 0 for a hidden plane. Uses d0, a0, a1 (and copy_words: d0 d1) */
+	.macro	ROWCOPY src, buf, off
+	mov	(8,sp),a1
+	mov	(\src,a1),d0
+	cmp	0,d0
+	beq	1f
+	add	d1,d0
+	mov	d0,a0
+	add	\buf,a1
+	mov	a1,(\off,sp)
+	mov	d1,(72,sp)                   /* keep sy * 896 */
+	mov	200,d0
+	call	copy_words,[],4
+	mov	(72,sp),d1
+	bra	2f
+1:	mov	d0,(\off,sp)
+2:
+	.endm
+
 /* ==========================================================================
- * render_row — a0 = 2,160-B BGR row, a1 = ctx, d0 = image row y (0..479). Frame 0x50:
- *   (64..79) d2 d3 a2 a3
+ * render_row — a0 = 2,160-B BGR strip row (uncached), a1 = ctx, d0 = image row y (0..479). Frame 0x5c:
+ *   (76..91) d2 d3 a2 a3   (72) sy * 896 spill   (68) Y0   (64) strip row
+ *   v2: the OSD rows are copied into ctx (cached) with word loads, the live view is read one word per
+ *   pixel pair, and the row is built in ctx + ROWBUF and copied to the strip as words.
  *   (60) groups left   (56..59) R G B -   (52) Y1   (48) db   (44) dg   (40) dr
  *   (36) x mod 9   (32) x / 9   (28) x   (24) plane 0 row   (20) plane 2 row   (16) plane 1 row
  *   (12) live-view pointer   (8) ctx   (4) dst   (0) out ret PC
  * ========================================================================== */
 	.balign	2
 render_row:
-	mov	a0,(4,sp)
+	mov	a0,(64,sp)                   /* the strip row (uncached) */
 	mov	a1,(8,sp)
+	mov	a1,a0
+	add	ROWBUF,a0
+	mov	a0,(4,sp)                    /* dst: the cached row buffer */
 	mov	d0,d1
 	mov	LV_PITCH,d2
 	mul	d2,d1
@@ -317,21 +345,9 @@ render_row:
 	add	d0,d1
 	mov	OSD_PITCH,d2
 	mul	d2,d1                        /* d1 = sy * 896 */
-	mov	(CTX_P1,a1),d0
-	cmp	0,d0
-	beq	1f
-	add	d1,d0
-1:	mov	d0,(16,sp)
-	mov	(CTX_P2,a1),d0
-	cmp	0,d0
-	beq	1f
-	add	d1,d0
-1:	mov	d0,(20,sp)
-	mov	(CTX_P0,a1),d0
-	cmp	0,d0
-	beq	1f
-	add	d1,d0
-1:	mov	d0,(24,sp)
+	ROWCOPY	CTX_P1, OB1, 16
+	ROWCOPY	CTX_P2, OB2, 20
+	ROWCOPY	CTX_P0, OB0, 24
 	clr	d0
 	mov	d0,(28,sp)
 	mov	d0,(32,sp)
@@ -340,9 +356,20 @@ render_row:
 	mov	d0,(60,sp)
 .Lgroup:
 	mov	(12,sp),a2
-	movbu	(1,a2),d0
+	mov	(a2),d3                      /* one uncached word: Y0 Cb Y1 Cr */
+	mov	d3,d0
+	lsr	16,d0
+	and	255,d0
+	mov	d0,(52,sp)                   /* Y1 */
+	mov	d3,d0
+	and	255,d0
+	mov	d0,(68,sp)                   /* Y0 */
+	mov	d3,d0
+	lsr	8,d0
+	and	255,d0
 	add	-128,d0                      /* u */
-	movbu	(3,a2),d1
+	mov	d3,d1
+	lsr	24,d1
 	add	-128,d1                      /* v */
 	mov	91881,d2
 	mul	d1,d2
@@ -359,9 +386,7 @@ render_row:
 	add	d3,d2
 	asr	16,d2
 	mov	d2,(44,sp)                   /* dg */
-	movbu	(2,a2),d0
-	mov	d0,(52,sp)                   /* Y1 */
-	movbu	(0,a2),d0                    /* Y0 */
+	mov	(68,sp),d0                   /* Y0 */
 	add	4,a2
 	mov	a2,(12,sp)
 	mov	sp,a3
@@ -373,7 +398,23 @@ render_row:
 	add	-1,d0
 	mov	d0,(60,sp)
 	bne	.Lgroup
-	ret	[d2,d3,a2,a3],0x50
+	mov	(8,sp),a0                    /* the row buffer -> the strip, 540 words */
+	add	ROWBUF,a0
+	mov	(64,sp),a1
+	mov	540,d0
+	call	copy_words,[],4
+	ret	[d2,d3,a2,a3],0x5c
+
+/* copy_words — a0 = source, a1 = destination, d0 = word count (> 0); uses d1 */
+	.balign	2
+copy_words:
+1:	mov	(a0),d1
+	mov	d1,(a1)
+	add	4,a0
+	add	4,a1
+	add	-1,d0
+	bne	1b
+	ret	[],4
 
 /* ==========================================================================
  * pixel — d0 = Y, a3 = render_row's sp. RGB from Y + (dr, dg, db), clamped; the planes 1, 2, 0
@@ -509,7 +550,6 @@ bmp_header:                              /* 'BM', 1,036,854 B, data at 54; 720 x
 	.byte	0x00,0x00,0xd0,0x02,0x00,0x00,0xe0,0x01,0x00,0x00,0x01,0x00,0x18,0x00,0x00,0x00
 	.byte	0x00,0x00,0x00,0xd2,0x0f,0x00,0x13,0x0b,0x00,0x00,0x13,0x0b,0x00,0x00,0x00,0x00
 	.byte	0x00,0x00,0x00,0x00,0x00,0x00
-alpha_lut:                               /* round(a5 * 255 / 31), capped at 255, a5 = 0..63 */
+alpha_lut:                               /* round(a5 * 255 / 31), a5 = 0..31 (larger a5 clamp to 31) */
 	.byte	0,8,16,25,33,41,49,58,66,74,82,90,99,107,115,123
 	.byte	132,140,148,156,165,173,181,189,197,206,214,222,230,239,247,255
-	.fill	32,1,255

@@ -30,7 +30,7 @@ printf '\t.am33_2\n' | cat - cc_profiles/shot_try.s > "$O/shot_try_arch.s"
   --defsym SCHEAP_PHYALLOC=0x60023452 --defsym SCHEAP_PHYFREE=0x60023491 \
   --defsym FILEIF_FOPEN=0x6058c531 --defsym FILEIF_FWRITE=0x6058c5b7 \
   --defsym FILEIF_FCLOSE=0x6058c53a --defsym FILEIF_FSIZE=0x6058ce3b \
-  --defsym SETTING_GET=0x602d6bc4 --defsym AP_POST=0x605f63d0 \
+  --defsym SETTING_GET=0x602d6bc4 --defsym AP_POST=0x605f63d0 --defsym KEY_STATE=0x60188537 \
   "$O/shot_try.o" "$O/shot_bmp.o" -o "$O/cave.elf"
 "$MN/mn10300-elf-objcopy.exe" -O binary "$O/cave.elf" "$O/cave.bin"
 "$MN/mn10300-elf-nm.exe" "$O/cave.elf" > "$O/cave.sym"

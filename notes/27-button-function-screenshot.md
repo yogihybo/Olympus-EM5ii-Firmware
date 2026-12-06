@@ -314,6 +314,13 @@ as usual), press Fn2 in live view, again on the colour wheel, and once with Fn2 
   plane 0's palette size.
 - **Session robustness:** run memloads with `--wait 8 --idle 2.0` (status lines can arrive late when the card is
   busy).
+- **v2 built (2026-12-06):** `shot_bmp` is now a wrapper that reserves 5,864 B of stack (RGBA tables, three
+  800-B OSD row copies, a 2,160-B output row) and calls the core; one heap buffer (the strip) instead of two.
+  Live view one word per pixel pair; each OSD row copied with 200 word loads; the row copied to the strip as
+  540 words: about 1,500 uncached accesses per row instead of 7,000–8,000. Alpha table 32 entries (a5 > 31
+  clamps to 31, same values). `shot_try` checks `0x60188537(0x1209) == 0` (Fn2 still held) before a shot.
+  Cave build 1,392 B (27 B spare). Emulator: 11/11 and `--cave` 17/17, BMP still byte-identical; a queued
+  press (key released) takes no shot. Staged in `cc_profiles/build/sd_ram_test_shot` (target `37b53bc9e6e29eed…`).
 
 ## 7. Things learned on the way
 

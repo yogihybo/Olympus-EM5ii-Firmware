@@ -32,7 +32,7 @@ const CODE = fs.readFileSync(B(CAVE ? 'cave_entry.bin' : 'shot.bin'));
 const CAVE_BASE = 0x6064a680, IMG_BASE = 0x60600000, IMG_SIZE = 0x00100000;
 const caveSym = CAVE ? readSym('cave.sym') : null;
 const CAVE_CODE = CAVE ? fs.readFileSync(B('cave.bin')) : null;
-const AP_POST = 0x605f63d0, SETTING_GET = 0x602d6bc4;
+const AP_POST = 0x605f63d0, SETTING_GET = 0x602d6bc4, KEY_STATE = 0x60188537;
 const FW = { PHYALLOC: 0x60023452, PHYFREE: 0x60023491, FOPEN: 0x6058c531, FWRITE: 0x6058c5b7,
   FCLOSE: 0x6058c53a, FSIZE: 0x6058ce3b };
 const LV_A = 0xbe47d3c0, PAL = 0x618c5600, GPI = 0x615e8500;
@@ -200,48 +200,51 @@ check('81 writes: the 54-byte header, then 80 strips of 12,960 B', r.writes === 
 let diff = -1;
 for (let i = 0; i < ref.length; i++) if (r.out[i] !== ref[i]) { diff = i; break; }
 check('BMP identical to the reference implementation (1,036,854 B)', diff === -1 && r.out.length === ref.length, diff >= 0 ? `first difference at byte ${diff}` : '');
-check('both buffers (12,960 B and 2,048 B) allocated and freed', r.allocs.length === 2 && r.allocs[0][1] === 12960 && r.allocs[1][1] === 2048 && r.freed.length === 2 && r.allocs.every(([a]) => r.freed.includes(a)));
+check('one heap buffer (the 12,960-B strip) allocated and freed; tables and row copies on the stack', r.allocs.length === 1 && r.allocs[0][1] === 12960 && r.freed.length === 1 && r.freed[0] === r.allocs[0][0]);
 check('live view, palettes, GPI state and all six OSD buffers unchanged', r.untouched);
 if (pngOut) { png(pngOut, r.out); console.log(`  wrote ${pngOut}`); }
 
 const ex = new Set(Array.from({ length: 11 }, (_, i) => `C:\\SHOT${String(i).padStart(4, '0')}.BMP`));
 const rn = run({ existing: ex, writeShortAt: 0 });
 check('names 0000..0010 taken: opens SHOT0011 (digit carry), probes 12 names', rn.opened[0]?.[0] === 'C:\\SHOT0011.BMP' && rn.probes.length === 12, JSON.stringify([rn.opened, rn.probes.length]));
-check('header write short: result 5, file closed, both buffers freed', rn.result === 5 && rn.closed === 1 && rn.freed.length === 2 && rn.regsOk);
+check('header write short: result 5, file closed, the buffer freed', rn.result === 5 && rn.closed === 1 && rn.freed.length === 1 && rn.regsOk);
 const r1 = run({ allocFail: 1 });
 check('strip buffer allocation fails: result 1, no file opened', r1.result === 1 && r1.opened.length === 0 && r1.regsOk);
-const r2 = run({ allocFail: 2 });
-check('palette buffer allocation fails: result 2, the first buffer freed', r2.result === 2 && r2.freed.length === 1 && r2.opened.length === 0 && r2.regsOk);
 const r4 = run({ fopenFail: true });
-check('fopen fails: result 4, nothing written, both buffers freed', r4.result === 4 && r4.writes === 0 && r4.freed.length === 2 && r4.regsOk);
+check('fopen fails: result 4, nothing written, the buffer freed', r4.result === 4 && r4.writes === 0 && r4.freed.length === 1 && r4.regsOk);
 const r6 = run({ writeShortAt: 1 });
-check('first strip write short: result 6, file closed, both buffers freed', r6.result === 6 && r6.closed === 1 && r6.freed.length === 2 && r6.regsOk);
+check('first strip write short: result 6, file closed, the buffer freed', r6.result === 6 && r6.closed === 1 && r6.freed.length === 1 && r6.regsOk);
 
 if (CAVE) {
   // shot_try: entered from hls_exit with d0 = event, a2 = the HLS out pointer; ends at AP_POST
-  function tryRun(event, fn2) {
+  function tryRun(event, fn2, held = true) {
     setup(null);
     const SP = 0x61a00000;
     C.resetCpu(50000);
     C.R[C.SP] = SP | 0; C.R[C.PC] = caveSym.shot_try | 0;
     C.R[D0] = event | 0; C.R[A2] = 0x615dee30 | 0; C.R[D2] = 0x22334455 | 0; C.R[D3] = 0x55667788 | 0; C.R[A3] = 0x9abcdef0 | 0;
     let shots = 0, fault = null, steps = 0;
-    const gets = [];
+    const gets = [], keys = [];
     while ((C.R[C.PC] >>> 0) !== AP_POST) {
       const pc = C.R[C.PC] >>> 0;
       if (pc === SETTING_GET) { gets.push(C.R[D0] >>> 0); C.R[D0] = fn2; simRet(0, 4); continue; }
+      if (pc === KEY_STATE) { keys.push(C.R[D0] >>> 0); C.R[D0] = held ? 0 : 1; simRet(0xe0, 24); continue; }
       if (pc === caveSym.shot_bmp) { shots++; C.R[D0] = 0; simRet(0xf0, 0x40); continue; }
       try { C.step(); } catch (e) { fault = e.message; break; }
       if (++steps > 10000) { fault = 'step limit'; break; }
     }
     const kept = (C.R[D0] >>> 0) === (event >>> 0) && (C.R[A2] >>> 0) === 0x615dee30 && (C.R[C.SP] >>> 0) === SP &&
       (C.R[D2] >>> 0) === 0x22334455 && (C.R[D3] >>> 0) === 0x55667788 && (C.R[A3] >>> 0) === 0x9abcdef0;
-    return { fault, shots, gets, kept };
+    return { fault, shots, gets, keys, kept };
   }
   const a = tryRun(0x02001209, 0x7d0);
   check('shot_try: Fn2 press with Fn2 = Off reads setting 0x31 once and calls shot_bmp once',
     a.fault === null && a.shots === 1 && a.gets.join() === '49', JSON.stringify(a));
   check('shot_try: then reaches AP_POST with d0 (event), a2, d2, d3, a3 and sp unchanged', a.kept);
+  check('shot_try: Fn2 held is checked with key code 0x1209', a.keys.join() === String(0x1209));
+  const q = tryRun(0x02001209, 0x7d0, false);
+  check('shot_try: a queued Fn2 press (key no longer held): no screenshot, everything unchanged',
+    q.fault === null && q.shots === 0 && q.keys.length === 1 && q.kept);
   const b = tryRun(0x02001209, 0x8c7);
   check('shot_try: Fn2 press with Fn2 = AEL/AFL: no screenshot, everything unchanged',
     b.fault === null && b.shots === 0 && b.gets.length === 1 && b.kept);

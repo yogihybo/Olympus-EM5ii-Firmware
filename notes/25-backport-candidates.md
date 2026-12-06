@@ -168,6 +168,18 @@ Every address must be found again in our 4.1. The user's picks are the three bel
   listed wherever Preview is, so no rule patch) that saves a PPM of the live view. For us: check that `0x3BF` is
   equally free in our button tables; the same entry could also cycle looks. We already have screenshots over Wi-Fi
   (`osd_screenshot.py`).
+  - **Fit check (2026-12-06, static).** *Space:* fits. Only two reclaimed help strings are used; loads 1–3 have
+    ≈37 KB more of the same kind. *Writer:* tiny. The U_SHELL `memdump` handler `0x6058a26a` (`[d2,a2,a3],44`)
+    takes `d0 = argc`, `a0 = argv` (`{"memdump", NAME, ADR hex, LEN dec}`), parses them, allocates its own
+    buffers and writes through the file server `0x6058202f`. Our code would call it three times with argv
+    built on the stack (no image-RAM stores): OSD planes `0xbfcec800` + `3225600`, palettes `0x618c5600`
+    + `2048`, GPI state `0x615e8500` + `512`. `osd_screenshot.py` already turns those into a PNG. About 100–150 B.
+    Live view is not included (its buffer address is not known on our body; fenykl's img1/img2 research is
+    the lead). *Trigger:* the real work. `0x3BF` appears in many 8-byte rule records next to `0x3BE`/`0x3C0`
+    (`0x6037696c` onward, about 240 hits), the same shape as fenykl's remap tables. Still to find: our Fn
+    settings' store lists and label tables (copied with `0x3BF` appended into a cave, pointers edited in
+    flash), and the press dispatch for one hook. Still to check: that `memdump` is safe from the
+    button task's context.
 - Also there, not picked: extra Picture Mode entries (`pmode.md`), pre-capture (`precap.md`), own image-DSP
   programs with a Python assembler/emulator (`dsp.md`), R/B swap for IR.
 

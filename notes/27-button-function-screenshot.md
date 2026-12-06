@@ -383,6 +383,11 @@ format. Fixed: img2 is used only when it points at one of the three live-view fr
 `0xbec663c0`), else img1 (the wheel screen gets live view again, without the ring). Cave 1,396 B; `--cave` 15/15 on
 both captures and on a copy with img2 at a non-frame address (img1 used).
 
+**Wheel-screen fix on the camera (2026-12-06): PASS.** 24/24, D1–D12 = L6g. `SHOT0027`–`0031`: menu (gears
+background), live view, the colour-wheel screen ("06: Reala Ace", labels, clean live view; the ring itself is still
+parked), Super Control Panel ("Reala Ace"), playback INFO; icons correct throughout. Screenshots are complete for
+every screen tried except the wheel's ring.
+
 ## 7. Things learned on the way
 
 - U_SHELL cannot print memory: the system shell's `mdump4` / `mem_get*` (help text `0x6009f288`, group

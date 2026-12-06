@@ -22,7 +22,7 @@ const args = process.argv.slice(2);
 const pngOut = args.includes('--png') ? args[args.indexOf('--png') + 1] : null;
 const CAVE = args.includes('--cave');
 const SRC = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--png')
-  ?? path.join(ROOT, 'firmware/lv_test_20261206/s5');
+  ?? path.join(ROOT, 'firmware/drv_20261206/lv');
 
 const B = (f) => path.join(ROOT, 'cc_profiles/build/shot', f);
 const readSym = (f) => Object.fromEntries(fs.readFileSync(B(f), 'utf8').trim().split('\n')
@@ -42,9 +42,12 @@ const PLANES = { '2': 0xbfcec800, '3': 0xbfd6fc00, '4': 0xbfdf3000, '5': 0xbfe76
 const RAM_BASE = 0x61500000, RAM_SIZE = 0x01000000, VR_BASE = 0xbe000000, VR_SIZE = 0x02000000;
 const HEAP = 0x61c00000, SP0 = 0x61a00000;
 
-const read = (n) => fs.readFileSync(path.join(SRC, n));
-const cap = { L: read('L'), M: read('M'), P: read('P'), S: read('S') };
-for (const k of Object.keys(PLANES)) cap[k] = read(k);
+const read = (n, dir = SRC) => fs.existsSync(path.join(dir, n)) ? fs.readFileSync(path.join(dir, n)) : null;
+const FILL = path.join(ROOT, 'firmware/drv_20261206/lv');      // frames missing from a capture: stand-ins
+const cap = {};
+for (const n of ['J', 'K', 'P', 'S', 'L', 'M', 'N', 'O', 'Q', 'R', ...Object.keys(PLANES)]) cap[n] = read(n) ?? read(n, FILL);
+const FRAMES = { 0xbe47d3c0: ['L', 'M'], 0xbe871bc0: ['N', 'O'], 0xbec663c0: ['Q', 'R'] };
+const frame = (a) => FRAMES[a] && cap[FRAMES[a][0]] && cap[FRAMES[a][1]] ? Buffer.concat([cap[FRAMES[a][0]], cap[FRAMES[a][1]]]) : Buffer.alloc(1843200);
 
 const results = [];
 function check(name, ok, detail = '') {
@@ -56,16 +59,20 @@ function setup(state) {
   M.initMemory(128 << 20);
   const ramOff = M.DRAM_OFF + 0x1500000, vrOff = M.DRAM_OFF + 0x3000000;
   M.addRegion({ name: 'ram', base: RAM_BASE, size: RAM_SIZE, kind: M.K_RAM, off: ramOff });
+  M.addRegion({ name: 'ram_u', base: RAM_BASE + 0x40000000, size: RAM_SIZE, kind: M.K_RAM, off: ramOff });
   M.addRegion({ name: 'vram', base: VR_BASE, size: VR_SIZE, kind: M.K_RAM, off: vrOff });
   const imgOff = M.DRAM_OFF + 0x5100000;
   M.addRegion({ name: 'img', base: IMG_BASE, size: IMG_SIZE, kind: M.K_ROM, off: imgOff });
   M.markDirty(ramOff, RAM_SIZE); M.markDirty(vrOff, VR_SIZE); M.markDirty(imgOff, IMG_SIZE);
   const to = (a) => (a >>> 0) >= VR_BASE ? vrOff + (a - VR_BASE)
+    : (a >>> 0) >= RAM_BASE + 0x40000000 ? ramOff + (a - RAM_BASE - 0x40000000)
     : (a >>> 0) < RAM_BASE ? imgOff + (a - IMG_BASE) : ramOff + (a - RAM_BASE);
   const put = (a, b) => M.U8.set(b, to(a));
   put(0x61f00000, CODE);
   if (CAVE) { put(CAVE_BASE, CAVE_CODE); put(trySym.shot_try, TRY_CODE); }
-  put(LV_A, Buffer.concat([cap.L, cap.M]));
+  for (const a of Object.keys(FRAMES)) put(Number(a), frame(Number(a)));
+  put(0xa1c1cd00, cap.J);
+  put(0xa1c1ab00, cap.K);
   put(PAL, cap.P);
   const s = Buffer.from(cap.S);
   if (state) state(s);
@@ -89,7 +96,7 @@ const cstr = (a) => { let s = ''; for (let i = 0; i < 64; i++) { const c = M.ld8
 function run({ existing = new Set(), allocFail = 0, fopenFail = false, writeShortAt = -1, state = null } = {}) {
   const mem = setup(state);
   const snapshot = (a, n) => mem.slice(a, n);
-  const watch = [[LV_A, 1843200], [PAL, 2048], [GPI, 512], ...Object.values(PLANES).map((a) => [a, 537600])];
+  const watch = [[LV_A, 1843200 * 3], [PAL, 2048], [GPI, 512], [0xa1c1ab00, 256], [0xa1c1cd00, 256], ...Object.values(PLANES).map((a) => [a, 537600])];
   const before = watch.map(([a, n]) => snapshot(a, n));
   C.resetCpu(50000);
   C.R[C.SP] = SP0 | 0;
@@ -143,10 +150,15 @@ function palTable(off, count) {
   return t;
 }
 function reference(S) {
-  const front = S[0x5c] & 1, hide = S.readUInt16LE(0x78);
+  const hide = S.readUInt16LE(0x78), K = cap.K, en = cap.J.readUInt32LE(8);
+  const byAddr = Object.fromEntries(Object.entries(PLANES).map(([n, a]) => [a, n]));
+  const shown = { 2: K.readUInt32LE(0x70), 1: K.readUInt32LE(0x74), 0: K.readUInt32LE(0x78) };
   const planes = [[1, 0x0001, palTable(0x535, 32)], [2, 0x0010, palTable(0x135, 256)], [0, 0x0100, palTable(0x5b5, 32)]]
-    .map(([p, bit, tab]) => [hide & bit ? null : cap[String({ 2: 2, 1: 4, 0: 6 }[p] + front)], tab]);
-  const lv = Buffer.concat([cap.L, cap.M]);
+    .map(([p, bit, tab]) => [hide & bit || !shown[p] ? null : cap[byAddr[shown[p]]], tab]);
+  let lvA = en & 0x10 ? K.readUInt32LE(0x54) : K.readUInt32LE(0x50);
+  if (!lvA) lvA = LV_A;
+  const lv = frame(lvA);
+  console.log(`  reference: layers 0x${en.toString(16)}, live view 0x${lvA.toString(16)}, OSD ${[2, 1, 0].map((p) => byAddr[shown[p]]).join('/')}`);
   const hdr = Buffer.from('424d36d20f000000000036000000280000' + '00d0020000e0010000010018000000000000d20f00130b0000130b00000000000000000000', 'hex');
   const img = Buffer.alloc(720 * 480 * 3);
   const div255 = (t) => (t + 1 + (t >> 8)) >> 8;

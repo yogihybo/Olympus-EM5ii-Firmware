@@ -33,6 +33,10 @@
 	.equ	CTX_P1,      1280
 	.equ	CTX_P2,      1284
 	.equ	CTX_P0,      1288
+	.equ	CTX_LV,      1292            /* live-view base for this shot */
+	.equ	DRV_IMG,     0xa1c1ab50      /* driver copies: img1, img2 (+4) addresses */
+	.equ	DRV_OSD,     0xa1c1ab70      /* driver copies: shown OSD buffers of planes 2, 1, 0 */
+	.equ	DRV_LAYER_EN, 0xa1c1cd08     /* layer enable copy: 0x20 img1, 0x10 img2 (0x27 live view, 0x37 menu) */
 	.equ	OB1,         1296            /* plane 1 row copy (800 B, cached) */
 	.equ	OB2,         2096            /* plane 2 row copy */
 	.equ	OB0,         2896            /* plane 0 row copy */
@@ -84,39 +88,41 @@ shot_core:
 	mov	32,d0
 	call	pal_conv,[d2,d3,a2,a3],0x10
 
-	/* plane bases from the GPI state: front buffer, hidden planes -> 0 */
+	/* v3: what the display shows (driver copies, camera 2026-12-06; the GPI byte +0x5c is the buffer being
+	   drawn): OSD planes 2/1/0 at DRV_OSD +0/+4/+8, hidden planes (GPI hide mask) -> 0; live view from img2
+	   when the layer word enables it (menus: their background), else img1; frame A if both are 0 */
 	mov	GPI_STATE,a2
-	movbu	(0x5c,a2),d2
-	and	1,d2                         /* d2 = front */
-	movhu	(0x78,a2),d3                 /* d3 = hide mask */
+	movhu	(0x78,a2),d3                 /* hide mask */
+	mov	DRV_OSD,a2
 	mov	(8,sp),a1
-	mov	P1B0,d0
-	cmp	0,d2
-	beq	1f
-	mov	P1B1,d0
-1:	mov	d3,d1
+	mov	(4,a2),d0                    /* plane 1 */
+	mov	d3,d1
 	and	0x0001,d1
-	beq	2f
-	clr	d0
-2:	mov	d0,(CTX_P1,a1)
-	mov	P2B0,d0
-	cmp	0,d2
 	beq	1f
-	mov	P2B1,d0
-1:	mov	d3,d1
+	clr	d0
+1:	mov	d0,(CTX_P1,a1)
+	mov	(0,a2),d0                    /* plane 2 */
+	mov	d3,d1
 	and	0x0010,d1
-	beq	2f
-	clr	d0
-2:	mov	d0,(CTX_P2,a1)
-	mov	P0B0,d0
-	cmp	0,d2
 	beq	1f
-	mov	P0B1,d0
-1:	mov	d3,d1
-	and	0x0100,d1
-	beq	2f
 	clr	d0
-2:	mov	d0,(CTX_P0,a1)
+1:	mov	d0,(CTX_P2,a1)
+	mov	(8,a2),d0                    /* plane 0 */
+	mov	d3,d1
+	and	0x0100,d1
+	beq	1f
+	clr	d0
+1:	mov	d0,(CTX_P0,a1)
+	mov	(DRV_LAYER_EN),d1
+	mov	DRV_IMG,a2
+	mov	(0,a2),d0                    /* img1 */
+	and	0x10,d1
+	beq	1f
+	mov	(4,a2),d0                    /* img2 is on: take it */
+1:	cmp	0,d0
+	bne	2f
+	mov	LV_A,d0
+2:	mov	d0,(CTX_LV,a1)
 
 	/* name: first SHOTnnnn.BMP that does not exist */
 	mov	shot_name,a0
@@ -338,7 +344,8 @@ render_row:
 	mov	d0,d1
 	mov	LV_PITCH,d2
 	mul	d2,d1
-	add	LV_A,d1
+	mov	(CTX_LV,a1),d2
+	add	d2,d1
 	mov	d1,(12,sp)
 	mov	d0,d1                        /* sy = y + y/4 */
 	lsr	2,d1

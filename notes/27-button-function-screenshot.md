@@ -356,6 +356,16 @@ live-view addresses are fixed). fenykl reads the buffers each layer is showing (
 menu open (it dumps `J`, `K` = `0xa1c1ab00`, and `P` with `VRAM_INFO`) to see which buffers the menu uses, then
 shot v3 reading the shown buffers instead of fixed ones.
 
+**Shown buffers (camera, 2026-12-06, two captures: live view, then a menu just opened).** The GPI byte
+`0x615e8500 + 0x5c` is the buffer being **drawn**; the driver copies at **`0xa1c1ab70/74/78`** hold the buffer
+**shown** for OSD planes 2/1/0 (live view: GPI 1, driver buffer 0 of each; menu: GPI 0, driver buffer 1). The layer
+copy `0xa1c1cd08` is `0x27` in live view (img1) and `0x37` in the menu (img2 on, at `0xbe47d3c0`: the menu's
+background); img1 at `0xa1c1ab50` was frame B `0xbe871bc0`. `SHOT0012` used the drawn buffer: wrong OSD.
+**Shot v3:** OSD planes from the driver words (GPI hide mask kept), live view from img2 when the layer word enables
+it, else img1 (frame A if both are 0). 1,328 B. Emulator `--cave` 15/15 on both captures (the menu one renders the
+whole Custom Menu B with its help pop-up). `osd_screenshot.py --capture` now dumps `J K P S` first with many
+retries. Restaged `sd_ram_test_shot2` (12 blocks, same addresses).
+
 ## 7. Things learned on the way
 
 - U_SHELL cannot print memory: the system shell's `mdump4` / `mem_get*` (help text `0x6009f288`, group

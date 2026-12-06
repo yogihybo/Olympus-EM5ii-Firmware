@@ -159,7 +159,8 @@ function reference(S) {
   const shown = { 2: K.readUInt32LE(0x70), 1: K.readUInt32LE(0x74), 0: K.readUInt32LE(0x78) };
   const planes = [[1, 0x0001, palTable(0x535, 32)], [2, 0x0010, palTable(0x135, 256)], [0, 0x0100, palTable(0x5b5, 32, 32)]]
     .map(([p, bit, tab]) => [hide & bit || !shown[p] ? null : cap[byAddr[shown[p]]], tab]);
-  let lvA = en & 0x10 ? K.readUInt32LE(0x54) : K.readUInt32LE(0x50);
+  const img2 = K.readUInt32LE(0x54);
+  let lvA = en & 0x10 && [0xbe47d3c0, 0xbe871bc0, 0xbec663c0].includes(img2) ? img2 : K.readUInt32LE(0x50);
   if (!lvA) lvA = LV_A;
   const lv = frame(lvA);
   console.log(`  reference: layers 0x${en.toString(16)}, live view 0x${lvA.toString(16)}, OSD ${[2, 1, 0].map((p) => byAddr[shown[p]]).join('/')}`);

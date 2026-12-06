@@ -134,7 +134,14 @@ shot_core:
 	mov	(0,a2),d0                    /* img1 */
 	and	0x10,d1
 	beq	1f
-	mov	(4,a2),d0                    /* img2 is on: take it */
+	mov	(4,a2),d1                    /* img2 is on: take it only if it is a live-view frame (menus; */
+	cmp	LV_A,d1                      /* the colour wheel's img2 holds its own image, another format) */
+	beq	3f
+	cmp	LV_A+0x3f4800,d1
+	beq	3f
+	cmp	LV_A+0x7e9000,d1
+	bne	1f
+3:	mov	d1,d0
 1:	cmp	0,d0
 	bne	2f
 	mov	LV_A,d0

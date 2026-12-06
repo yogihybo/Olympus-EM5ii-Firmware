@@ -376,6 +376,13 @@ indices 32–36. Plane 0 has **64 entries**: 0–31 at `+0x5b5` (index 31 clear)
 `+0x635`, whose fourth byte is 0 but which are shown opaque. `osd_screenshot.py`, `shot_bmp.s` (TAB0 64 entries,
 context 5,984 B, cave 1,372 B) and the emulator reference fixed; `--cave` 15/15 on both captures; the icons render.
 
+**Palette fix on the camera (2026-12-06): PASS.** 24/24, D1–D12 = L6g. `SHOT0019`–`0026`: battery and Wi-Fi icons
+correct in every shot; live view, menu, playback INFO, Super Control Panel and Live Control (look name) correct. The
+two colour-wheel shots had a striped picture area: there img2 is on but holds the wheel's own image in another
+format. Fixed: img2 is used only when it points at one of the three live-view frames (`0xbe47d3c0`, `0xbe871bc0`,
+`0xbec663c0`), else img1 (the wheel screen gets live view again, without the ring). Cave 1,396 B; `--cave` 15/15 on
+both captures and on a copy with img2 at a non-frame address (img1 used).
+
 ## 7. Things learned on the way
 
 - U_SHELL cannot print memory: the system shell's `mdump4` / `mem_get*` (help text `0x6009f288`, group

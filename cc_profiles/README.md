@@ -29,6 +29,7 @@ Prerequisites are listed in [docs/TECHNICAL.md › Prerequisites](../docs/TECHNI
 | `verify_updater.mjs` | Runs the camera's own updater check on an update file |
 | `make_ram_test_files.py` | Stages zero-flash RAM test files for the SD card |
 | `probe_pbcaller.s`, `make_pb_probe.py`, `verify_pb_probe.mjs` | RAM-only probe (never flashed) that shows a label's caller chain on screen; found the playback look-name site (notes/26) |
+| `shot_bmp.s`, `shot_bmp_test.s`, `build_shot.sh`, `verify_shot_bmp.mjs` | Screenshot to `SHOTnnnn.BMP` (live view + OSD), not yet in the flash build; emulator check over real camera memory (notes/27) |
 | `ushell.py` | Guarded client for the camera's Wi-Fi debug shell |
 | `osd_screenshot.py` | Screenshots over Wi-Fi: dumps the OSD and live-view frames (`--capture`) and decodes them into PNGs |
 | `find_lv_frames.py` | Finds live-view frames (YCbCr 4:2:2, 3,840 B rows) in a memory scan; found the frame addresses (notes/25) |

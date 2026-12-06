@@ -1,0 +1,208 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: Apache-2.0
+// Emulator checks for shot_bmp.s (notes/27 §6): run the routine in om-emu over real camera memory
+// (a 16-dump capture: live-view frame A, the three OSD planes, palettes, GPI state), with
+// scheap_phyalloc / fileif_* simulated, and compare the BMP byte for byte with a reference
+// implementation of the same algorithm. Also: the name probe, the failure paths, and that the routine
+// writes nothing outside its own buffers and stack.
+//   node cc_profiles/verify_shot_bmp.mjs [capture dir] [--png out.png]
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { fileURLToPath } from 'node:url';
+import * as M from '../om-emu/emu/src/core/mem.mjs';
+import * as C from '../om-emu/emu/src/core/cpu.mjs';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const D0 = C.D0, D1 = C.D0 + 1, D2 = C.D0 + 2, D3 = C.D0 + 3;
+const A0 = C.A0, A1 = C.A0 + 1, A2 = C.A0 + 2, A3 = C.A0 + 3;
+const args = process.argv.slice(2);
+const pngOut = args.includes('--png') ? args[args.indexOf('--png') + 1] : null;
+const SRC = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--png')
+  ?? path.join(ROOT, 'firmware/lv_test_20261206/s5');
+
+const sym = Object.fromEntries(fs.readFileSync(path.join(ROOT, 'cc_profiles/build/shot/shot.sym'), 'utf8')
+  .trim().split('\n').map((l) => l.trim().split(/\s+/)).map(([a, , n]) => [n, parseInt(a, 16)]));
+const CODE = fs.readFileSync(path.join(ROOT, 'cc_profiles/build/shot/shot.bin'));
+const FW = { PHYALLOC: 0x60023452, PHYFREE: 0x60023491, FOPEN: 0x6058c531, FWRITE: 0x6058c5b7,
+  FCLOSE: 0x6058c53a, FSIZE: 0x6058ce3b };
+const LV_A = 0xbe47d3c0, PAL = 0x618c5600, GPI = 0x615e8500;
+const PLANES = { '2': 0xbfcec800, '3': 0xbfd6fc00, '4': 0xbfdf3000, '5': 0xbfe76400, '6': 0xbfef9800, '7': 0xbff7cc00 };
+const RAM_BASE = 0x61500000, RAM_SIZE = 0x01000000, VR_BASE = 0xbe000000, VR_SIZE = 0x02000000;
+const HEAP = 0x61c00000, SP0 = 0x61a00000;
+
+const read = (n) => fs.readFileSync(path.join(SRC, n));
+const cap = { L: read('L'), M: read('M'), P: read('P'), S: read('S') };
+for (const k of Object.keys(PLANES)) cap[k] = read(k);
+
+const results = [];
+function check(name, ok, detail = '') {
+  results.push(!!ok);
+  console.log(`  [${ok ? '\x1b[32mPASS' : '\x1b[31mFAIL'}\x1b[0m] ${name}${detail ? ' ' + detail : ''}`);
+}
+
+function setup(state) {
+  M.initMemory(128 << 20);
+  const ramOff = M.DRAM_OFF + 0x1500000, vrOff = M.DRAM_OFF + 0x3000000;
+  M.addRegion({ name: 'ram', base: RAM_BASE, size: RAM_SIZE, kind: M.K_RAM, off: ramOff });
+  M.addRegion({ name: 'vram', base: VR_BASE, size: VR_SIZE, kind: M.K_RAM, off: vrOff });
+  M.markDirty(ramOff, RAM_SIZE); M.markDirty(vrOff, VR_SIZE);
+  const to = (a) => (a >>> 0) >= VR_BASE ? vrOff + (a - VR_BASE) : ramOff + (a - RAM_BASE);
+  const put = (a, b) => M.U8.set(b, to(a));
+  put(0x61f00000, CODE);
+  put(LV_A, Buffer.concat([cap.L, cap.M]));
+  put(PAL, cap.P);
+  const s = Buffer.from(cap.S);
+  if (state) state(s);
+  put(GPI, s);
+  for (const [k, a] of Object.entries(PLANES)) put(a, cap[k]);
+  return { to, slice: (a, n) => Buffer.from(M.U8.subarray(to(a), to(a) + n)) };
+}
+
+function simRet(mask, frame) {
+  const sp = C.R[C.SP] >>> 0;
+  let off = frame;
+  for (const [bit, reg] of [[0x80, D2], [0x40, D3], [0x20, A2], [0x10, A3]]) {
+    if (mask & bit) { off -= 4; C.R[reg] = M.ld32((sp + off) >>> 0); }
+  }
+  const nsp = (sp + frame) >>> 0;
+  C.R[C.PC] = M.ld32(nsp) | 0;
+  C.R[C.SP] = nsp | 0;
+}
+const cstr = (a) => { let s = ''; for (let i = 0; i < 64; i++) { const c = M.ld8((a + i) >>> 0); if (!c) break; s += String.fromCharCode(c); } return s; };
+
+function run({ existing = new Set(), allocFail = 0, fopenFail = false, writeShortAt = -1, state = null } = {}) {
+  const mem = setup(state);
+  const snapshot = (a, n) => mem.slice(a, n);
+  const watch = [[LV_A, 1843200], [PAL, 2048], [GPI, 512], ...Object.values(PLANES).map((a) => [a, 537600])];
+  const before = watch.map(([a, n]) => snapshot(a, n));
+  C.resetCpu(50000);
+  C.R[C.SP] = SP0 | 0;
+  C.R[C.PC] = sym._start | 0;
+  for (const r of [D2, D3, A2, A3]) C.R[r] = (0x11110000 + r) | 0;
+  const out = [], opened = [], probes = [], allocs = [], freed = [];
+  let heap = HEAP, fault = null, steps = 0, allocN = 0, writes = 0, closed = 0;
+  while ((C.R[C.PC] >>> 0) !== sym.shot_done) {
+    const pc = C.R[C.PC] >>> 0;
+    if (pc === FW.PHYALLOC) {
+      allocN++;
+      const n = C.R[D0] >>> 0;
+      if (allocN === allocFail || n > 16384) C.R[A0] = 0; else { C.R[A0] = heap | 0; allocs.push([heap, n]); heap += 0x10000; }
+      simRet(0, 4); continue;
+    }
+    if (pc === FW.PHYFREE) { freed.push(C.R[A0] >>> 0); simRet(0, 4); continue; }
+    if (pc === FW.FSIZE) {
+      const name = cstr(C.R[A0] >>> 0); probes.push(name);
+      C.R[D0] = existing.has(name) ? 0 : 0x0e01; simRet(0xf0, 0x2c); continue;
+    }
+    if (pc === FW.FOPEN) {
+      opened.push([cstr(C.R[A0] >>> 0), cstr(C.R[A1] >>> 0)]);
+      C.R[A0] = fopenFail ? 0 : 0x1234; simRet(0, 4); continue;
+    }
+    if (pc === FW.FWRITE) {
+      const a = C.R[A0] >>> 0, n = (C.R[D0] >>> 0) * (C.R[D1] >>> 0);
+      if ((C.R[A1] >>> 0) !== 0x1234) { fault = 'fwrite on a wrong handle'; break; }
+      out.push(mem.slice(a, n));
+      C.R[D0] = writes === writeShortAt ? n - 1 : n;
+      writes++; simRet(0xf0, 0x18); continue;
+    }
+    if (pc === FW.FCLOSE) { closed++; simRet(0xb0, 0x10); continue; }
+    try { C.step(); } catch (e) { fault = e.message; break; }
+    if (++steps > 400e6) { fault = 'step limit'; break; }
+  }
+  const regsOk = [D2, D3, A2, A3].every((r) => (C.R[r] >>> 0) === ((0x11110000 + r) >>> 0)) && (C.R[C.SP] >>> 0) === SP0;
+  const untouched = watch.every(([a, n], i) => snapshot(a, n).equals(before[i]));
+  return { fault, steps, result: C.R[D0] >>> 0, regsOk, untouched, out: Buffer.concat(out), opened, probes,
+    allocs, freed, closed, writes };
+}
+
+// ---- reference implementation (same algorithm as shot_bmp.s) ----
+const ALPHA = Array.from({ length: 64 }, (_, a) => Math.min(255, Math.round(a * 255 / 31)));
+function palTable(off, count) {
+  const t = [];
+  for (let i = 0; i < count; i++) {
+    const [r, g, b, a5] = cap.P.subarray(off + 4 * i, off + 4 * i + 4);
+    const a = (i === 0 || i === count - 1 || a5 === 0) ? 0 : ALPHA[Math.min(a5, 63)];
+    t.push([r, g, b, a]);
+  }
+  return t;
+}
+function reference(S) {
+  const front = S[0x5c] & 1, hide = S.readUInt16LE(0x78);
+  const planes = [[1, 0x0001, palTable(0x535, 32)], [2, 0x0010, palTable(0x135, 256)], [0, 0x0100, palTable(0x5b5, 32)]]
+    .map(([p, bit, tab]) => [hide & bit ? null : cap[String({ 2: 2, 1: 4, 0: 6 }[p] + front)], tab]);
+  const lv = Buffer.concat([cap.L, cap.M]);
+  const hdr = Buffer.from('424d36d20f000000000036000000280000' + '00d0020000e0010000010018000000000000d20f00130b0000130b00000000000000000000', 'hex');
+  const img = Buffer.alloc(720 * 480 * 3);
+  const div255 = (t) => (t + 1 + (t >> 8)) >> 8;
+  const clamp = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
+  for (let y = 0; y < 480; y++) {
+    const sy = y + (y >> 2), orow = (479 - y) * 2160;
+    for (let x = 0; x < 720; x++) {
+      const g = y * 3840 + (x & ~1) * 2;
+      const u = lv[g + 1] - 128, v = lv[g + 3] - 128, Y = lv[g + (x & 1 ? 2 : 0)];
+      let rgb = [clamp(Y + ((91881 * v) >> 16)), clamp(Y + ((-22554 * u - 46802 * v) >> 16)), clamp(Y + ((116130 * u) >> 16))];
+      const sx = x + Math.floor(x / 9);
+      for (const [buf, tab] of planes) {
+        if (!buf) continue;
+        const idx = buf[sy * 896 + sx];
+        const e = idx < tab.length ? tab[idx] : [255, 0, 255, 255];
+        const a = e[3];
+        if (a === 0) continue;
+        rgb = a === 255 ? e.slice(0, 3) : rgb.map((d, c) => div255(d * 255 + (e[c] - d) * a + 127));
+      }
+      img[orow + 3 * x] = rgb[2]; img[orow + 3 * x + 1] = rgb[1]; img[orow + 3 * x + 2] = rgb[0];
+    }
+  }
+  return Buffer.concat([hdr, img]);
+}
+
+function png(file, bmp) {
+  const w = 720, h = 480, raw = Buffer.alloc((w * 3 + 1) * h);
+  for (let y = 0; y < h; y++) {
+    raw[y * (w * 3 + 1)] = 0;
+    const src = 54 + (h - 1 - y) * w * 3;
+    for (let x = 0; x < w; x++) {
+      raw[y * (w * 3 + 1) + 1 + 3 * x] = bmp[src + 3 * x + 2];
+      raw[y * (w * 3 + 1) + 2 + 3 * x] = bmp[src + 3 * x + 1];
+      raw[y * (w * 3 + 1) + 3 + 3 * x] = bmp[src + 3 * x];
+    }
+  }
+  const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (b) => { let c = 0xffffffff; for (const x of b) c = crcT[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  fs.writeFileSync(file, Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]));
+}
+
+console.log(`== shot_bmp in om-emu (${path.relative(ROOT, SRC)}, ${CODE.length} B of code and tables) ==`);
+const t0 = Date.now();
+const r = run();
+const ref = reference(cap.S);
+console.log(`  (${(r.steps / 1e6).toFixed(1)} M steps, ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+check('runs to the end: result 0, registers and sp restored', r.fault === null && r.result === 0 && r.regsOk, JSON.stringify([r.fault, r.result]));
+check('one file C:\\SHOT0000.BMP opened with mode "w", closed once', r.opened.length === 1 && r.opened[0][0] === 'C:\\SHOT0000.BMP' && r.opened[0][1] === 'w' && r.closed === 1, JSON.stringify(r.opened));
+check('81 writes: the 54-byte header, then 80 strips of 12,960 B', r.writes === 81 && r.out.length === 1036854);
+let diff = -1;
+for (let i = 0; i < ref.length; i++) if (r.out[i] !== ref[i]) { diff = i; break; }
+check('BMP identical to the reference implementation (1,036,854 B)', diff === -1 && r.out.length === ref.length, diff >= 0 ? `first difference at byte ${diff}` : '');
+check('both buffers (12,960 B and 2,048 B) allocated and freed', r.allocs.length === 2 && r.allocs[0][1] === 12960 && r.allocs[1][1] === 2048 && r.freed.length === 2 && r.allocs.every(([a]) => r.freed.includes(a)));
+check('live view, palettes, GPI state and all six OSD buffers unchanged', r.untouched);
+if (pngOut) { png(pngOut, r.out); console.log(`  wrote ${pngOut}`); }
+
+const ex = new Set(Array.from({ length: 11 }, (_, i) => `C:\\SHOT${String(i).padStart(4, '0')}.BMP`));
+const rn = run({ existing: ex, writeShortAt: 0 });
+check('names 0000..0010 taken: opens SHOT0011 (digit carry), probes 12 names', rn.opened[0]?.[0] === 'C:\\SHOT0011.BMP' && rn.probes.length === 12, JSON.stringify([rn.opened, rn.probes.length]));
+check('header write short: result 5, file closed, both buffers freed', rn.result === 5 && rn.closed === 1 && rn.freed.length === 2 && rn.regsOk);
+const r1 = run({ allocFail: 1 });
+check('strip buffer allocation fails: result 1, no file opened', r1.result === 1 && r1.opened.length === 0 && r1.regsOk);
+const r2 = run({ allocFail: 2 });
+check('palette buffer allocation fails: result 2, the first buffer freed', r2.result === 2 && r2.freed.length === 1 && r2.opened.length === 0 && r2.regsOk);
+const r4 = run({ fopenFail: true });
+check('fopen fails: result 4, nothing written, both buffers freed', r4.result === 4 && r4.writes === 0 && r4.freed.length === 2 && r4.regsOk);
+const r6 = run({ writeShortAt: 1 });
+check('first strip write short: result 6, file closed, both buffers freed', r6.result === 6 && r6.closed === 1 && r6.freed.length === 2 && r6.regsOk);
+
+const pass = results.filter(Boolean).length;
+console.log(`\n${pass}/${results.length} shot_bmp checks passed`);
+process.exit(pass === results.length ? 0 : 1);

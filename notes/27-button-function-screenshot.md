@@ -1,6 +1,6 @@
 # 27 — Screenshot on a Button Function (research, 2026-12-06)
 
-**Status:** static research done, nothing built or flashed. A design for a "Screenshot" entry in the
+**Status:** static research done; the BMP writer is written and emulator-verified (§6, 12/12); nothing on the camera yet, nothing flashed. A design for a "Screenshot" entry in the
 camera's own Button Function pickers that saves the screen (live view plus the OSD) as a BMP on the card,
 following fenykl's design for the E-M10 Mark II but made with flash-time data edits and our existing
 half-press hook. The live-view and OSD capture behind it was proven on the camera over Wi-Fi the same day
@@ -35,8 +35,8 @@ not occur in our tables.** Our equivalent is **`0x3d1`**:
 - **Pair rule tables** `0x6035fd70..0x603623b4`: 2,449 `{u16 from, u16 to}` pairs (per-mode remaps of a
   button's function). Exactly one ID there is in no button's value list: `0x3d1`. It appears as `from` 79
   times like every listed ID; as `to` it maps to itself 63 times and to Off (`0x7d0`) 16 times, exactly
-  like `0x6a` and `0x92f` (63 each). That is fenykl's "listed wherever Preview is": the picker will offer
-  it in the modes where it offers those.
+  like `0x6a` and `0x92f` (63 each). `0x6a` is **"Preview"** (its name label, lang `0x5`), so this is exactly
+  fenykl's "listed wherever Preview is": the picker will offer it in the modes where it offers Preview.
 - **Per-mode list tables** `0x60355594..0x6035c7xx` (runs of 29 / 21 IDs per mode): the same ID family.
 - **No label:** no 12-byte label entry (§4) has id `0x3d1`.
 - **Code:** 18 `mov 977,dN` (977 = `0x3d1`), at `0x605647ce`, `0x6091a9c4`, `0x60b484cf`, `0x60b4ac01`,
@@ -68,7 +68,9 @@ width 2 and kind 5; the picker lists `bytes / width` values from `vals`.
 | `0x9e` | `0x603aea10` | `0x603ac536` | width 1, 3 |
 
 The 29-entry list (identical for the eight): `8c7 2c 6a 54 55 856 58 16 83f 8d8 8d9 8da 8db 3b1a 8cf 3b1c 22
-2ac 8dc 1d9 25d 92a 92b 1b5 238 92f 306 1c5 7d0`, ending with Off `0x7d0`. L-Fn's 30 adds `0x7d9` (AF Stop)
+2ac 8dc 1d9 25d 92a 92b 1b5 238 92f 306 1c5 7d0`, ending with **Off `0x7d0`** (name "Off", lang `0x5ae`). Other
+names from the English strings: `0x8c7` "AEL/AFL", `0x2c` "@A021@REC", `0x6a` "Preview", `0x92f` "Level Disp",
+`0x306` "S-OVF", `0x7d9` "AF Stop". L-Fn's 30 adds `0x7d9` (AF Stop)
 first. The arrow keys' 9: `8cf 10 81b 92a 92b 1aa 930 3b1a 58`.
 
 **Edit:** a 30-entry copy (29 + `0x3d1` after Off, as on fenykl) shared by the eight, a 31-entry copy for
@@ -165,7 +167,7 @@ dispatch.
 half-press is `0x02000100` (key `0x100`), the event our loader already catches.
 
 **Key ↔ setting.** `0x60824635` reads each button's setting with `0x602d6bc4` and returns the key event of
-the one holding function `0x2c`, which pairs them:
+the one holding function `0x2c` ("REC": which button starts movie recording), which pairs them:
 
 | setting | key event | button |
 |---|---|---|
@@ -201,7 +203,10 @@ correctly (live view and OSD line up).
 `{"memdump", NAME, ADR hex, LEN dec}`; frame `[d2,a2,a3],44`) once per file, argv built on the stack.
 About 100 B of code, but 16 files / ≈ 9 MB per shot and a PC step to view them.
 
-**Option B, BMP (chosen):** the camera writes a finished 24-bit BMP.
+**Option B, BMP (chosen, built):** the camera writes a finished 24-bit BMP.
+[`cc_profiles/shot_bmp.s`](../cc_profiles/shot_bmp.s), 1,260 B of code and tables, entry
+`call shot_bmp,[d2,d3,a2,a3],0x40` → `d0` = 0 written, 1–6 the failing step (1/2 buffer, 3 `SHOT9999` taken,
+4 `fopen`, 5 header write, 6 strip write; the file is closed and both buffers freed on every path).
 - Calls: `fileif_fopen` `0x6058c531`, `fileif_fwrite` **`0x6058c5b7`** (notes/08; same convention as
   `fread` `0x6058c6c3`: `a0` buf, `d0` size, `d1` count, `a1` fp, `[d2,d3,a2,a3],0x18`), `fileif_fclose`
   `0x6058c53a`, `fileif_fsize` `0x6058ce3b` (to skip existing names), `scheap_phyalloc` `0x60023452` /
@@ -214,8 +219,40 @@ About 100 B of code, but 16 files / ≈ 9 MB per shot and a PC step to view them
 - Cost: ≈ 600–900 B of code, ≈ 21 M instructions plus a 1 MB write: well under 2 s.
 - Why BMP: every PC and phone opens it. fenykl's PPM does not open in Windows Photos; PNG needs CRC-32,
   Adler-32 and stored deflate blocks for no gain; JPEG would need the camera's encoder.
-- Verifiable offline: run the routine in om-emu over the saved real dumps
-  (`firmware/lv_test_20261206/`) and compare the BMP with `osd_screenshot.py`'s `screenshot.png`.
+- Two buffers from `scheap_phyalloc` (it serves at most 16,384 B): the 12,960-B strip (6 rows) and a
+  2,048-B context (palettes converted to RGBA once, then the three plane row pointers). ÷255 is
+  `(t + 1 + (t >> 8)) >> 8`, exact for every blend value. Name probe: `fileif_fsize` on `C:\SHOTnnnn.BMP`,
+  an odometer on the four digits.
+- **Verified (om-emu, [`verify_shot_bmp.mjs`](../cc_profiles/verify_shot_bmp.mjs), 12/12):** run as the firmware
+  will call it, over the real colour-wheel capture (`firmware/lv_test_20261206/s5`: live view, all three OSD
+  planes with the translucent name bar and plane 0's out-of-palette block), with the allocator and file
+  calls simulated. The BMP is byte-identical to a separate reference implementation; header + 80 strips;
+  `SHOT0011` after `0000..0010` (digit carry); every failure path closes and frees; live view, palettes,
+  GPI state and all six OSD buffers unchanged; registers and `sp` restored. 36.9 M instructions per shot.
+  Built by [`build_shot.sh`](../cc_profiles/build_shot.sh) at a test address with
+  [`shot_bmp_test.s`](../cc_profiles/shot_bmp_test.s) as the entry.
+
+## 6a. RAM test 1 (planned): Fn2 set to Off takes a screenshot
+
+Proves open points 3 and 4 together, needs no menu edits and changes nothing the user can reach: Fn2 set
+to **Off** does nothing in the stock firmware, so the test uses that state as its trigger.
+
+- **Cave:** the `mvr extif` debug-shell help text `0x6064a676` (1,429 B, sec2), printed only at its start
+  (one reference, a print call); the one 32-bit value inside its range is at the unaligned data offset
+  `0x60d70292`, a coincidence. Kept as `"mvr\n"`, code from `0x6064a680` (≈ 1,419 B free; shot_bmp + stub ≈
+  1,330 B). sec2 is loaded before sec3, which holds the HLS task's own code, so the cave is present whenever
+  the hook runs.
+- **Stub `shot_try`** (after `hls_hook`'s half-press logic): `hls_exit` (`0x603f8158`, now `jmp HLS_RESUME`)
+  → `jmp shot_try`. If `d0 == 0x02001209` (Fn2 press) and `0x602d6bc4(0x31) == 0x7d0` (Off): keep `d0` in a
+  local, `call shot_bmp,[d2,d3,a2,a3],0x40`, restore `d0`. Then `jmp HLS_RESUME` (`0x606cd4af`, which needs
+  `d0` and `a2`; both kept).
+- **Staging:** delta from the flashed L6g image with `make_ram_test_files.py --delta-base L6g
+  --delta-target <L6g + cave + stub> --enable-last 0x603f8158` (the `hls_exit` block last).
+- **Camera:** set Fn2 to Off, half-press once (loads the looks as usual), press Fn2 in live view and on
+  the colour wheel; expect `SHOT0000.BMP`, `SHOT0001.BMP` on the card, under ≈ 2 s each, and the camera
+  responsive afterwards. Fn2 on any other function must behave as stock.
+- **Before staging:** an emulator check of `shot_try` (Fn2 + Off calls `shot_bmp`, every other event and
+  Fn2 on another function goes straight to `HLS_RESUME`, `d0`/`a2`/`sp` kept).
 
 ## 7. Things learned on the way
 
@@ -233,10 +270,7 @@ About 100 B of code, but 16 files / ≈ 9 MB per shot and a PC step to view them
 1. **Names of rows 4–6 and `0x36`/`0x37`:** read *Custom menu B › Button Function* on the camera (rows in
    the order of §4).
 2. ~~Key-record counts~~: **confirmed** (§4, `0x60ce4c4d` → `0x60c76225` with the counts at `+2`/`+4`/`+6`).
-3. **Presses reach the hook:** RAM probe (zero flash) that records the last events fetched at `0x606cd4af`
-   into `P`, read back with `memdump`, while pressing each button.
-4. **Card writes from the HLS task:** a RAM test of the BMP routine on a press (the loader already reads
-   `LOOKS.BIN` in that task).
+3. **Presses reach the hook** and 4. **card writes from the HLS task:** RAM test 1 (§6a).
 5. **Menu tables:** a RAM test of the edits (memload of the edited records), then check that the picker
    lists "Screenshot" after Off on each button, the row shows it, and the stock firmware's handling of
    `0x3d1` really is "do nothing".

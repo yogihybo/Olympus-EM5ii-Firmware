@@ -175,7 +175,19 @@ Every address must be found again in our 4.1. The user's picks are the three bel
     built on the stack (no image-RAM stores): OSD planes `0xbfcec800` + `3225600`, palettes `0x618c5600`
     + `2048`, GPI state `0x615e8500` + `512`. `osd_screenshot.py` already turns those into a PNG. About 100–150 B.
     Live view is not included (its buffer address is not known on our body; fenykl's img1/img2 research is
-    the lead). *Trigger:* the real work. `0x3BF` appears in many 8-byte rule records next to `0x3BE`/`0x3C0`
+    the lead).
+  - **Live view (2026-12-06, static).** fenykl reads the shown live-view frame from the display controller:
+    img1 = the panel's live-view buffer, YCbCr 4:2:2 (YUYV, 2 B/pixel), address bit 31 clear (uncached alias
+    `0xB…`), stride `64 × (0x9C000050)` = 3,840 B, window 720 × 480 on the LCD and 1024 × 768 on the EVF; in
+    the menu, img2 holds the live-view frame shown when the menu opened. **Our firmware has the same
+    controller with the same register layout:** `0x60302176` reads `0x9c000038` (programmed img1),
+    `0x9c001c38` (scanned-out img1) and `0xa1c1cd14`, and the next accessors read img2 `0x9c00003c` /
+    `0x9c001c3c` and img3 `0x9c001c40`. The stride is set to `60` (×64 = 3,840) at `0x60302b38`. **`0xa1c1cd14` is
+    the RAM copy of the img1 address** (`0x60300e62`: if non-zero and different, it is stored to
+    `0x9c000038`), our counterpart of fenykl's `0xA1C1A050`. It can be read with `memdump`; the MMIO
+    registers should not be. **Zero-flash test:** in live view, dump `a1c1cd00` (256 B), then the
+    buffer at `0xB…` of that address, 3,840 × 480 B (two 921,600-B dumps to keep each command ≤ 30
+    characters), and decode YUYV on the PC; extend `osd_screenshot.py` to put the OSD over it. *Trigger:* the real work. `0x3BF` appears in many 8-byte rule records next to `0x3BE`/`0x3C0`
     (`0x6037696c` onward, about 240 hits), the same shape as fenykl's remap tables. Still to find: our Fn
     settings' store lists and label tables (copied with `0x3BF` appended into a cave, pointers edited in
     flash), and the press dispatch for one hook. Still to check: that `memdump` is safe from the

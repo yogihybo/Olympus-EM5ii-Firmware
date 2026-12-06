@@ -322,7 +322,7 @@ as usual), press Fn2 in live view, again on the colour wheel, and once with Fn2 
   Cave build 1,392 B (27 B spare). Emulator: 11/11 and `--cave` 17/17, BMP still byte-identical; a queued
   press (key released) takes no shot. Staged in `cc_profiles/build/sd_ram_test_shot` (target `37b53bc9e6e29eed…`).
 
-## 6b. RAM test 2 (built, not yet run): a "Screenshot" Button Function
+## 6b. RAM test 2: a "Screenshot" Button Function — PASS (2026-12-06)
 
 - **Picker:** name and help table copies (38 entries, `{0x3d1, kind 5, 0, text}` appended: "Screenshot",
   "(Caduceus) Save the screen") in the reclaimed `mvr trace` (`0x6064a2c0`) and `mvr` (`0x6064afa8`) help texts;
@@ -342,6 +342,19 @@ as usual), press Fn2 in live view, again on the colour wheel, and once with Fn2 
 - Image `make_shot_ram_test.py` (2,681 B changed, all asserted) → `sd_ram_test_shot2`: 12 blocks, `hls_exit`
   last; commands in `session_cmds.txt` (D1–D12 before-images, then Q1–Q12). Do not open the menus during the
   loads (records briefly point at lists not yet loaded).
+
+**Result (camera, 2026-12-06):** 24/24 commands `0x0000` (retries while the card was busy); D1–D12 = L6g as
+flashed. "Screenshot" appears in the Button Function picker after Off with its help line; the button's row shows
+an empty value (as built). A press takes **about 1 s at most** (v1: 5–10 s); presses during a shot no longer queue
+shots (3 files `SHOT0012`–`0014`, no burst). Screenshots work on the shooting screen and in **playback** (INFO
+screen with histograms, `0014`). **Menus are not captured:** pressed in a menu, the file shows the menu-style
+background with the old shooting OSD (`0012`), so the menu is drawn into buffers we do not read (our OSD and
+live-view addresses are fixed). fenykl reads the buffers each layer is showing (display-driver copies,
+`osd_shadow`, and the GUI's plane record; in the menu the live view is img2). Ours: the driver initialises
+`0xa1c1ab60/64/68` and `0xa1c1ab70/74/78` (7 uses each) next to the img1–img3 copies `0xa1c1ab50/54/58`, and
+`VRAM_INFO` (`0x618c5600 + 0xa4`, `pData`/plane/size per slot) lists the OSD buffers. Next: a `--capture` with a
+menu open (it dumps `J`, `K` = `0xa1c1ab00`, and `P` with `VRAM_INFO`) to see which buffers the menu uses, then
+shot v3 reading the shown buffers instead of fixed ones.
 
 ## 7. Things learned on the way
 

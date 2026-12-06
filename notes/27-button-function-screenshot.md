@@ -232,7 +232,7 @@ About 100 B of code, but 16 files / ≈ 9 MB per shot and a PC step to view them
   Built by [`build_shot.sh`](../cc_profiles/build_shot.sh) at a test address with
   [`shot_bmp_test.s`](../cc_profiles/shot_bmp_test.s) as the entry.
 
-## 6a. RAM test 1 (planned): Fn2 set to Off takes a screenshot
+## 6a. RAM test 1 (built, not yet run): Fn2 set to Off takes a screenshot
 
 Proves open points 3 and 4 together, needs no menu edits and changes nothing the user can reach: Fn2 set
 to **Off** does nothing in the stock firmware, so the test uses that state as its trigger.
@@ -251,8 +251,37 @@ to **Off** does nothing in the stock firmware, so the test uses that state as it
 - **Camera:** set Fn2 to Off, half-press once (loads the looks as usual), press Fn2 in live view and on
   the colour wheel; expect `SHOT0000.BMP`, `SHOT0001.BMP` on the card, under ≈ 2 s each, and the camera
   responsive afterwards. Fn2 on any other function must behave as stock.
-- **Before staging:** an emulator check of `shot_try` (Fn2 + Off calls `shot_bmp`, every other event and
-  Fn2 on another function goes straight to `HLS_RESUME`, `d0`/`a2`/`sp` kept).
+- **Chain:** in L6g `hls_exit` is `jmp 0x605f63d0` (`ap_post`, the one-shot pool switch, which then goes to
+  `HLS_RESUME`), so `shot_try` ends with `jmp 0x605f63d0` and the pool switch stays in the chain.
+- **Built:** [`shot_try.s`](../cc_profiles/shot_try.s) + `shot_bmp.s` linked at `0x6064a680` by
+  [`build_shot.sh`](../cc_profiles/build_shot.sh): 1,308 B, ending `0x6064ab9c` (the string's NUL is at
+  `0x6064ac0b`). [`make_shot_ram_test.py`](../cc_profiles/make_shot_ram_test.py) makes the target image from
+  L6g (sha256 `e2e381070acb36e8…`), asserting the stock string, the single reference to its start, L6g's
+  `hls_exit` bytes `dc 78 e2 1f 00`, and that only those two places change (1,309 B): target `1627f6f2801c2b12…`.
+- **Emulator (`verify_shot_bmp.mjs --cave`, 16/16):** the cave build gives the same byte-identical BMP with the
+  firmware region mapped read-only; `shot_try` reads setting `0x31` once and calls `shot_bmp` once for a Fn2
+  press with Fn2 = Off, not for Fn2 = AEL/AFL, and not for the half-press, release, Fn1, REC, Fn2 release or
+  value events; on every path `d0`, `a2`, `d2`, `d3`, `a3` and `sp` reach `ap_post` unchanged.
+- **Staged** by `make_ram_test_files.py --delta-base <L6g> --delta-target ram_test1.bin --enable-last 0x603f8158`
+  into `cc_profiles/build/sd_ram_test_shot/`: 4 blocks of 512 B (Q1–Q3 the cave, Q4 the `hls_exit` block,
+  loaded last), each with its expected before-image V1–V4.
+
+**Session (one U_SHELL connection, all commands ≤ 30 characters):**
+
+```
+file memdump D1 6064a600 512      (each must equal V1..V4: L6g as flashed)
+file memdump D2 6064a800 512
+file memdump D3 6064aa00 512
+file memdump D4 603f8000 512
+file memload Q1 a064a600 512      (the cave first)
+file memload Q2 a064a800 512
+file memload Q3 a064aa00 512
+file memload Q4 a03f8000 512      (hls_exit last: enables shot_try)
+```
+
+Then on the camera, with Fn2 set to **Off** (Custom menu B › Button Function): half-press once (looks load
+as usual), press Fn2 in live view, again on the colour wheel, and once with Fn2 set to another function
+(must behave as stock). Expect `SHOT0000.BMP`, `SHOT0001.BMP` in the card root. Power off ends the test.
 
 ## 7. Things learned on the way
 

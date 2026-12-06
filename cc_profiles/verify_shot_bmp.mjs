@@ -5,7 +5,9 @@
 // scheap_phyalloc / fileif_* simulated, and compare the BMP byte for byte with a reference
 // implementation of the same algorithm. Also: the name probe, the failure paths, and that the routine
 // writes nothing outside its own buffers and stack.
-//   node cc_profiles/verify_shot_bmp.mjs [capture dir] [--png out.png]
+//   node cc_profiles/verify_shot_bmp.mjs [capture dir] [--png out.png] [--cave]
+// --cave: run the RAM test 1 build instead (shot_try + shot_bmp at 0x6064a680, notes/27 §6a) and also
+// check shot_try: Fn2 set to Off calls shot_bmp, every other event goes on to AP_POST unchanged.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -18,12 +20,19 @@ const D0 = C.D0, D1 = C.D0 + 1, D2 = C.D0 + 2, D3 = C.D0 + 3;
 const A0 = C.A0, A1 = C.A0 + 1, A2 = C.A0 + 2, A3 = C.A0 + 3;
 const args = process.argv.slice(2);
 const pngOut = args.includes('--png') ? args[args.indexOf('--png') + 1] : null;
+const CAVE = args.includes('--cave');
 const SRC = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--png')
   ?? path.join(ROOT, 'firmware/lv_test_20261206/s5');
 
-const sym = Object.fromEntries(fs.readFileSync(path.join(ROOT, 'cc_profiles/build/shot/shot.sym'), 'utf8')
-  .trim().split('\n').map((l) => l.trim().split(/\s+/)).map(([a, , n]) => [n, parseInt(a, 16)]));
-const CODE = fs.readFileSync(path.join(ROOT, 'cc_profiles/build/shot/shot.bin'));
+const B = (f) => path.join(ROOT, 'cc_profiles/build/shot', f);
+const readSym = (f) => Object.fromEntries(fs.readFileSync(B(f), 'utf8').trim().split('\n')
+  .map((l) => l.trim().split(/\s+/)).map(([a, , n]) => [n, parseInt(a, 16)]));
+const sym = readSym(CAVE ? 'cave_entry.sym' : 'shot.sym');
+const CODE = fs.readFileSync(B(CAVE ? 'cave_entry.bin' : 'shot.bin'));
+const CAVE_BASE = 0x6064a680, IMG_BASE = 0x60600000, IMG_SIZE = 0x00100000;
+const caveSym = CAVE ? readSym('cave.sym') : null;
+const CAVE_CODE = CAVE ? fs.readFileSync(B('cave.bin')) : null;
+const AP_POST = 0x605f63d0, SETTING_GET = 0x602d6bc4;
 const FW = { PHYALLOC: 0x60023452, PHYFREE: 0x60023491, FOPEN: 0x6058c531, FWRITE: 0x6058c5b7,
   FCLOSE: 0x6058c53a, FSIZE: 0x6058ce3b };
 const LV_A = 0xbe47d3c0, PAL = 0x618c5600, GPI = 0x615e8500;
@@ -46,10 +55,14 @@ function setup(state) {
   const ramOff = M.DRAM_OFF + 0x1500000, vrOff = M.DRAM_OFF + 0x3000000;
   M.addRegion({ name: 'ram', base: RAM_BASE, size: RAM_SIZE, kind: M.K_RAM, off: ramOff });
   M.addRegion({ name: 'vram', base: VR_BASE, size: VR_SIZE, kind: M.K_RAM, off: vrOff });
-  M.markDirty(ramOff, RAM_SIZE); M.markDirty(vrOff, VR_SIZE);
-  const to = (a) => (a >>> 0) >= VR_BASE ? vrOff + (a - VR_BASE) : ramOff + (a - RAM_BASE);
+  const imgOff = M.DRAM_OFF + 0x5100000;
+  M.addRegion({ name: 'img', base: IMG_BASE, size: IMG_SIZE, kind: M.K_ROM, off: imgOff });
+  M.markDirty(ramOff, RAM_SIZE); M.markDirty(vrOff, VR_SIZE); M.markDirty(imgOff, IMG_SIZE);
+  const to = (a) => (a >>> 0) >= VR_BASE ? vrOff + (a - VR_BASE)
+    : (a >>> 0) < RAM_BASE ? imgOff + (a - IMG_BASE) : ramOff + (a - RAM_BASE);
   const put = (a, b) => M.U8.set(b, to(a));
   put(0x61f00000, CODE);
+  if (CAVE) put(CAVE_BASE, CAVE_CODE);
   put(LV_A, Buffer.concat([cap.L, cap.M]));
   put(PAL, cap.P);
   const s = Buffer.from(cap.S);
@@ -175,7 +188,8 @@ function png(file, bmp) {
   fs.writeFileSync(file, Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]));
 }
 
-console.log(`== shot_bmp in om-emu (${path.relative(ROOT, SRC)}, ${CODE.length} B of code and tables) ==`);
+console.log(CAVE ? `== RAM test 1 build: shot_try + shot_bmp at 0x${CAVE_BASE.toString(16)} (${CAVE_CODE.length} B, image region read-only) ==`
+  : `== shot_bmp in om-emu (${path.relative(ROOT, SRC)}, ${CODE.length} B of code and tables) ==`);
 const t0 = Date.now();
 const r = run();
 const ref = reference(cap.S);
@@ -202,6 +216,42 @@ const r4 = run({ fopenFail: true });
 check('fopen fails: result 4, nothing written, both buffers freed', r4.result === 4 && r4.writes === 0 && r4.freed.length === 2 && r4.regsOk);
 const r6 = run({ writeShortAt: 1 });
 check('first strip write short: result 6, file closed, both buffers freed', r6.result === 6 && r6.closed === 1 && r6.freed.length === 2 && r6.regsOk);
+
+if (CAVE) {
+  // shot_try: entered from hls_exit with d0 = event, a2 = the HLS out pointer; ends at AP_POST
+  function tryRun(event, fn2) {
+    setup(null);
+    const SP = 0x61a00000;
+    C.resetCpu(50000);
+    C.R[C.SP] = SP | 0; C.R[C.PC] = caveSym.shot_try | 0;
+    C.R[D0] = event | 0; C.R[A2] = 0x615dee30 | 0; C.R[D2] = 0x22334455 | 0; C.R[D3] = 0x55667788 | 0; C.R[A3] = 0x9abcdef0 | 0;
+    let shots = 0, fault = null, steps = 0;
+    const gets = [];
+    while ((C.R[C.PC] >>> 0) !== AP_POST) {
+      const pc = C.R[C.PC] >>> 0;
+      if (pc === SETTING_GET) { gets.push(C.R[D0] >>> 0); C.R[D0] = fn2; simRet(0, 4); continue; }
+      if (pc === caveSym.shot_bmp) { shots++; C.R[D0] = 0; simRet(0xf0, 0x40); continue; }
+      try { C.step(); } catch (e) { fault = e.message; break; }
+      if (++steps > 10000) { fault = 'step limit'; break; }
+    }
+    const kept = (C.R[D0] >>> 0) === (event >>> 0) && (C.R[A2] >>> 0) === 0x615dee30 && (C.R[C.SP] >>> 0) === SP &&
+      (C.R[D2] >>> 0) === 0x22334455 && (C.R[D3] >>> 0) === 0x55667788 && (C.R[A3] >>> 0) === 0x9abcdef0;
+    return { fault, shots, gets, kept };
+  }
+  const a = tryRun(0x02001209, 0x7d0);
+  check('shot_try: Fn2 press with Fn2 = Off reads setting 0x31 once and calls shot_bmp once',
+    a.fault === null && a.shots === 1 && a.gets.join() === '49', JSON.stringify(a));
+  check('shot_try: then reaches AP_POST with d0 (event), a2, d2, d3, a3 and sp unchanged', a.kept);
+  const b = tryRun(0x02001209, 0x8c7);
+  check('shot_try: Fn2 press with Fn2 = AEL/AFL: no screenshot, everything unchanged',
+    b.fault === null && b.shots === 0 && b.gets.length === 1 && b.kept);
+  let others = true;
+  for (const ev of [0x02000100, 0x02000101, 0x0200000b, 0x0200120a, 0x02011209, 0x02021209, 0x00001209, 0]) {
+    const o = tryRun(ev, 0x7d0);
+    others &&= o.fault === null && o.shots === 0 && o.gets.length === 0 && o.kept;
+  }
+  check('shot_try: half-press, release, Fn1, REC, Fn2 release/value and other events go straight on', others);
+}
 
 const pass = results.filter(Boolean).length;
 console.log(`\n${pass}/${results.length} shot_bmp checks passed`);

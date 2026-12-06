@@ -106,18 +106,20 @@ our tables, e.g. `0x60f9d1d4`).
 | names | `0x60f995dc` | 37 | `{0x7d9, 4, 0x58d}` / `{0x306, 4, 0xa5d}` |
 | icons | `0x60f99798` | 21 | `{0x8c7, 3, 0x6b8}` / `{0x306, 3, ...}` |
 | help | `0x60f99894` | 37 | `{0x7d9, 4, 0x959}` / `{0x306, 4, 0xa59}` |
-| footer | `0x60f99a50` | | shared |
+| footer | `0x60f99a50` | 6 | 8-byte descriptors `{u16 kind, u16 lang, u32 aux}`, lang `0xc0`, `0xc5` |
 
 The 37 IDs cover the button lists and the arrow-key functions (`0x10`, `0x81b`, `0x1aa`, `0x930`, `0x6`,
 `0x9`, `0x11d`).
 
-**Key records** (28 bytes, `0x60f99a8c + 0x1c × k`, k = 0..14): `{names*, icons*, help*, footer*, u16 key,
-u16 0x25, u16 0x15, u16 0x25, u32 ptr}`. Fourteen (k = 0..13, key fields 1, 6, 7, 8, 9, 2, 0xa, 0xb, 0xc,
-3, 4, 0xd, 0xe, 5) carry those u16s. **Inference, not yet proven:** `0x25` = 37 and `0x15` = 21 are the
-name, icon and help counts (they match the table sizes exactly; fenykl swaps "label pointers, label
-counts"). The 15th (`0x60f99c14`) points at the same tables but holds `0x60ce4bc8`, `0x60ce4bb9`,
-`0x60c76353` there, so its counts must live elsewhere. **Before editing, find the code that reads these
-records** and confirm where each count is.
+**Key records** (28 bytes, `0x60f99a80 + 0x1c × k`, k = 0..14, right after the footer descriptors):
+`{u16 key, u16 names count, u16 icons count, u16 help count, u32 ptr, names*, icons*, help*, footer*}`.
+All fifteen hold keys 0..14 (in the order 0, 1, 6, 7, 8, 9, 2, 0xa, 0xb, 0xc, 3, 4, 0xd, 0xe, 5), counts
+`0x25` / `0x15` / `0x25` and the same four table pointers. **Confirmed (static):** `0x60ce4b22` finds the
+record by key (`add 0x60f99a80`, 15 records of 28 B, `cmp 15`) and keeps it at selector `+0x56c`;
+`0x60ce4c4d` then calls the label lookup `0x60c76225` three times with (names `+12`, count `+2`),
+(icons `+16`, count `+4`) and (help `+20`, count `+6`). So the u16s are the label counts, and the edit is
+names*/help* to the copies and `+2`/`+6` to `0x26`. (An earlier reading started the records at
+`0x60f99a8c` and found a "15th record" without counts: that was a misalignment.)
 
 **Row records** (Custom menu B › Button Function), 36 bytes:
 `{u32 setting, u16 kind 4, u16 title lang, u32 aux, u32 cells*, u32 count, ...}`:
@@ -230,8 +232,7 @@ About 100 B of code, but 16 files / ≈ 9 MB per shot and a PC step to view them
 
 1. **Names of rows 4–6 and `0x36`/`0x37`:** read *Custom menu B › Button Function* on the camera (rows in
    the order of §4).
-2. **Key-record counts:** find the reader of the key records (§4) and confirm the count fields before
-   editing them.
+2. ~~Key-record counts~~: **confirmed** (§4, `0x60ce4c4d` → `0x60c76225` with the counts at `+2`/`+4`/`+6`).
 3. **Presses reach the hook:** RAM probe (zero flash) that records the last events fetched at `0x606cd4af`
    into `P`, read back with `memdump`, while pressing each button.
 4. **Card writes from the HLS task:** a RAM test of the BMP routine on a press (the loader already reads

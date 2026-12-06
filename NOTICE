@@ -24,7 +24,8 @@ Upstream research, inspiration, and tools credited:
 - Community film look inspirations & recipes (via Caduceus docs/LIBRARY_V1.md):
   [Gx]Ace (Casey Cavanaugh, gxace.com — Atrophy), Osan (Classic Cuban Neg),
   GarethB (Kodachrome 25, mu-43.com), and om-recipes.com contributors.
-- om-emu: real-ISA MN103/AM33 CPU emulator core used for offline verification.
+- om-emu (https://github.com/flatpanda/om-emu, MIT): real-ISA MN103/AM33 CPU emulator core used for offline
+  verification.
 
 "Olympus", "OM-D", "PEN", "OM SYSTEM", and film stock names are trademarks of their
 respective owners. Not affiliated with OM Digital Solutions, Fujifilm, or Kodak.

@@ -163,7 +163,8 @@ tested in the camera's memory over Wi-Fi first, then flashed one group at a time
   Olympus threads, and iKenndac.
 - Film recipes and look inspiration (via Caduceus): **[Gx]Ace** (Casey Cavanaugh, [gxace.com](https://gxace.com) —
   *Atrophy*), **Osan** (*Classic Cuban Neg*), **GarethB** (*Kodachrome 25*), and om-recipes.com contributors.
-- **`om-emu`**: the MN103 emulator used to verify every build offline.
+- **[flatpanda/om-emu](https://github.com/flatpanda/om-emu)** (MIT): the MN103 emulator used to verify every
+  build offline.
 
 Released under the **[Apache License 2.0](LICENSE)** (see also [NOTICE](NOTICE)). No Olympus / OM Digital Solutions
 firmware is included or redistributed.

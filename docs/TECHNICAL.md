@@ -181,7 +181,8 @@ gitignored and stays local.
    `tools/oly_container.py --code-base 0x60021020` ([`notes/01`](../notes/01-decode-and-first-scan.md)):
    - `em5ii_4.1/00_0100_40300020.decoded.bin` (SHA-256 prefix `ecd9603c`, base `0x60021020`)
    - `penf_3.1/00_0100_403a0020.decoded.bin` (SHA-256 prefix `a2eb1d1f`, base `0x60021020`)
-3. Checkouts next to the sources: `om-emu/` (the MN103 emulator the checks run on) and `caduceus-ep7/`
+3. Checkouts next to the sources: `om-emu/` from [flatpanda/om-emu](https://github.com/flatpanda/om-emu) (MIT; the
+   MN103 emulator the checks run on, tested at commit `750ad39`) and `caduceus-ep7/`
    (the test `LOOKS.BIN` files).
 4. For `flash_ladder.py`: the live-RAM-tested reference image `cc_profiles/build/ram_tested/00_0100_40300020.cc.patched.bin`,
    rebuilt from commit `a5dac41`.

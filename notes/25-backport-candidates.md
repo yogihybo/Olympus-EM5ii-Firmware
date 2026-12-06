@@ -143,6 +143,34 @@ After each shot, show the Rec View magnified on the focus point. Not stock on th
 - **Effort:** moderate for "Play + magnify after each shot"; hard for centring on the AF point. Risk: a stuck
   playback/UI hang (battery pull), not a flash risk.
 
+### G. fenykl, E-M10 Mark II mod loader (reviewed 2026-12-06)
+
+[atx/fenykl](https://github.com/atx/fenykl) (MIT), E-M10 Mark II firmware 1.4, the same 2015 generation as our body.
+A flashed boot stub runs a C payload (`FENYKL.BIN`) from the card; we keep fixed hooks and use only its research.
+Every address must be found again in our 4.1. The user's picks are the three below, plus the free-space point.
+
+- **Free space in the boot region (most useful now).** fenykl puts its loader stub in `0x6005B7C0..0x60060000`,
+  0xFF padding that, per fenykl, `main_init` loads and nothing references. **Our stock image has the same run at nearly
+  the same address: `0x6005b8c0..0x60060000`, 18,240 B of 0xFF** (then 16 zero bytes at `0x60060000` and more 0xFF to
+  `0x60068000`; also `0x6011de35..0x60120000`, 8,651 B). This is the boot region `0x60021020..0x60130000`, which runs
+  before the section copy at `0x60130000`, so code there would be loaded before every section, removing the
+  load-order rule. Not yet known whether our boot copy includes that run (L1b showed gaps between *sections* are
+  not loaded). **Zero-flash check:** U_SHELL `memdump` of `0xa005b800` (512 B) and `0xa005fff0` (64 B): 0xFF in RAM
+  matches the flash bytes and means it is copied (RAM does not power up as 0xFF). Then find what loads it and its
+  end, and a data-marker flash step (as L1b) before any code goes there.
+- **Custom-menu tab** (`sdk/docs/ui.md`): a 12th Custom-menu tab drawn by the stock menu code (rows, value lists,
+  help, paging); fenykl patches menu table words only. For us: a "Caduceus: loaded / pack name / version" row,
+  and later settings (grain on/off, B&W mode). Needs our menu tables and a place to keep settings.
+- **HUD text on live view** (`sdk/docs/hud.md`): text widgets in the stock live-view font and colours, placed in the
+  GUI's info panel, updated every ~100 ms. For us: the current look name in live view, and fenykl's focus distance /
+  depth of field and battery % ideas. Needs a periodic task, which our hooks do not have yet.
+- **Screenshot on a button** (`sdk/docs/fnfunc.md`, `sdk/docs/shot.md`): a new Button Function (ID `0x3BF`, already
+  listed wherever Preview is, so no rule patch) that saves a PPM of the live view. For us: check that `0x3BF` is
+  equally free in our button tables; the same entry could also cycle looks. We already have screenshots over Wi-Fi
+  (`osd_screenshot.py`).
+- Also there, not picked: extra Picture Mode entries (`pmode.md`), pre-capture (`precap.md`), own image-DSP
+  programs with a Python assembler/emulator (`dsp.md`), R/B swap for IR.
+
 ## Suggested order
 
 1. **Focus stacking, zero-flash probe** over Wi-Fi (`mcon focus stacking 1`, plus the lens flag if needed), then shoot

@@ -425,11 +425,12 @@ def main() -> None:
                     help="Byte order of the live-view pixels (default yuyv)")
     ap.add_argument("--capture", metavar="HOST", nargs="?", const="192.168.0.10",
                     help="One Wi-Fi session: live-view frames and OSD (read-only dumps to the card)")
-    ap.add_argument("--all-planes", action="store_true", help="With --capture: dump all six OSD buffers")
+    ap.add_argument("--main-plane-only", action="store_true",
+                    help="With --capture: dump only OSD plane 2 (default: all three planes, e.g. the colour wheel ring)")
     args = ap.parse_args()
 
     if args.capture:
-        raise SystemExit(capture(args.capture, "evf" if args.evf else "lcd", args.all_planes))
+        raise SystemExit(capture(args.capture, "evf" if args.evf else "lcd", not args.main_plane_only))
     if args.lv_commands:
         for c in lv_commands("evf" if args.evf else "lcd"):
             print(c)

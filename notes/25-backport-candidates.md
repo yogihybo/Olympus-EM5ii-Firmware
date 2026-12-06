@@ -194,8 +194,11 @@ Every address must be found again in our 4.1. The user's picks are the three bel
       (A + 1,080 rows); the next slots at that spacing hold no image. Each is the 4:3 picture with 40-px
       black bars at the sides. YUYV decodes with correct colours, and the OSD (scanned in the same session)
       lines up when both are stretched to the 800 × 600 canvas.
-    - Still to confirm: that the addresses are the same after another power-on (fenykl's identical
-      address suggests fixed buffers), and on the EVF.
+    - **Fixed across power-ons (camera, 2026-12-06):** two later captures, each after a power-on, read both
+      frames at these addresses with live view in them (shooting screen; Color Creator wheel with
+      "02: Astia"). Still to check: the EVF (`--evf`).
+    - The colour wheel ring is not on OSD plane 2 (only its labels are), so `--capture` now dumps all three
+      planes by default (12 dumps; `--main-plane-only` for the old 8).
   - **Tooling.** `osd_screenshot.py --capture` (one Wi-Fi session, read-only): frame A as `L`/`M`, frame B as
     `N`/`O` (EVF, `--evf`: frame A as `L`..`O`), then the OSD (`P`, `S`, `2`, `3`). `--src` writes
     `live_view.png` / `screenshot.png` and `_b` versions for frame B. `ushell.py` refuses `mem_put*` and any

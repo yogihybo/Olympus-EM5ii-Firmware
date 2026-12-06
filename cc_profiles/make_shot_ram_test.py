@@ -1,16 +1,24 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Build the RAM test 1 image (notes/27 §6a): the flashed L6g main image plus
-  1. the "mvr extif" debug-shell help string 0x6064a676 kept as "mvr\\n" and shot_try + shot_bmp
-     (cc_profiles/build/shot/cave.bin, build_shot.sh) placed from 0x6064a680, and
-  2. hls_exit 0x603f8158: `jmp AP_POST` (0x605f63d0) -> `jmp shot_try`.
-Asserts the stock bytes at both places, that nothing else differs from L6g, and that the code ends
-inside the old string. Writes cc_profiles/build/shot/ram_test1.bin, then stage it with
-  python -I cc_profiles/make_ram_test_files.py --delta-base <L6g> --delta-target <ram_test1.bin> \\
-      --enable-last 0x603f8158 --out cc_profiles/build/sd_ram_test_shot
+"""Build the RAM test 2 image (notes/27): a "Screenshot" Button Function on the flashed L6g.
+
+Edits (each place asserted stock first; nothing else may change):
+  caves (reclaimed debug-shell help strings, notes/28, each kept as "mvr\\n"):
+    0x6064a676 "mvr extif" -> shot_bmp (cave.bin) from 0x6064a680
+    0x6064a5d2 "mvr frame" -> shot_try (try.bin) from 0x6064a5d8
+    0x6064a2bb "mvr trace" -> name table copy (38 entries), the two value lists, the two texts
+    0x6064afa1 "mvr"       -> help table copy (38 entries)
+  9 setting records: vals -> the 30-entry list (the eight 29-entry buttons) or the 31-entry list (L-Fn), bytes + 2
+  15 picker key records 0x60f99a80 + 0x1c*k: names* and help* -> the copies, their counts 0x25 -> 0x26
+  hls_exit 0x603f8158: jmp AP_POST -> jmp shot_try
+The button rows' value cells are left alone (their 41-entry copy does not fit the caves left): the row of a
+button set to Screenshot shows an empty value. Writes cc_profiles/build/shot/ram_test2.bin; stage with
+  python -I cc_profiles/make_ram_test_files.py --delta-base <L6g> --delta-target <ram_test2.bin> \\
+      --enable-last 0x603f8158 --out cc_profiles/build/sd_ram_test_shot2
 RAM only: never makes a flashable file.
 """
 import hashlib
+import struct
 import sys
 from pathlib import Path
 
@@ -18,18 +26,28 @@ ROOT = Path(__file__).resolve().parents[1]
 BASE = 0x60021020
 L6G = ROOT / "cc_profiles/build/ladder/L6g/block0.decoded.bin"
 STOCK = ROOT / "em5ii_4.1/00_0100_40300020.decoded.bin"
-CAVE_BIN = ROOT / "cc_profiles/build/shot/cave.bin"
-CAVE_SYM = ROOT / "cc_profiles/build/shot/cave.sym"
-OUT = ROOT / "cc_profiles/build/shot/ram_test1.bin"
-
-STR = 0x6064A676                      # "mvr extif debug commands\n..." (1,429 B, sec2), notes/28
-STR_END = 0x6064AC0B                  # its NUL
-STR_HEAD = b"mvr extif debug commands"
-PRINT_SITE_IMM = STR                  # referenced once, at its start, by a print call (notes/28)
+SHOT = ROOT / "cc_profiles/build/shot"
+OUT = SHOT / "ram_test2.bin"
+SHOT_FN = 0x3D1
 KEEP = b"mvr\n\0"
-CAVE = 0x6064A680
-HLS_EXIT = 0x603F8158
-AP_POST = 0x605F63D0
+CAVES = {  # start: (stock length, stock head)
+    0x6064A676: (1429, b"mvr extif debug commands"),
+    0x6064A5D2: (163, b"mvr frame debug commands"),
+    0x6064A2BB: (790, b"mvr trace debug commands"),
+    0x6064AFA1: (467, b"mvr debug commands"),
+}
+NAMES, HELP, KEYREC = 0x60F995DC, 0x60F99894, 0x60F99A80
+RECORDS = {  # setting: (record, stock vals, stock bytes)
+    0x2F: (0x603ADAE8, 0x603ABD80, 0x3A), 0x30: (0x603ADAFC, 0x603ABDBA, 0x3A), 0x31: (0x603ADB10, 0x603ABDF4, 0x3A),
+    0x36: (0x603ADB60, 0x603ABE8E, 0x3A), 0x37: (0x603ADB74, 0x603ABEC8, 0x3A), 0x23D: (0x603AFAB4, 0x603ACA04, 0x3A),
+    0x23B: (0x603AFAC8, 0x603ACA3E, 0x3A), 0x23C: (0x603AFADC, 0x603ACA78, 0x3A), 0x38: (0x603ADB4C, 0x603ABE52, 0x3C),
+}
+HLS_EXIT, AP_POST = 0x603F8158, 0x605F63D0
+NAME_TXT, HELP_TXT = b"Screenshot\0", b"(Caduceus) Save the screen\0"
+
+
+def sym(f):
+    return {l.split()[2]: int(l.split()[0], 16) for l in (SHOT / f).read_text().splitlines() if len(l.split()) == 3}
 
 
 def jmp32(src, dst):
@@ -37,35 +55,87 @@ def jmp32(src, dst):
 
 
 def main():
-    base = bytearray(L6G.read_bytes())
+    base = L6G.read_bytes()
     stock = STOCK.read_bytes()
-    cave = CAVE_BIN.read_bytes()
-    sym = {l.split()[2]: int(l.split()[0], 16) for l in CAVE_SYM.read_text().splitlines() if len(l.split()) == 3}
+    t = bytearray(base)
     o = lambda a: a - BASE
+    changed = []
 
-    assert stock[o(STR):o(STR) + len(STR_HEAD)] == STR_HEAD, "not the stock mvr extif help string"
-    assert base[o(STR):o(STR_END) + 1] == stock[o(STR):o(STR_END) + 1], "L6g already changed the string"
-    assert stock[o(STR_END)] == 0 and 0 not in stock[o(STR):o(STR_END)], "string length changed"
-    assert sym["shot_try"] == CAVE, "shot_try is not first in cave.bin"
-    assert CAVE + len(cave) <= STR_END, f"cave code ends at {CAVE + len(cave):#x}, past the string"
-    assert base[o(HLS_EXIT):o(HLS_EXIT) + 5] == jmp32(HLS_EXIT, AP_POST), "hls_exit is not jmp AP_POST (L6g)"
-    imm = PRINT_SITE_IMM.to_bytes(4, "little")
-    assert stock.count(imm) == 1, "the string's start is referenced more than once in the image"
+    def put(a, data, why):
+        t[o(a):o(a) + len(data)] = data
+        changed.append((a, a + len(data), why))
 
-    tgt = bytearray(base)
-    tgt[o(STR):o(STR) + len(KEEP)] = KEEP
-    tgt[o(CAVE):o(CAVE) + len(cave)] = cave
-    tgt[o(HLS_EXIT):o(HLS_EXIT) + 5] = jmp32(HLS_EXIT, sym["shot_try"])
+    # caves: stock strings, single reference, untouched by L6g; keep "mvr\n"
+    room = {}
+    for a, (n, head) in CAVES.items():
+        assert stock[o(a):o(a) + len(head)] == head and stock[o(a + n)] == 0 and 0 not in stock[o(a):o(a + n)], hex(a)
+        assert base[o(a):o(a + n) + 1] == stock[o(a):o(a + n) + 1], f"L6g changed {a:#x}"
+        assert stock.count(a.to_bytes(4, "little")) == 1, f"{a:#x} referenced more than once"
+        put(a, KEEP, "prefix")
+        room[a] = (a + 8 & ~3, a + n)        # usable [start, end) after the prefix, 4-aligned
 
-    diff = [i for i in range(len(base)) if base[i] != tgt[i]]
-    allowed = [(o(STR), o(STR_END)), (o(HLS_EXIT), o(HLS_EXIT) + 5)]
-    stray = [i for i in diff if not any(lo <= i < hi for lo, hi in allowed)]
-    assert not stray, f"bytes changed outside the two places: {[hex(BASE + i) for i in stray[:5]]}"
-    OUT.write_bytes(tgt)
-    print(f"L6g     sha256 {hashlib.sha256(base).hexdigest()[:16]}…")
-    print(f"target  sha256 {hashlib.sha256(tgt).hexdigest()[:16]}…  -> {OUT.relative_to(ROOT)}")
-    print(f"changed {len(diff)} B: string prefix + {len(cave)} B cave at {CAVE:#x} (ends {CAVE + len(cave):#x}, "
-          f"string NUL {STR_END:#x}); hls_exit {HLS_EXIT:#x} -> jmp {sym['shot_try']:#x}")
+    cave, cave_sym = (SHOT / "cave.bin").read_bytes(), sym("cave.sym")
+    trybin, try_sym = (SHOT / "try.bin").read_bytes(), sym("try.sym")
+    assert cave_sym["shot_bmp"] == 0x6064A680 and 0x6064A680 + len(cave) <= 0x6064A676 + 1429
+    assert try_sym["shot_try"] == 0x6064A5D8 and 0x6064A5D8 + len(trybin) <= 0x6064A5D2 + 163
+    put(0x6064A680, cave, "shot_bmp")
+    put(0x6064A5D8, trybin, "shot_try")
+
+    # data cave 1 (mvr trace): name table copy, lists, texts
+    d, end = room[0x6064A2BB]
+    def table(a, n):
+        return [struct.unpack_from("<IHHI", stock, o(a) + 12 * i) for i in range(n)]
+    names, helps = table(NAMES, 37), table(HELP, 37)
+    assert names[0][:3] == (0x7D9, 4, 0x58D) and names[-1][0] == 0x306 and helps[0][:3] == (0x7D9, 4, 0x959)
+    assert all(e[0] != SHOT_FN for e in names + helps)
+    names_at = d; d += 38 * 12
+    list30_at = d; d += 60
+    list31_at = d; d += 64
+    name_txt_at = d; d += len(NAME_TXT) + 1 & ~1
+    help_txt_at = d; d += len(HELP_TXT)
+    assert d <= end, f"data cave 1 overflows by {d - end}"
+    put(names_at, b"".join(struct.pack("<IHHI", *e) for e in names) + struct.pack("<IHHI", SHOT_FN, 5, 0, name_txt_at), "names copy")
+    l29 = stock[o(0x603ABD80):o(0x603ABD80) + 0x3A]
+    l30 = stock[o(0x603ABE52):o(0x603ABE52) + 0x3C]
+    assert struct.unpack_from("<H", l29, 0x38)[0] == 0x7D0 and struct.unpack_from("<H", l30, 0x3A)[0] == 0x7D0
+    put(list30_at, l29 + struct.pack("<H", SHOT_FN), "list 30")
+    put(list31_at, l30 + struct.pack("<H", SHOT_FN), "list 31")
+    put(name_txt_at, NAME_TXT, "name text")
+    put(help_txt_at, HELP_TXT, "help text")
+    # data cave 2 (mvr): help table copy
+    d2, end2 = room[0x6064AFA1]
+    assert d2 + 38 * 12 <= end2, "help copy does not fit"
+    put(d2, b"".join(struct.pack("<IHHI", *e) for e in helps) + struct.pack("<IHHI", SHOT_FN, 5, 0, help_txt_at), "help copy")
+
+    # setting records
+    for s, (rec, vals, nbytes) in RECORDS.items():
+        rid, f80, v, x, nb, w = struct.unpack_from("<HHIIHH", stock, o(rec))
+        assert (rid, f80, v, nb, w) == (s, 0x80, vals, nbytes, 2), hex(s)
+        assert stock[o(vals):o(vals) + nbytes] == (l29 if nbytes == 0x3A else l30), hex(s)
+        put(rec + 4, struct.pack("<I", list31_at if nbytes == 0x3C else list30_at), f"record {s:#x} vals")
+        put(rec + 12, struct.pack("<H", nbytes + 2), f"record {s:#x} bytes")
+
+    # picker key records
+    for k in range(15):
+        a = KEYREC + 0x1C * k
+        key, nn, ni, nh, ptr, pn, pi, ph, pf = struct.unpack_from("<HHHHIIIII", stock, o(a))
+        assert (nn, ni, nh, pn, ph) == (0x25, 0x15, 0x25, NAMES, HELP), hex(a)
+        put(a + 2, struct.pack("<H", 0x26), "names count")
+        put(a + 6, struct.pack("<H", 0x26), "help count")
+        put(a + 12, struct.pack("<I", names_at), "names*")
+        put(a + 20, struct.pack("<I", d2), "help*")
+
+    # hls_exit
+    assert base[o(HLS_EXIT):o(HLS_EXIT) + 5] == jmp32(HLS_EXIT, AP_POST)
+    put(HLS_EXIT, jmp32(HLS_EXIT, 0x6064A5D8), "hls_exit")
+
+    diff = [i for i in range(len(base)) if base[i] != t[i]]
+    stray = [i for i in diff if not any(lo <= BASE + i < hi for lo, hi, _ in changed)]
+    assert not stray, [hex(BASE + i) for i in stray[:5]]
+    OUT.write_bytes(t)
+    print(f"L6g    sha256 {hashlib.sha256(base).hexdigest()[:16]}")
+    print(f"target sha256 {hashlib.sha256(t).hexdigest()[:16]} -> {OUT.relative_to(ROOT)} ({len(diff)} B changed)")
+    print(f"names copy {names_at:#x}, help copy {d2:#x}, lists {list30_at:#x}/{list31_at:#x}, texts {name_txt_at:#x}/{help_txt_at:#x}")
     return 0
 
 

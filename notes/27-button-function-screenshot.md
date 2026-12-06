@@ -322,6 +322,27 @@ as usual), press Fn2 in live view, again on the colour wheel, and once with Fn2 
   Cave build 1,392 B (27 B spare). Emulator: 11/11 and `--cave` 17/17, BMP still byte-identical; a queued
   press (key released) takes no shot. Staged in `cc_profiles/build/sd_ram_test_shot` (target `37b53bc9e6e29eed…`).
 
+## 6b. RAM test 2 (built, not yet run): a "Screenshot" Button Function
+
+- **Picker:** name and help table copies (38 entries, `{0x3d1, kind 5, 0, text}` appended: "Screenshot",
+  "(Caduceus) Save the screen") in the reclaimed `mvr trace` (`0x6064a2c0`) and `mvr` (`0x6064afa8`) help texts;
+  the 15 key records repointed with the name and help counts `0x25` → `0x26` (confirmed readers, §4).
+- **Lists:** a 30-entry copy (29 + `0x3d1` after Off) for the eight buttons and a 31-entry one for L-Fn
+  (`0x6064a488`, `0x6064a4c4`); the 9 records repointed, bytes + 2. For a flash build these lists belong in a
+  sec0/sec1 cave (records are read at boot); a RAM test loads after boot.
+- **Row value cells not changed** (no cave left for the 41-entry copy): the Custom menu row of a button on
+  Screenshot shows an empty value, as fenykl saw for a missing cell.
+- **Press:** `shot_try` (124 B, `mvr frame` `0x6064a5d8`) maps the 9 key codes to their settings
+  (`0x60824635`'s pairing), takes a shot when the setting is `0x3d1` and the key is still held; `shot_bmp` v2
+  alone at `0x6064a680` (1,332 B). Off no longer triggers anything.
+- Emulator `--cave` 15/15 (BMP byte-identical; every button on Screenshot and held: one shot with the right
+  setting and key read; Off, another function, a released press, unknown keys and non-press events: none).
+  A first build used `movhu (a0),a1`, an AM33 extended form (`f9 4a 98`) the emulator ran wrongly; replaced, and
+  all builds are checked for `f9`/`fb` forms (none).
+- Image `make_shot_ram_test.py` (2,681 B changed, all asserted) → `sd_ram_test_shot2`: 12 blocks, `hls_exit`
+  last; commands in `session_cmds.txt` (D1–D12 before-images, then Q1–Q12). Do not open the menus during the
+  loads (records briefly point at lists not yet loaded).
+
 ## 7. Things learned on the way
 
 - U_SHELL cannot print memory: the system shell's `mdump4` / `mem_get*` (help text `0x6009f288`, group

@@ -32,6 +32,8 @@ const CODE = fs.readFileSync(B(CAVE ? 'cave_entry.bin' : 'shot.bin'));
 const CAVE_BASE = 0x6064a680, IMG_BASE = 0x60600000, IMG_SIZE = 0x00100000;
 const caveSym = CAVE ? readSym('cave.sym') : null;
 const CAVE_CODE = CAVE ? fs.readFileSync(B('cave.bin')) : null;
+const trySym = CAVE ? readSym('try.sym') : null;
+const TRY_CODE = CAVE ? fs.readFileSync(B('try.bin')) : null;
 const AP_POST = 0x605f63d0, SETTING_GET = 0x602d6bc4, KEY_STATE = 0x60188537;
 const FW = { PHYALLOC: 0x60023452, PHYFREE: 0x60023491, FOPEN: 0x6058c531, FWRITE: 0x6058c5b7,
   FCLOSE: 0x6058c53a, FSIZE: 0x6058ce3b };
@@ -62,7 +64,7 @@ function setup(state) {
     : (a >>> 0) < RAM_BASE ? imgOff + (a - IMG_BASE) : ramOff + (a - RAM_BASE);
   const put = (a, b) => M.U8.set(b, to(a));
   put(0x61f00000, CODE);
-  if (CAVE) put(CAVE_BASE, CAVE_CODE);
+  if (CAVE) { put(CAVE_BASE, CAVE_CODE); put(trySym.shot_try, TRY_CODE); }
   put(LV_A, Buffer.concat([cap.L, cap.M]));
   put(PAL, cap.P);
   const s = Buffer.from(cap.S);
@@ -216,18 +218,18 @@ const r6 = run({ writeShortAt: 1 });
 check('first strip write short: result 6, file closed, the buffer freed', r6.result === 6 && r6.closed === 1 && r6.freed.length === 1 && r6.regsOk);
 
 if (CAVE) {
-  // shot_try: entered from hls_exit with d0 = event, a2 = the HLS out pointer; ends at AP_POST
-  function tryRun(event, fn2, held = true) {
+  // shot_try (RAM test 2): entered from hls_exit with d0 = event, a2 = the HLS out pointer; ends at AP_POST
+  function tryRun(event, fn, held = true) {
     setup(null);
     const SP = 0x61a00000;
     C.resetCpu(50000);
-    C.R[C.SP] = SP | 0; C.R[C.PC] = caveSym.shot_try | 0;
+    C.R[C.SP] = SP | 0; C.R[C.PC] = trySym.shot_try | 0;
     C.R[D0] = event | 0; C.R[A2] = 0x615dee30 | 0; C.R[D2] = 0x22334455 | 0; C.R[D3] = 0x55667788 | 0; C.R[A3] = 0x9abcdef0 | 0;
     let shots = 0, fault = null, steps = 0;
     const gets = [], keys = [];
     while ((C.R[C.PC] >>> 0) !== AP_POST) {
       const pc = C.R[C.PC] >>> 0;
-      if (pc === SETTING_GET) { gets.push(C.R[D0] >>> 0); C.R[D0] = fn2; simRet(0, 4); continue; }
+      if (pc === SETTING_GET) { gets.push(C.R[D0] >>> 0); C.R[D0] = fn; simRet(0, 4); continue; }
       if (pc === KEY_STATE) { keys.push(C.R[D0] >>> 0); C.R[D0] = held ? 0 : 1; simRet(0xe0, 24); continue; }
       if (pc === caveSym.shot_bmp) { shots++; C.R[D0] = 0; simRet(0xf0, 0x40); continue; }
       try { C.step(); } catch (e) { fault = e.message; break; }
@@ -237,23 +239,25 @@ if (CAVE) {
       (C.R[D2] >>> 0) === 0x22334455 && (C.R[D3] >>> 0) === 0x55667788 && (C.R[A3] >>> 0) === 0x9abcdef0;
     return { fault, shots, gets, keys, kept };
   }
-  const a = tryRun(0x02001209, 0x7d0);
-  check('shot_try: Fn2 press with Fn2 = Off reads setting 0x31 once and calls shot_bmp once',
-    a.fault === null && a.shots === 1 && a.gets.join() === '49', JSON.stringify(a));
-  check('shot_try: then reaches AP_POST with d0 (event), a2, d2, d3, a3 and sp unchanged', a.kept);
-  check('shot_try: Fn2 held is checked with key code 0x1209', a.keys.join() === String(0x1209));
-  const q = tryRun(0x02001209, 0x7d0, false);
-  check('shot_try: a queued Fn2 press (key no longer held): no screenshot, everything unchanged',
-    q.fault === null && q.shots === 0 && q.keys.length === 1 && q.kept);
-  const b = tryRun(0x02001209, 0x8c7);
-  check('shot_try: Fn2 press with Fn2 = AEL/AFL: no screenshot, everything unchanged',
-    b.fault === null && b.shots === 0 && b.gets.length === 1 && b.kept);
-  let others = true;
-  for (const ev of [0x02000100, 0x02000101, 0x0200000b, 0x0200120a, 0x02011209, 0x02021209, 0x00001209, 0]) {
-    const o = tryRun(ev, 0x7d0);
-    others &&= o.fault === null && o.shots === 0 && o.gets.length === 0 && o.kept;
+  const MAP = [[0x000b, 0x2f], [0x1209, 0x31], [0x120a, 0x30], [0x1224, 0x23b], [0x1225, 0x23c], [0x1227, 0x23d],
+    [0x2004, 0x36], [0x2005, 0x37], [0x2202, 0x38]];
+  let each = true;
+  for (const [k, s] of MAP) {
+    const r = tryRun(0x02000000 | k, 0x3d1);
+    each &&= r.fault === null && r.shots === 1 && r.gets.join() === String(s) && r.keys.join() === String(k) && r.kept;
   }
-  check('shot_try: half-press, release, Fn1, REC, Fn2 release/value and other events go straight on', others);
+  check('shot_try: each of the 9 buttons set to Screenshot (0x3d1) and held: its setting read, key checked, one shot, d0 a2 d2 d3 a3 sp kept', each);
+  const off = tryRun(0x02001209, 0x7d0), other = tryRun(0x0200000b, 0x8c7);
+  check('shot_try: Fn2 on Off or Fn1 on AEL/AFL: no shot, key not checked, everything kept',
+    off.shots === 0 && off.keys.length === 0 && off.kept && other.shots === 0 && other.keys.length === 0 && other.kept);
+  const q = tryRun(0x02001209, 0x3d1, false);
+  check('shot_try: a queued press (key no longer held): no shot, everything kept', q.fault === null && q.shots === 0 && q.keys.length === 1 && q.kept);
+  let others = true;
+  for (const ev of [0x02000100, 0x0200abcd, 0x02011209, 0x02021209, 0x00001209, 0x01001209, 0]) {
+    const o = tryRun(ev, 0x3d1);
+    others &&= o.fault === null && o.shots === 0 && (ev === 0x02000100 || ev === 0x0200abcd ? true : o.gets.length === 0) && o.gets.length === 0 && o.kept;
+  }
+  check('shot_try: half-press, an unknown key, releases, values and other events: no setting read, no shot', others);
 }
 
 const pass = results.filter(Boolean).length;

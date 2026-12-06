@@ -388,6 +388,22 @@ background), live view, the colour-wheel screen ("06: Reala Ace", labels, clean 
 parked), Super Control Panel ("Reala Ace"), playback INFO; icons correct throughout. Screenshots are complete for
 every screen tried except the wheel's ring.
 
+**Shot v4 (built, not yet run on the camera; RAM test 3).**
+- **Colour wheel ring = img2 overlay (camera, 2026-12-06).** On the wheel screen the layer word is `0x37` and img2 is
+  `0xba3481c0` (same after a power cycle), not a live-view frame. Its buffer (2 MB dumped): rows 1,024 B apart, a
+  **256 × 256 image, 4 bytes per pixel in the order A B G R** (the colours match the wheel only in that order: yellow
+  top, red right, green left, blue bottom), a second copy further down. `shot_img2.s` (in the reclaimed `mvr dump`
+  help text `0x6064ad54`, with the BMP header and alpha table moved there): when img2 is on and not a live-view
+  frame, read the display window registers once per shot (img2 `0x9c0000b0/b4/b8`, img1 `0x9c0000a4/a8`, stride
+  `0x9c000054`; plain loads, as the firmware does) and blend img2 over the live view, under the OSD. The origin it
+  used goes into the BMP header's reserved words (bytes 6–9) so the camera test shows it.
+- **OSD 1:1 (user, from the shots):** the OSD looked smaller than the live view. All drawn OSD pixels lie inside
+  720 × 480 (live-view capture: plane 2 x 4–710 y 8–470, plane 1 46–673 / 3–476, plane 0 8–492 / 11–407): on the
+  LCD the OSD is **720 × 480 at 1:1** with the live view (fenykl's note), not an 800 × 600 canvas. `shot_bmp`, the
+  reference and `osd_screenshot.py` now sample it 1:1; the text is sharp and the layout matches the screen.
+- Emulator `--cave` 15/15 on the wheel, live-view and menu captures (wheel: ring composited between "Color" and
+  "Vivid" with simulated window registers). Image 13 blocks (`mvr dump` block added), `hls_exit` last.
+
 ## 7. Things learned on the way
 
 - U_SHELL cannot print memory: the system shell's `mdump4` / `mem_get*` (help text `0x6009f288`, group

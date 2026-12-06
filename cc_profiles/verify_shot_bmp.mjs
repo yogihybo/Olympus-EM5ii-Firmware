@@ -33,6 +33,12 @@ const CAVE_BASE = 0x6064a680, IMG_BASE = 0x60600000, IMG_SIZE = 0x00100000;
 const caveSym = CAVE ? readSym('cave.sym') : null;
 const CAVE_CODE = CAVE ? fs.readFileSync(B('cave.bin')) : null;
 const trySym = CAVE ? readSym('try.sym') : null;
+const IMG2_CODE = CAVE ? fs.readFileSync(B('img2.bin')) : null;
+// display window registers (simulated; the camera's values are what RAM test 3 shows): img1 at (0,0) 720 x 480,
+// img2 at (448,112) 256 x 256, stride 16 x 64
+const REGS = { 0x9c0000a4: (0 << 16) | 720, 0x9c0000a8: (0 << 16) | 479, 0x9c0000ac: 480,
+  0x9c0000b0: (448 << 16) | 256, 0x9c0000b4: (112 << 16) | 367, 0x9c0000b8: 256, 0x9c000054: 16 };
+const I2BUF = 0xba340000, I2_ADDR = 0xba3481c0;
 const TRY_CODE = CAVE ? fs.readFileSync(B('try.bin')) : null;
 const AP_POST = 0x605f63d0, SETTING_GET = 0x602d6bc4, KEY_STATE = 0x60188537;
 const FW = { PHYALLOC: 0x60023452, PHYFREE: 0x60023491, FOPEN: 0x6058c531, FWRITE: 0x6058c5b7,
@@ -46,6 +52,7 @@ const read = (n, dir = SRC) => fs.existsSync(path.join(dir, n)) ? fs.readFileSyn
 const FILL = path.join(ROOT, 'firmware/drv_20261206/lv');      // frames missing from a capture: stand-ins
 const cap = {};
 for (const n of ['J', 'K', 'P', 'S', 'L', 'M', 'N', 'O', 'Q', 'R', ...Object.keys(PLANES)]) cap[n] = read(n) ?? read(n, FILL);
+cap.X = read('X');                                               // the img2 buffer, when the capture has it
 const FRAMES = { 0xbe47d3c0: ['L', 'M'], 0xbe871bc0: ['N', 'O'], 0xbec663c0: ['Q', 'R'] };
 const frame = (a) => FRAMES[a] && cap[FRAMES[a][0]] && cap[FRAMES[a][1]] ? Buffer.concat([cap[FRAMES[a][0]], cap[FRAMES[a][1]]]) : Buffer.alloc(1843200);
 
@@ -61,15 +68,22 @@ function setup(state) {
   M.addRegion({ name: 'ram', base: RAM_BASE, size: RAM_SIZE, kind: M.K_RAM, off: ramOff });
   M.addRegion({ name: 'ram_u', base: RAM_BASE + 0x40000000, size: RAM_SIZE, kind: M.K_RAM, off: ramOff });
   M.addRegion({ name: 'vram', base: VR_BASE, size: VR_SIZE, kind: M.K_RAM, off: vrOff });
-  const imgOff = M.DRAM_OFF + 0x5100000;
+  const imgOff = M.DRAM_OFF + 0x5100000, mmioOff = M.DRAM_OFF + 0x5300000, i2Off = M.DRAM_OFF + 0x5400000;
+  M.addRegion({ name: 'disp', base: 0x9c000000, size: 0x10000, kind: M.K_RAM, off: mmioOff });
+  M.addRegion({ name: 'img2buf', base: I2BUF, size: 0x200000, kind: M.K_RAM, off: i2Off });
+  M.markDirty(mmioOff, 0x10000); M.markDirty(i2Off, 0x200000);
   M.addRegion({ name: 'img', base: IMG_BASE, size: IMG_SIZE, kind: M.K_ROM, off: imgOff });
   M.markDirty(ramOff, RAM_SIZE); M.markDirty(vrOff, VR_SIZE); M.markDirty(imgOff, IMG_SIZE);
-  const to = (a) => (a >>> 0) >= VR_BASE ? vrOff + (a - VR_BASE)
+  const to = (a) => (a >>> 0) >= 0x9c000000 && (a >>> 0) < 0x9c010000 ? mmioOff + (a - 0x9c000000)
+    : (a >>> 0) >= I2BUF && (a >>> 0) < I2BUF + 0x200000 ? i2Off + (a - I2BUF)
+    : (a >>> 0) >= VR_BASE ? vrOff + (a - VR_BASE)
     : (a >>> 0) >= RAM_BASE + 0x40000000 ? ramOff + (a - RAM_BASE - 0x40000000)
     : (a >>> 0) < RAM_BASE ? imgOff + (a - IMG_BASE) : ramOff + (a - RAM_BASE);
   const put = (a, b) => M.U8.set(b, to(a));
   put(0x61f00000, CODE);
-  if (CAVE) { put(CAVE_BASE, CAVE_CODE); put(trySym.shot_try, TRY_CODE); }
+  if (CAVE) { put(CAVE_BASE, CAVE_CODE); put(trySym.shot_try, TRY_CODE); put(caveSym.img2_setup, IMG2_CODE); }
+  for (const [a, v] of Object.entries(REGS)) { const b = Buffer.alloc(4); b.writeUInt32LE(v >>> 0); put(Number(a), b); }
+  if (cap.X) put(I2_ADDR, cap.X);
   for (const a of Object.keys(FRAMES)) put(Number(a), frame(Number(a)));
   put(0xa1c1cd00, cap.J);
   put(0xa1c1ab00, cap.K);
@@ -163,18 +177,29 @@ function reference(S) {
   let lvA = en & 0x10 && [0xbe47d3c0, 0xbe871bc0, 0xbec663c0].includes(img2) ? img2 : K.readUInt32LE(0x50);
   if (!lvA) lvA = LV_A;
   const lv = frame(lvA);
+  let ov = null;
+  if (en & 0x10 && img2 && ![0xbe47d3c0, 0xbe871bc0, 0xbec663c0].includes(img2) && cap.X && img2 === I2_ADDR) {
+    const x0 = (REGS[0x9c0000b0] >>> 16) - (REGS[0x9c0000a4] >>> 16), y0 = (REGS[0x9c0000b4] >>> 16) - (REGS[0x9c0000a8] >>> 16);
+    ov = { x0, y0, x1: x0 + (REGS[0x9c0000b0] & 0xffff), y1: y0 + (REGS[0x9c0000b8] & 0xffff), pitch: REGS[0x9c000054] * 64 };
+  }
   console.log(`  reference: layers 0x${en.toString(16)}, live view 0x${lvA.toString(16)}, OSD ${[2, 1, 0].map((p) => byAddr[shown[p]]).join('/')}`);
   const hdr = Buffer.from('424d36d20f000000000036000000280000' + '00d0020000e0010000010018000000000000d20f00130b0000130b00000000000000000000', 'hex');
   const img = Buffer.alloc(720 * 480 * 3);
   const div255 = (t) => (t + 1 + (t >> 8)) >> 8;
   const clamp = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
   for (let y = 0; y < 480; y++) {
-    const sy = y + (y >> 2), orow = (479 - y) * 2160;
+    const sy = y, orow = (479 - y) * 2160;
     for (let x = 0; x < 720; x++) {
       const g = y * 3840 + (x & ~1) * 2;
       const u = lv[g + 1] - 128, v = lv[g + 3] - 128, Y = lv[g + (x & 1 ? 2 : 0)];
       let rgb = [clamp(Y + ((91881 * v) >> 16)), clamp(Y + ((-22554 * u - 46802 * v) >> 16)), clamp(Y + ((116130 * u) >> 16))];
-      const sx = x + Math.floor(x / 9);
+      if (ov && y >= ov.y0 && y < ov.y1 && x >= ov.x0 && x < ov.x1) {
+        const o = (y - ov.y0) * ov.pitch + (x - ov.x0) * 4;
+        const [A, Bb, G, R] = cap.X.subarray(o, o + 4);
+        if (A === 255) rgb = [R, G, Bb];
+        else if (A) rgb = rgb.map((d, c) => div255(d * 255 + ([R, G, Bb][c] - d) * A + 127));
+      }
+      const sx = x;
       for (const [buf, tab] of planes) {
         if (!buf) continue;
         const idx = buf[sy * 896 + sx];
@@ -186,7 +211,9 @@ function reference(S) {
       img[orow + 3 * x] = rgb[2]; img[orow + 3 * x + 1] = rgb[1]; img[orow + 3 * x + 2] = rgb[0];
     }
   }
-  return Buffer.concat([hdr, img]);
+  const h = Buffer.from(hdr);
+  if (ov) { h.writeUInt16LE(ov.x0 & 0xffff, 6); h.writeUInt16LE(ov.y0 & 0xffff, 8); }
+  return Buffer.concat([h, img]);
 }
 
 function png(file, bmp) {

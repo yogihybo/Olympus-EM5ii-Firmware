@@ -35,6 +35,7 @@ CAVES = {  # start: (stock length, stock head)
     0x6064A5D2: (163, b"mvr frame debug commands"),
     0x6064A2BB: (790, b"mvr trace debug commands"),
     0x6064AFA1: (467, b"mvr debug commands"),
+    0x6064AD4E: (433, b"mvr dump debug commands"),   # shot v4: img2 overlay + BMP header / alpha tables
 }
 NAMES, HELP, KEYREC = 0x60F995DC, 0x60F99894, 0x60F99A80
 RECORDS = {  # setting: (record, stock vals, stock bytes)
@@ -80,6 +81,9 @@ def main():
     assert try_sym["shot_try"] == 0x6064A5D8 and 0x6064A5D8 + len(trybin) <= 0x6064A5D2 + 163
     put(0x6064A680, cave, "shot_bmp")
     put(0x6064A5D8, trybin, "shot_try")
+    img2bin = (SHOT / "img2.bin").read_bytes()
+    assert cave_sym["img2_setup"] == 0x6064AD54 and 0x6064AD54 + len(img2bin) <= 0x6064AD4E + 433
+    put(0x6064AD54, img2bin, "img2 overlay + tables")
 
     # data cave 1 (mvr trace): name table copy, lists, texts
     d, end = room[0x6064A2BB]

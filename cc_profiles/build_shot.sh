@@ -8,7 +8,7 @@ MN=/c/msys64/opt/mn10300/bin
 O=cc_profiles/build/shot
 BASE=${SHOT_BASE:-0x61f00000}
 mkdir -p "$O"
-for f in shot_bmp_test shot_bmp; do
+for f in shot_bmp_test shot_bmp shot_img2; do
   printf '\t.am33_2\n' | cat - "cc_profiles/$f.s" > "$O/${f}_arch.s"
   "$MN/mn10300-elf-as.exe" "$O/${f}_arch.s" -o "$O/$f.o"
 done
@@ -16,7 +16,7 @@ done
   --defsym SCHEAP_PHYALLOC=0x60023452 --defsym SCHEAP_PHYFREE=0x60023491 \
   --defsym FILEIF_FOPEN=0x6058c531 --defsym FILEIF_FWRITE=0x6058c5b7 \
   --defsym FILEIF_FCLOSE=0x6058c53a --defsym FILEIF_FSIZE=0x6058ce3b \
-  "$O/shot_bmp_test.o" "$O/shot_bmp.o" -o "$O/shot.elf"
+  "$O/shot_bmp_test.o" "$O/shot_bmp.o" "$O/shot_img2.o" -o "$O/shot.elf"
 "$MN/mn10300-elf-objcopy.exe" -O binary "$O/shot.elf" "$O/shot.bin"
 "$MN/mn10300-elf-nm.exe" "$O/shot.elf" > "$O/shot.sym"
 echo "shot.bin $(stat -c %s "$O/shot.bin") B at $BASE"
@@ -26,8 +26,11 @@ echo "shot.bin $(stat -c %s "$O/shot.bin") B at $BASE"
 CAVE=0x6064a680
 TRY=0x6064a5d8
 FW="--defsym SCHEAP_PHYALLOC=0x60023452 --defsym SCHEAP_PHYFREE=0x60023491 --defsym FILEIF_FOPEN=0x6058c531 --defsym FILEIF_FWRITE=0x6058c5b7 --defsym FILEIF_FCLOSE=0x6058c53a --defsym FILEIF_FSIZE=0x6058ce3b"
-"$MN/mn10300-elf-ld.exe" -Ttext="$CAVE" -e shot_bmp $FW "$O/shot_bmp.o" -o "$O/cave.elf"
-"$MN/mn10300-elf-objcopy.exe" -O binary "$O/cave.elf" "$O/cave.bin"
+IMG2=0x6064ad54
+"$MN/mn10300-elf-ld.exe" -Ttext="$CAVE" --section-start=.img2="$IMG2" -e shot_bmp $FW "$O/shot_bmp.o" "$O/shot_img2.o" -o "$O/cave.elf"
+"$MN/mn10300-elf-objcopy.exe" -O binary -j .text "$O/cave.elf" "$O/cave.bin"
+"$MN/mn10300-elf-objcopy.exe" -O binary -j .img2 "$O/cave.elf" "$O/img2.bin"
+echo "img2.bin $(stat -c %s "$O/img2.bin") B at $IMG2 (room to 0x6064aeff: $((0x6064aeff - IMG2)) B)"
 "$MN/mn10300-elf-nm.exe" "$O/cave.elf" > "$O/cave.sym"
 CAVE_SHOT=0x$(awk '$3=="shot_bmp"{print $1}' "$O/cave.sym")
 printf '	.am33_2

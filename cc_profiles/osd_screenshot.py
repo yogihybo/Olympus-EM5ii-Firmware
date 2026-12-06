@@ -3,7 +3,7 @@
 """Decode live Olympus E-M5 Mark II (fw 4.1) OSD framebuffer dumps to PNG.
 
 All 6 OSD VRAM buffers (3 planes x 2 double-buffers, 8-bpp indexed, 896x600
-pitch with 800x600 visible canvas) live at fixed uncached SDRAM addresses on
+pitch, 720x480 shown 1:1 on the LCD) live at fixed uncached SDRAM addresses on
 E-M5 II 4.1 (verified from 0x6053101f..0x60531082 & 0x60ab0607..0x60ab1bdc):
 
   0x618c5600 (+0x800): VRAM_INFO structs (+0xa4..+0x103) + all 3 live palettes:
@@ -40,9 +40,9 @@ import zlib
 from pathlib import Path
 
 PITCH = 896
-WIDTH = 800
-HEIGHT = 600
-PLANE_SIZE = PITCH * HEIGHT  # 537,600 = 0x83400
+WIDTH = 720          # on the LCD the OSD is 720 x 480 at 1:1 with the live view (all drawn pixels lie inside;
+HEIGHT = 480         # camera 2026-12-06): the 896-wide buffers' first 720 x 480
+PLANE_SIZE = PITCH * 600     # 537,600 = 0x83400: the whole buffer (600 rows; 480 are shown)
 
 # Fixed addresses on E-M5 II 4.1
 PAL_DUMP_ADDR = 0x618C5600
@@ -446,7 +446,7 @@ def main() -> None:
     ap.add_argument("--bg", type=Path, help="Optional background JPEG/PNG to composite the OSD over")
     ap.add_argument("--buf", type=int, choices=(0, 1), help="Override double-buffer index (0 or 1)")
     ap.add_argument("--z-order", default="1,2,0", help="Bottom-to-top plane composite order (default: 1,2,0)")
-    ap.add_argument("--full-pitch", action="store_true", help="Export full 896x600 pitch instead of 800x600")
+    ap.add_argument("--full-pitch", action="store_true", help="Export the full 896-wide pitch instead of 720")
     ap.add_argument("--lv-commands", action="store_true", help="Print the live-view frame dump commands")
     ap.add_argument("--evf", action="store_true", help="Live view on the EVF (1024x768) instead of the LCD (720x480)")
     ap.add_argument("--yuv-order", default="yuyv", choices=("yuyv", "uyvy", "yvyu", "vyuy"),

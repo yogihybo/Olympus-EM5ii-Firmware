@@ -37,14 +37,17 @@
 	.equ	DRV_IMG,     0xa1c1ab50      /* driver copies: img1, img2 (+4) addresses */
 	.equ	DRV_OSD,     0xa1c1ab70      /* driver copies: shown OSD buffers of planes 2, 1, 0 */
 	.equ	DRV_LAYER_EN, 0xa1c1cd08     /* layer enable copy: 0x20 img1, 0x10 img2 (0x27 live view, 0x37 menu) */
-	.equ	OB1,         1424            /* plane 1 row copy (800 B, cached) */
-	.equ	OB2,         2224            /* plane 2 row copy */
-	.equ	OB0,         3024            /* plane 0 row copy */
-	.equ	ROWBUF,      3824            /* one BGR output row (2,160 B, cached) */
-	.equ	CTX_B,       5984            /* the context lives on the stack (HLS stack 16,360 B) */
-	.equ	CTX_FR,      5992            /* + the outgoing-call slot */
+	/* 1424..1455: img2 overlay fields (shot_img2.s) */
+	.equ	I2_X0,       1428
+	.equ	I2_Y0,       1436
+	.equ	OB1,         1456            /* plane 1 row copy (800 B, cached) */
+	.equ	OB2,         2256            /* plane 2 row copy */
+	.equ	OB0,         3056            /* plane 0 row copy */
+	.equ	ROWBUF,      3856            /* one BGR output row (2,160 B, cached) */
+	.equ	CTX_B,       6016            /* the context lives on the stack (HLS stack 16,360 B) */
+	.equ	CTX_FR,      6024            /* + the outgoing-call slot */
 
-	.global	shot_bmp
+	.global	shot_bmp, blend_e
 	.text
 
 /* ==========================================================================
@@ -146,6 +149,8 @@ shot_core:
 	bne	2f
 	mov	LV_A,d0
 2:	mov	d0,(CTX_LV,a1)
+	mov	a1,a0
+	call	img2_setup,[d2,d3],12        /* v4: img2 as an overlay (the colour wheel) */
 
 	/* name: first SHOTnnnn.BMP that does not exist */
 	mov	shot_name,a0
@@ -213,6 +218,12 @@ shot_core:
 	add	1,a1
 	add	-1,d1
 	bne	5b
+	mov	(8,sp),a0                    /* reserved header words: the img2 overlay origin x0, y0 */
+	mov	(4,sp),a1
+	mov	(I2_X0,a0),d0
+	movhu	d0,(6,a1)
+	mov	(I2_Y0,a0),d0
+	movhu	d0,(8,a1)
 	mov	(4,sp),a0
 	mov	1,d0
 	mov	54,d1
@@ -361,6 +372,7 @@ pal_conv:
 render_row:
 	mov	a0,(64,sp)                   /* the strip row (uncached) */
 	mov	a1,(8,sp)
+	call	img2_row,[],4                /* keeps d0 (y) and a1 (ctx) */
 	mov	a1,a0
 	add	ROWBUF,a0
 	mov	a0,(4,sp)                    /* dst: the cached row buffer */
@@ -370,9 +382,7 @@ render_row:
 	mov	(CTX_LV,a1),d2
 	add	d2,d1
 	mov	d1,(12,sp)
-	mov	d0,d1                        /* sy = y + y/4 */
-	lsr	2,d1
-	add	d0,d1
+	mov	d0,d1                        /* sy = y: on the LCD the OSD is 720 x 480 at 1:1 (camera 2026-12-06) */
 	mov	OSD_PITCH,d2
 	mul	d2,d1                        /* d1 = sy * 896 */
 	ROWCOPY	CTX_P1, OB1, 16
@@ -516,9 +526,8 @@ pixel:
 	add	d3,d1
 	CLAMP8	d1
 	movbu	d1,(58,a3)
-	mov	(28,a3),d3                   /* sx = x + x/9 */
-	mov	(32,a3),d0
-	add	d0,d3
+	call	img2_px,[],4                 /* v4: img2 overlay pixel, under the OSD */
+	mov	(28,a3),d3                   /* sx = x (OSD 1:1 with the live view) */
 	PLANE	16, TAB1, 32
 	PLANE	20, TAB2, 0
 	PLANE	24, TAB0, 64
@@ -574,12 +583,3 @@ mode_w:
 	.balign	4
 magenta:
 	.byte	255,0,255,255
-	.balign	4
-bmp_header:                              /* 'BM', 1,036,854 B, data at 54; 720 x 480, 24 bpp, bottom-up */
-	.byte	0x42,0x4d,0x36,0xd2,0x0f,0x00,0x00,0x00,0x00,0x00,0x36,0x00,0x00,0x00,0x28,0x00
-	.byte	0x00,0x00,0xd0,0x02,0x00,0x00,0xe0,0x01,0x00,0x00,0x01,0x00,0x18,0x00,0x00,0x00
-	.byte	0x00,0x00,0x00,0xd2,0x0f,0x00,0x13,0x0b,0x00,0x00,0x13,0x0b,0x00,0x00,0x00,0x00
-	.byte	0x00,0x00,0x00,0x00,0x00,0x00
-alpha_lut:                               /* round(a5 * 255 / 31), a5 = 0..31 (larger a5 clamp to 31) */
-	.byte	0,8,16,25,33,41,49,58,66,74,82,90,99,107,115,123
-	.byte	132,140,148,156,165,173,181,189,197,206,214,222,230,239,247,255

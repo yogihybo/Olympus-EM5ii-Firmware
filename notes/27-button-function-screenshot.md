@@ -232,7 +232,7 @@ About 100 B of code, but 16 files / ≈ 9 MB per shot and a PC step to view them
   Built by [`build_shot.sh`](../cc_profiles/build_shot.sh) at a test address with
   [`shot_bmp_test.s`](../cc_profiles/shot_bmp_test.s) as the entry.
 
-## 6a. RAM test 1 (built, not yet run): Fn2 set to Off takes a screenshot
+## 6a. RAM test 1: Fn2 set to Off takes a screenshot — PASS on function, too slow (2026-12-06)
 
 Proves open points 3 and 4 together, needs no menu edits and changes nothing the user can reach: Fn2 set
 to **Off** does nothing in the stock firmware, so the test uses that state as its trigger.
@@ -282,6 +282,38 @@ file memload Q4 a03f8000 512      (hls_exit last: enables shot_try)
 Then on the camera, with Fn2 set to **Off** (Custom menu B › Button Function): half-press once (looks load
 as usual), press Fn2 in live view, again on the colour wheel, and once with Fn2 set to another function
 (must behave as stock). Expect `SHOT0000.BMP`, `SHOT0001.BMP` in the card root. Power off ends the test.
+
+### Result (camera, 2026-12-06)
+
+- Session 1: `Q1` loaded, `Q2` got no status in five tries (the card answered "busy", `0x0e00`, often), the client
+  aborted; `hls_exit` untouched, so nothing was enabled. Session 2 after a power cycle, with `ushell.py --wait 8
+  --idle 2.0`: D1–D4 equal V1–V4 (L6g as flashed), all four loads `0x0000` (`Q4` after one retry).
+- **Function: PASS.** Fn2 (Off) in live view saved `SHOT0000.BMP`; in all **12 files** (`SHOT0000`..`SHOT0011`), each
+  1,036,854 B, a valid 720 × 480 BMP showing the screen: live view under the shooting display with grid and AF
+  frame (`0000`, `0010`), and the menu's background with the shooting info (`0011`). The camera recovered by
+  itself every time; Fn2 on another function was not reported as changed.
+- **Speed: about 5 s per shot** (user: "maybe 5 or 10 s"; the files' card times close 4–6 s apart). The buttons
+  stay dead meanwhile: the routine runs in the HLS task, which handles the buttons.
+- **Queued presses:** presses made while a shot runs are queued, and each queued Fn2 press takes another shot
+  afterwards (`0000`..`0009` closed every 4–6 s): 12 files and about a minute of dead buttons.
+- Known look issues: OSD text scaled 800 → 720 by nearest pixel reads rough (e.g. "S-IS AUTO"); plane 0's
+  out-of-palette block shows as a magenta square at top left (as in the PC decoder).
+
+### Next: shot v2 (speed, queued presses)
+
+- **Memory traffic (main cost):** every pixel does byte loads from uncached memory (live view 2 B, three OSD
+  planes 1 B each, the RGBA table entry in the uncached context buffer), three uncached byte stores to the
+  strip, and R G B through the stack. v2: one 32-bit load per live-view pair (`Y0 Cb Y1 Cr`), a one-word
+  cache per OSD plane (a word serves ~4.4 output pixels), the three RGBA tables on the stack (cached, 1,280 B:
+  the HLS task's stack is 16,360 B, created at `0x606cd136`), and four pixels packed into three word stores.
+  Expected: several times fewer uncached accesses.
+- **Queued presses:** take a shot only if Fn2 is still held when its press event is handled. A real press is
+  handled within milliseconds; a queued one comes seconds later, after release. Key state: `0x60188537`
+  (`[d2,d3,a2],24`, 115 callers, d0 = key code; fenykl's `ui_key_get_state`: 0 = active), to confirm.
+- **Look:** consider 800 × 600 output (the OSD's own grid, live view scaled up as in `osd_screenshot.py`), and
+  plane 0's palette size.
+- **Session robustness:** run memloads with `--wait 8 --idle 2.0` (status lines can arrive late when the card is
+  busy).
 
 ## 7. Things learned on the way
 

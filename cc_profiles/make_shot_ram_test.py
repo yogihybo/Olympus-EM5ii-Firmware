@@ -48,7 +48,7 @@ RECORDS = {  # setting: (record, stock vals, stock bytes)
     0x23B: (0x603AFAC8, 0x603ACA3E, 0x3A), 0x23C: (0x603AFADC, 0x603ACA78, 0x3A), 0x38: (0x603ADB4C, 0x603ABE52, 0x3C),
 }
 HLS_EXIT, AP_POST = 0x603F8158, 0x605F63D0
-NAME_TXT, HELP_TXT = b"Screenshot\0", b"(Caduceus) Save the screen\0"
+NAME_TXT, HELP_TXT = b"Screenshot\0", b"Save image of current screen\0"
 
 
 def sym(f):

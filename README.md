@@ -50,6 +50,9 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
 - **Look names on screen and in the photo:** the Color Creator wheel shows "01: Velvia"; the Super Control Panel and
   the Picture Mode menu show the look; JPEGs record it in EXIF, and the playback INFO screen shows each photo's own
   look.
+- **Screenshot button:** set any button to **Screenshot** (*Custom Menu B › Button Function*) and a press saves
+  what is on the screen as `SHOT0000.BMP`, `SHOT0001.BMP` … in the top folder of the card, in about a second: live view
+  with the shooting info, menus, the Color Creator wheel and playback, exactly as shown (720 × 480).
 - **Nothing else changes:** all stock Picture Modes and Art Filters are untouched. *Setup › Firmware* shows
   **Body 4.1 CC** so you can tell the camera runs this firmware.
 
@@ -121,7 +124,8 @@ There are two ways, depending on whether you want stock for a moment or for good
    modified firmware stays installed.
 2. **Remove the firmware (flash back to stock):** copy `restore/E1184100.BIN` to the card as
    `DCOLYMP/E1184100.BIN` (the only file in `DCOLYMP`) and flash it exactly as in step 6. The camera is then
-   completely stock 4.1 again and *Setup › Firmware* shows **4.1**.
+   completely stock 4.1 again and *Setup › Firmware* shows **4.1**. Set any button that uses **Screenshot** to
+   another function first: stock firmware shows that button's function as empty and the button does nothing.
 
 ## Using it
 
@@ -165,6 +169,9 @@ tested in the camera's memory over Wi-Fi first, then flashed one group at a time
   *Atrophy*), **Osan** (*Classic Cuban Neg*), **GarethB** (*Kodachrome 25*), and om-recipes.com contributors.
 - **[flatpanda/om-emu](https://github.com/flatpanda/om-emu)** (MIT): the MN103 emulator used to verify every
   build offline.
+- **[atx/fenykl](https://github.com/atx/fenykl)** (MIT), the E-M10 Mark II mod loader: the screenshot feature
+  follows its design (a Button Function that saves the screen), and its notes on the display buffers and the OSD
+  layout guided ours.
 
 Released under the **[Apache License 2.0](LICENSE)** (see also [NOTICE](NOTICE)). No Olympus / OM Digital Solutions
 firmware is included or redistributed.

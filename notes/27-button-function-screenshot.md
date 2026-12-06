@@ -463,3 +463,8 @@ is pinned as `build/ram_tested/shot_L6h.decoded.bin`. Staged as `sd_ram_test_sho
 live view, Custom Menu B › Button Function with the ◉ row reading **Screenshot**, the Super Control Panel ("Velvia"),
 the Color Creator wheel with its ring. The image is pinned as `build/ram_tested/shot_L6h.decoded.bin` (sha in
 `flash_ladder.py`); L6h can now clear the ladder.
+
+**L6h flashed (2026-12-06): PASS** (user: "Flashed, works"). The user recipe is `patch/L6h.json`: the five stock table
+copies (picker names and help, row value cells, the two value lists; 1,482 B) are `stock_copies` instructions applied
+by `em5ii_patch.py` from the user's own E-M5 II file, so the recipe holds only this project's bytes (325 edits,
+7,758 B). `make_patch.py` rebuilds the flashed update file byte for byte from it.

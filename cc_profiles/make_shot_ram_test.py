@@ -21,6 +21,7 @@ are unchanged). Writes cc_profiles/build/shot/ram_test2.bin; stage with
 RAM only: never makes a flashable file.
 """
 import hashlib
+import json
 import struct
 import sys
 from pathlib import Path
@@ -112,6 +113,11 @@ def main(argv=None):
     name_txt_at = d; d += len(NAME_TXT) + 1 & ~1
     help_txt_at = d; d += len(HELP_TXT)
     assert d <= end, f"data cave 1 overflows by {d - end}"
+    copies = [(NAMES, names_at, 37 * 12, "Button Function picker names"),
+              (HELP, None, 37 * 12, "Button Function picker help"),       # filled in below (d2)
+              (0x603ABD80, list30_at, 0x3A, "button setting value list (29)"),
+              (0x603ABE52, list31_at, 0x3C, "L-Fn setting value list (30)"),
+              (CELLS, None, 40 * 12, "Button Function row value cells")]  # filled in below (d3)
     put(names_at, b"".join(struct.pack("<IHHI", *e) for e in names) + struct.pack("<IHHI", SHOT_FN, 5, 0, name_txt_at), "names copy")
     l29 = stock[o(0x603ABD80):o(0x603ABD80) + 0x3A]
     l30 = stock[o(0x603ABE52):o(0x603ABE52) + 0x3C]
@@ -162,7 +168,15 @@ def main(argv=None):
     diff = [i for i in range(len(base)) if base[i] != t[i]]
     stray = [i for i in diff if not any(lo <= BASE + i < hi for lo, hi, _ in changed)]
     assert not stray, [hex(BASE + i) for i in stray[:5]]
+    copies[1] = (HELP, d2, 37 * 12, copies[1][3])
+    copies[4] = (CELLS, d3, 40 * 12, copies[4][3])
+    for f, to, n, _w in copies:                     # each copy is stock bytes, moved
+        assert t[o(to):o(to) + n] == stock[o(f):o(f) + n], hex(to)
     args.out.write_bytes(t)
+    # for make_patch.py: stock bytes this build copies (the user recipe ships copy instructions, not them)
+    pathlib_out = Path(str(args.out) + ".copies.json")
+    pathlib_out.write_text(json.dumps([{"to": hex(to), "from": hex(f), "len": n, "what": w}
+                                       for f, to, n, w in copies], indent=1) + chr(10))
     print(f"L6g    sha256 {hashlib.sha256(base).hexdigest()[:16]}")
     print(f"target sha256 {hashlib.sha256(t).hexdigest()[:16]} -> {args.out} ({len(diff)} B changed)")
     print(f"names copy {names_at:#x}, help copy {d2:#x}, lists {list30_at:#x}/{list31_at:#x}, texts {name_txt_at:#x}/{help_txt_at:#x}")

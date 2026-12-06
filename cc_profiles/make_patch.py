@@ -8,7 +8,7 @@ from PEN-F 3.1 (12-sector builder + saturation gain table, notes/03) are stored 
 copy instructions, so no Olympus code is redistributed. The recipe is checked by
 rebuilding the ladder image from the official files and comparing every byte.
 
-  python -I cc_profiles/make_patch.py --step L6g
+  python -I cc_profiles/make_patch.py --step L6h
 """
 import argparse
 import hashlib
@@ -44,7 +44,7 @@ def runs(a, b):
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--step", default="L6g")
+    ap.add_argument("--step", default="L6h")
     ap.add_argument("--out", type=Path, default=ROOT / "patch")
     a = ap.parse_args()
     lad = ROOT / "cc_profiles/build/ladder" / a.step
@@ -71,6 +71,12 @@ def main() -> int:
     for c in copies:
         t, f, n = int(c["to"], 16) - BASE, int(c["from"], 16) - BASE, c["len"]
         base[t:t + n] = penf[f:f + n]
+    # stock bytes the build moves (L6h: label tables, value lists): copy instructions, not bytes
+    cj = lad / "block0.decoded.bin.copies.json"
+    stock_copies = json.loads(cj.read_text()) if cj.exists() else []
+    for c in stock_copies:
+        t, f, n = int(c["to"], 16) - BASE, int(c["from"], 16) - BASE, c["len"]
+        base[t:t + n] = stock[f:f + n]
     edits = [{"addr": hex(BASE + i), "new": target[i:j].hex()} for i, j in runs(base, target)]
     own = sum(len(e["new"]) // 2 for e in edits)
 
@@ -91,6 +97,7 @@ def main() -> int:
         "update_sha256": sha(update),
         "restore_sha256": sha(repack.reconstruct([repack.parse(em5)[0]])),
         "penf_copies": copies,
+        "stock_copies": stock_copies,
         "edits": edits,
     }
 
@@ -99,6 +106,9 @@ def main() -> int:
     for c in copies:
         t, f, n = int(c["to"], 16) - BASE, int(c["from"], 16) - BASE, c["len"]
         img[t:t + n] = penf[f:f + n]
+    for c in stock_copies:
+        t, f, n = int(c["to"], 16) - BASE, int(c["from"], 16) - BASE, c["len"]
+        img[t:t + n] = stock[f:f + n]
     for e in edits:
         o = int(e["addr"], 16) - BASE
         nb = bytes.fromhex(e["new"])

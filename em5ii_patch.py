@@ -28,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "encode"))
 import repack  # noqa: E402
 
-RECIPE = HERE / "patch" / "L6g.json"
+RECIPE = HERE / "patch" / "L6h.json"
 
 
 def sha(b):
@@ -100,6 +100,9 @@ def main():
         t, f, n = int(c["to"], 16) - base, int(c["from"], 16) - base, c["len"]
         img[t:t + n] = penf[f:f + n]
         print(f"  copied {n} B: {c['what']}")
+    for c in r.get("stock_copies", []):          # stock bytes moved within the E-M5 II image itself
+        t, f, n = int(c["to"], 16) - base, int(c["from"], 16) - base, c["len"]
+        img[t:t + n] = block.payload[f:f + n]
     for e in r["edits"]:
         o = int(e["addr"], 16) - base
         nb = bytes.fromhex(e["new"])

@@ -260,7 +260,6 @@ The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BI
 - **Upstream Control Panel support:** Follow [`cakelesscoder/caduceus-ep7#74`](https://github.com/cakelesscoder/caduceus-ep7/pull/74) so users can select **Olympus E-M5 Mark II** directly in the shared Caduceus Control Panel and export `E118MOD/LOOKS.BIN`.
 - **Drop PEN-F binary build dependency:** Replace the build-time relocated PEN-F 3.1 12-sector table builder (`sec0`) with a clean-room MN103 routine so local builds only require E-M5 II `4.1` stock firmware.
 - **Live-view HUD** (from [atx/fenykl](https://github.com/atx/fenykl), [`notes/25`](../notes/25-backport-candidates.md) §G, §I): readouts on the live-view info screen:
-  - **Look name** on live view;
   - **Focus distance** and **depth of field** (lens record `*(0xa1c00608)+0xC` in mm, focal length `0xa1c1371c`, aperture property `0xA03A`);
   - **Battery %** (8-bit body/grip readings at `0xa1bf8418` / `0xa1bf841a`, needs a voltage-to-% calibration);
   - **Focus meter** (AF contrast evaluation; source not yet traced).

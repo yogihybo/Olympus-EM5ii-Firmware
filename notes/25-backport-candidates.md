@@ -393,7 +393,7 @@ live-view frames and OSD planes; and a file writer that runs from the HLS task (
 | Custom-menu info row / tab (G) | hard | **moderate** | row records (36 B), cells and kind-5 labels are mapped (notes/27 §4); a read-only row needs a copy of one tab's row list plus a label whose text points at a RAM string; the tab records themselves are still to find |
 | Zoomed Rec View (F) | moderate | **moderate, clearer** | key events can be posted (`0x600424c8`) and seen; still the zero-code `sdk macro` probe first, then a few calls after a shot |
 | Colour-wheel ring in screenshots | open | open | one `--capture` with the wheel up (the J/K dumps) shows its layer and buffer |
-| HUD look name on live view (G) | hard | hard | needs a periodic task and the GUI's widget slots; drawing into the OSD planes ourselves would fight the GUI's redraws |
+| HUD look name on live view (G) | hard | **dropped (user, 2026-12-07): not required** | the look name already shows in the SCP, Live Control and on the wheel |
 | Focus distance, depth of field, battery % (G, I) | hard | **numbers easy, display hard** | every source found on our 4.1 (I); a zero-flash memdump check confirms them; the live display is the HUD problem above |
 | On-camera sector editor (E) | hard | hard | key handling is now easy, but it needs drawing and a persistent-settings write (never done here) |
 | Boot-padding free space (G) | check | **lower priority** | the caves cover current plans; the zero-flash `memdump` check stays cheap if load order ever bites |

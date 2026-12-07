@@ -292,6 +292,24 @@ second session.
   70 %, 3.98 80 %, 4.06 90 %, 4.15 V 100 %). On our 4.1 `0xa1bf8414` is set from property `0x314A`; the 8-bit body
   reading is `+0x18` (`0xa1bf8418`): the memdump below (512 B from `0xa1bf8200`) covers all of these words.
 
+**Battery record on the camera (2026-12-07, `file memdump` of `0xa1bf8380`, 512 B, ×3 about 10 s apart, live view, no
+grip, icon full on a part-used battery):** unchanged across the three dumps.
+
+| Word | Value | Meaning (from the code) |
+|---|---|---|
+| `0xa1bf8404` | 487 | A/D channel 13 (body battery), 10-bit, from the check at `0x60078fb0` |
+| `0xa1bf8406` | 917 | A/D channel 25, same check |
+| `0xa1bf8408` | 865 | A/D channel 5, same check, read with outputs 38/39 switched (a loaded reading?) |
+| `0xa1bf840e` | 100 | the camera's battery **level** (setter `0x60079b1c`, also saved as property `0x1372`); coarse steps (the code compares it with 75) computed from the 8-bit reading through tables (`0x60077540`) |
+| `0xa1bf8410` | `0x200` | power source = battery: fenykl's `0x200`, here 8 bytes later than on the E-M10 II |
+| `0xa1bf8412` | 1 | source check on (fenykl's flag, also 8 bytes later) |
+| `0xa1bf8414` | 0 | fenykl's `vbat16` address: unused here (property `0x314A` is 0) |
+| `0xa1bf8418` | 121 | body battery, 8-bit (= 487 >> 2), what the level code reads ("vbat now", `0x60079b62`) |
+| `0xa1bf841a` | 240 | grip: 240 = none (the code's default) |
+
+So the body voltage is channel 13: 487 (10-bit) / 121 (8-bit). Its volts-per-count scale is unknown; a second
+reading at a lower battery level (and one near the low-battery warning) gives the slope for a percentage.
+
 **Putting them on screen: the hard half.** fenykl runs its own task every 100 ms and adds image widgets to the
 live-view info panel by swapping three GUI methods at run time (the panel's OnCreate and destroy, the GUI
 app's OnMessage), copying the ISO item's widget record, rendering text in the stock font into 8-bit images,

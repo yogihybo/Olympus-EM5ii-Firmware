@@ -272,6 +272,26 @@ Repeat with focus near / far (MF), zoom wide / tele, and at two battery levels; 
 confirmed. If the record is not inside `a1c00000..a1c01000`, the pointer read there gives its address for a
 second session.
 
+**fenykl's battery readout, as built (read 2026-12-07; `sdk/projects/main/feat_batt.c`, `main_batt.[ch]`,
+`main_layout.h`, `sdk/lib/hud_em10ii.c`, `sdk/docs/hud.md`, branch `master`):**
+- **Placement:** a separate "73%" item in the free top-left corner of the still live-view info panel (x 12, y 13,
+  64 wide, 23 high on the panel's 640 × 480 layout), left of the Wi-Fi button. The stock battery icon is left alone
+  (`feat_batt.c`; its README says "instead of" the icon, the code does not). Hidden on AC/DC power, in movie, menus and
+  playback (the panel is gone there). The battery layout is marked "not yet checked on the camera".
+- **Drawing:** a copy of the panel's ISO item record (image item, type `0x8003`), created with the GUI's own widget
+  factory, appended to panel id 10, and given an image with the image-handle setter; three panel class slots replaced
+  (create, destroy, GUI OnMessage). The image is a stock image record (type `0x0E`, 8 bpp, RLE fmt `0x03`, palette
+  indices of OSD layer 1): digits from stock image font 14 (ids 1120–1132), "." from font 25, other characters from the
+  UI font via `gpi_get_glyph`, scaled with an outline. Green > 50 %, yellow > 25 %, red below.
+- **Timing:** its task computes the value about once a second and redraws only when the shown percent changes; the GUI
+  swaps the image on a posted event at most every ~100 ms.
+- **Value:** `vbat16` at `0xa1bf8414` (mean of 4 A/D samples, 1 Hz), only when the source check is on (`0xa1bf840a`)
+  and the source word `0xa1bf8408 == 0x200` (battery). 9.77 mV per count (uncalibrated, from the E-PL3; one meter point
+  7.999 V ≈ 820 counts), 2 cells, live view reads ~7 counts low; median of 5, 1/8 EMA, 1 % hysteresis; generic Li-ion
+  rest curve per cell (3.20 V 0 %, 3.50 5 %, 3.62 10 %, 3.70 20 %, 3.74 30 %, 3.78 40 %, 3.82 50 %, 3.87 60 %, 3.92
+  70 %, 3.98 80 %, 4.06 90 %, 4.15 V 100 %). On our 4.1 `0xa1bf8414` is set from property `0x314A`; the 8-bit body
+  reading is `+0x18` (`0xa1bf8418`): the memdump below (512 B from `0xa1bf8200`) covers all of these words.
+
 **Putting them on screen: the hard half.** fenykl runs its own task every 100 ms and adds image widgets to the
 live-view info panel by swapping three GUI methods at run time (the panel's OnCreate and destroy, the GUI
 app's OnMessage), copying the ISO item's widget record, rendering text in the stock font into 8-bit images,

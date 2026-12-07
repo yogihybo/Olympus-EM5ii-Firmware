@@ -307,8 +307,17 @@ grip, icon full on a part-used battery):** unchanged across the three dumps.
 | `0xa1bf8418` | 121 | body battery, 8-bit (= 487 >> 2), what the level code reads ("vbat now", `0x60079b62`) |
 | `0xa1bf841a` | 240 | grip: 240 = none (the code's default) |
 
-So the body voltage is channel 13: 487 (10-bit) / 121 (8-bit). Its volts-per-count scale is unknown; a second
-reading at a lower battery level (and one near the low-battery warning) gives the slope for a percentage.
+**Second reading (2026-12-07, same battery, icon flashing red):** channel 13 **417** (8-bit **104**), level **50**;
+channel 25 917 → 916 and channel 5 865 → 855 barely move (not the battery; 25 looks like a reference). `0x841c`
+1 → 248 and `0x841d` 3 → 2 changed too (meaning unknown). From `0xa1bf8540` on are short histories of the readings
+(channel 13 at `0x855a..`, channel 25 at `0x8544..`). So the body voltage is **channel 13**, and the stock level is
+coarse (100 with "full", 50 with the flashing red icon).
+
+Scale, not yet calibrated: if the divider has no offset, 487 → 417 is a ratio of 0.856; with the part-used "full"
+battery at about 8.1–8.3 V that is **16.6–17.0 mV per count** and about 6.9–7.1 V (≈ 3.5 V per cell) at the flashing
+red icon, which is plausible for a 2-cell pack near cut-off. To fix it: one reading straight off the charger (the 100 %
+end), and a multimeter reading of the battery at any one dump (the absolute scale). Resolution: about 70 counts
+between "full" and the red icon, so whole-percent steps are possible on the 10-bit value.
 
 **Putting them on screen: the hard half.** fenykl runs its own task every 100 ms and adds image widgets to the
 live-view info panel by swapping three GUI methods at run time (the panel's OnCreate and destroy, the GUI

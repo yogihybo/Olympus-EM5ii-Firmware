@@ -321,11 +321,13 @@ between "full" and the red icon, so whole-percent steps are possible on the 10-b
 
 **Multimeter (2026-12-07, battery out of the camera just after the red-icon reading):** 7.35 V on one pair of
 contacts, 6.56 V on another. The pack voltage is the higher one (a pair that includes a sense contact can only read
-lower), so **7.35 V at rest ≈ 3.68 V per cell**. Against 417 counts that would be 17.6 mV per count with no offset,
-which would put the "full" reading (487) at 8.58 V, above a 2-cell pack's 8.4 V maximum. So the camera reading under
-live view sits below the resting voltage (load sag): with "full" at 8.2–8.35 V the scale is 16.8–17.1 mV per count
-and the red-icon reading is 7.0–7.15 V under load, 0.2–0.35 V of sag. For a percentage that is fine: map the reading
-taken under the same load (live view) at known points, rather than converting to volts. Still wanted: a reading
+lower), so **7.35 V at rest ≈ 3.68 V per cell**. The pack is rated **7.6 V** (user), i.e. 3.8 V per cell nominal:
+high-voltage Li-ion cells, which usually charge to 4.35 V per cell (about 8.7 V for the pack; to confirm from the
+charger's output rating). Against 417 counts, 7.35 V is 17.6 mV per count with no offset, which puts the "full"
+reading (487) at about 8.58 V: possible for such a pack, so the data so far do not need any load sag. (A first note
+here assumed an 8.4 V maximum and inferred 0.2–0.35 V of sag; with a 7.6 V-rated pack that does not follow.) For a
+percentage the conversion to volts is not needed anyway: map the reading taken under the same load (live view) at
+known points. Still wanted: a reading
 straight off the charger (100 %), and, if possible, the last reading before the camera shuts down (0 %).
 
 **Putting them on screen: the hard half.** fenykl runs its own task every 100 ms and adds image widgets to the

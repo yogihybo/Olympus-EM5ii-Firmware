@@ -319,6 +319,15 @@ red icon, which is plausible for a 2-cell pack near cut-off. To fix it: one read
 end), and a multimeter reading of the battery at any one dump (the absolute scale). Resolution: about 70 counts
 between "full" and the red icon, so whole-percent steps are possible on the 10-bit value.
 
+**Multimeter (2026-12-07, battery out of the camera just after the red-icon reading):** 7.35 V on one pair of
+contacts, 6.56 V on another. The pack voltage is the higher one (a pair that includes a sense contact can only read
+lower), so **7.35 V at rest ≈ 3.68 V per cell**. Against 417 counts that would be 17.6 mV per count with no offset,
+which would put the "full" reading (487) at 8.58 V, above a 2-cell pack's 8.4 V maximum. So the camera reading under
+live view sits below the resting voltage (load sag): with "full" at 8.2–8.35 V the scale is 16.8–17.1 mV per count
+and the red-icon reading is 7.0–7.15 V under load, 0.2–0.35 V of sag. For a percentage that is fine: map the reading
+taken under the same load (live view) at known points, rather than converting to volts. Still wanted: a reading
+straight off the charger (100 %), and, if possible, the last reading before the camera shuts down (0 %).
+
 **Putting them on screen: the hard half.** fenykl runs its own task every 100 ms and adds image widgets to the
 live-view info panel by swapping three GUI methods at run time (the panel's OnCreate and destroy, the GUI
 app's OnMessage), copying the ISO item's widget record, rendering text in the stock font into 8-bit images,

@@ -322,8 +322,8 @@ between "full" and the red icon, so whole-percent steps are possible on the 10-b
 **Multimeter (2026-12-07, battery out of the camera just after the red-icon reading):** 7.35 V on one pair of
 contacts, 6.56 V on another. The pack voltage is the higher one (a pair that includes a sense contact can only read
 lower), so **7.35 V at rest ≈ 3.68 V per cell**. The pack is rated **7.6 V** (user), i.e. 3.8 V per cell nominal:
-high-voltage Li-ion cells, which usually charge to 4.35 V per cell (about 8.7 V for the pack; to confirm from the
-charger's output rating). Against 417 counts, 7.35 V is 17.6 mV per count with no offset, which puts the "full"
+high-voltage Li-ion cells, which usually charge to 4.35 V per cell (about 8.7 V for the pack; **confirmed: the
+charger's output is 8.7 V**, user 2026-12-07). Against 417 counts, 7.35 V is 17.6 mV per count with no offset, which puts the "full"
 reading (487) at about 8.58 V: possible for such a pack, so the data so far do not need any load sag. (A first note
 here assumed an 8.4 V maximum and inferred 0.2–0.35 V of sag; with a 7.6 V-rated pack that does not follow.) For a
 percentage the conversion to volts is not needed anyway: map the reading taken under the same load (live view) at

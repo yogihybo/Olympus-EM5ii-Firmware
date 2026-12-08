@@ -288,8 +288,8 @@ second session.
   and the source word `0xa1bf8408 == 0x200` (battery). 9.77 mV per count (uncalibrated, from the E-PL3; one meter point
   7.999 V ≈ 820 counts), 2 cells, live view reads ~7 counts low; median of 5, 1/8 EMA, 1 % hysteresis; generic Li-ion
   rest curve per cell (3.20 V 0 %, 3.50 5 %, 3.62 10 %, 3.70 20 %, 3.74 30 %, 3.78 40 %, 3.82 50 %, 3.87 60 %, 3.92
-  70 %, 3.98 80 %, 4.06 90 %, 4.15 V 100 %). On our 4.1 `0xa1bf8414` is set from property `0x314A`; the 8-bit body
-  reading is `+0x18` (`0xa1bf8418`): the memdump below (512 B from `0xa1bf8200`) covers all of these words.
+  70 %, 3.98 80 %, 4.06 90 %, 4.15 V 100 %). On our 4.1 `0xa1bf8414` is unused (property `0x314A`, 0); our pack voltage
+  is channel 4 at `0xa1bf841c` (below). fenykl's curve is for 4.2 V cells; ours charge to 4.35 V.
 
 **Battery: temperature and voltage on the camera (2026-12-07/08).** Four read-only sessions, `file memdump` of the
 battery-check record (`0xa1bf8380`, 512 B; three dumps ~10 s apart each time, live view on, Wi-Fi on, no grip) and

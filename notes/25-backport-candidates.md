@@ -330,6 +330,25 @@ percentage the conversion to volts is not needed anyway: map the reading taken u
 known points. Still wanted: a reading
 straight off the charger (100 %), and, if possible, the last reading before the camera shuts down (0 %).
 
+**Correction (2026-12-08): channel 13 is the battery temperature, not its voltage.** The `pwr check` debug code
+reads channel 13 for "tmp body" (`0x6007763a`, stored at `0xa1bf8418`) and channel 25 for "tmp pbh" (`0x60077650`,
+`0xa1bf841a`; 240 = no sensor, as with no grip); `0x600777d8` sorts the 8-bit value into three bands (> 146 / > 99 /
+lower, or > 143 / > 90) that pick the threshold row. Channel 13 fell 487 → 417 as the battery warmed in use and read
+482 straight off the charger (warm): a thermistor, not the pack voltage. The 17.6 mV/count scale and the "load sag"
+reasoning above were built on the wrong channel and are withdrawn.
+
+**The voltage is channel 4** ("vbat16" in the debug printout, `0x60077b07`), read by the power-source check
+`0x60077a03` and stored as a 10-bit word at **`0xa1bf841c`**; the same check sets the source word `0xa1bf8410`
+(`0x200` = battery). Readings: **769** (part-used, icon full), **760** (icon flashing red, 7.35 V at rest by meter),
+**766** (straight off the charger). The level code `0x60077889` compares channel 4 >> 2 with a three-byte threshold row:
+≥ `t1` → 100 (or 75), ≥ `t2` → 50, below `t2` → 1 after a second check (`0x60079307`): **`t2` is the cut-off**.
+Rows: 627 × 3 B at `0x60115194` (battery) and `0x601158ed` (the other source), picked through RAM pointers
+`0x616dc1b8` / `0x616dc1c0` (camera, 2026-12-08), with per-temperature tables at `0x60116046` / `0x60116082`
+(`0x616dc1c8` / `0x616dc1cc`). Values 147–196 (8-bit). Our three readings fit only rows with `t1 = 191`
+(full ≥ 764 in 10-bit counts); their `t2` (the cut-off) is 161–190 depending on the row, i.e. about 644–760 counts.
+Channel 4 moves little between "full" and the red icon (769 → 760), so the useful range and its shape are still open:
+a dump series through one discharge (and the row index from the level code's inputs) will pin both.
+
 **Putting them on screen: the hard half.** fenykl runs its own task every 100 ms and adds image widgets to the
 live-view info panel by swapping three GUI methods at run time (the panel's OnCreate and destroy, the GUI
 app's OnMessage), copying the ISO item's widget record, rendering text in the stock font into 8-bit images,

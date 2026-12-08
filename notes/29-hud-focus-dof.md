@@ -310,3 +310,7 @@ pointer box (firmware image 1089, 4 × 5 white with a black outline; the exposur
 1288, not an image of its own): 4 px white (palette 4) in rows 3–8 with black sides, closed by the track's edge rows,
 6 × 8; drawn in our bitmap. P = `0xa1484cc0`, both snapshots (6.3 m f/10, 7.1 m f/11). `SHOT0077`–`0079` (LCD):
 the box reads clearly over the blue span. `SHOT0080` (EVF): "30" and ∞ now end left of the movie icon (gap ~5 px).
+
+**Known issue (flashed L6i, 2026-12-08):** the INFO display-mode toggles do not hide or show the bar; it stays
+visible whenever there is lens data. Fix planned with the plugin work: follow a stock readout's IsVisible
+(vtable +80), see [notes/31](31-plugin-roadmap.md).

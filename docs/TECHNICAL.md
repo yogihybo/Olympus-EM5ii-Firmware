@@ -124,6 +124,74 @@ Control**, which turns 12 per-colour saturation values into TruePic's 12-sector 
   `em5ii_patch.py` copies them from the user's own official PEN-F file, which is why the install needs it. A
   clean-room replacement would remove that dependency (see Other Planned Work).
 
+### Live-View Focus Distance Bar (L6i)
+
+A distance scale on the live-view info screen (Panel 10), above the shutter speed and aperture, on the LCD and in
+the EVF: **0.5, 1, 2, 3, 5, 10, 30 m and ∞**, a **white focus box** at the lens's focus distance and a **blue span**
+for the depth of field. It appears on the first live-view tick after `LOOKS.BIN` loads (the first half-press) and
+hides when there is no lens data. Full record: [`notes/29`](../notes/29-hud-focus-dof.md) §12–13.
+
+**Where it runs.** Hook 21: the GUI event filter call at `0x60bb43dc` jumps to `hud_hook` (`0x60d94af0`). It saves
+the event code, runs the stock filter, and only on Panel 10's live-view tick (`0xf001`) with the `LOOKS.BIN` pack
+pointer set calls `hud_update`. Before `LOOKS.BIN` loads every event costs one pointer test. State lives in the
+`LOOKS.BIN` heap block at `P + 7360..7479` (zeroed once per boot, marked `"HUDB"`), never in the firmware image.
+
+**Inputs** (read on each tick; the bar is redrawn only when one changes):
+
+| Value | Source | Notes |
+|---|---|---|
+| Focus distance *s* | `*(*(0xa1c00608) + 0x0c)`, u32 mm; `0xffffffff` = ∞ | reported by the lens; coarse at long range (a few steps between 5 m and ∞) |
+| Focal length *f* | `GetEffFocalHalfMm` `0x60175c01` (`*(0xa1c13728)`, × converter factor if fitted), half-mm | a 20 mm prime reads 38 = 19.0 mm; the unit is unconfirmed on zooms |
+| Aperture *N* | property `0xA03A` (Av, Q8.8) → `AvToF256` `0x605d5d9d` = 256 · N | looks up the camera's nominal third-stop list and rounds down (f/1.7 → f/1.6) |
+
+**Maths** (thin-lens depth of field, circle of confusion *c* = 0.015 mm, the usual Micro Four Thirds value):
+
+- H = f² / (N·c) + f; near = s(H − f) / (H + s − 2f); far = s(H − f) / (H − s), or ∞ when s ≥ H.
+- Integers: H − f = fl2² · 4267 / N256 (fl2 = 2f, N256 = 256 N; 4267 ≈ 256 · 1000 / 60), with 64-bit products and
+  a 64 / 32 divide (`div64_32`); a far limit that overflows counts as ∞. Focus at ∞: near = H, far = ∞.
+  Aperture unknown (N256 = 0): focus mark only.
+
+**Scale.** x = (L(s) − L0) · SPAN / LSPAN with L(s) = 32 · log2(s mm), from the leading bit plus a 32-entry table
+of the next 5 bits (`log_frac`); L0 = L(250 mm), LSPAN = L(30 m) − L0; clamped to 0..SPAN = 370, ∞ at x = 394.
+[`tools/make_hud_bar_data.py`](../tools/make_hud_bar_data.py) generates the constants, the label positions (with
+the same integer function) and our own ∞ and decimal-point images into `cc_profiles/hud_bar_data.inc`.
+
+**Drawing.** On the first tick `hud_update` adds 11 widgets to Panel 10 (IDs 496–506; stock IDs go up to 251) with
+the stock `CreateInstance` / `AddChild` / `OnCreate`:
+
+- **the bar:** one image item (class `0x8003`). Its 400 × 12 bitmap (fmt `0x03` RLE, the factory image format) is
+  written by `render` into one of two buffers in an 8 KB `scheap_phyalloc` block and given to the item with
+  `SetHandle` (`0x60bf0827`); alternating buffers make every change a new handle, so the GUI redraws it.
+  Rows: track (palette 17) with black edges (16), the depth-of-field span in blue (51), and the focus box: 4 px of
+  white (4) over rows 3–8 with black sides, closed by the track's edge rows (the style of the firmware's exposure
+  pointer box, image 1089);
+- **∞ and the "." of 0.5:** image items with our own static records;
+- **8 labels:** digit widgets (class `0x8013`, style `0x0e`, the clock's digits, which have no "."; 0.5 is "0", the
+  dot image and "5").
+
+If Panel 10 is rebuilt (menu, playback) the widgets are created again: the check is whether child 496 is still
+ours. **Layout:** bar x 160–560, y 398; labels at y 374. x 160–560 is 120 px in from both edges of the LCD's live
+image (x 40–680); in the EVF the image is full width and the right-hand icons come in to x ≈ 575, which the
+bar's labels and ∞ clear (end at x 569).
+
+**Code space.** Five reclaimed help texts (each keeps its short prefix): sec4 `aud` (`.text`, 978 / 981 B) and
+`movp` (`.rodata`: descriptors, records, `div64_32`; 880 / 910 B), sec2 `mvr ctrl` (`.text2`: scale, pixel colour,
+RLE writer; 292 / 301 B), `mvr out` (`.rodata2`: widget table; 132 / 152 B) and `mdet` (`.rodata3`: label texts,
+decimal point; 100 / 125 B). This is nearly all the space left, which is why the next features move to
+`PLUGIN.BIN` ([`notes/31`](../notes/31-plugin-roadmap.md)).
+
+**Verified.** [`verify_hud_dof.mjs`](../cc_profiles/verify_hud_dof.mjs) (om-emu, 13/13) runs `hud_hook` on the built
+image with stubbed GUI calls: state and buffer setup, widget creation, labels, no work when nothing changed,
+11 focus / lens / aperture cases with every bar bitmap decoded and compared pixel by pixel with the reference
+scale, no aperture, no lens, panel rebuilds, and P writes only in the state range. Then 14 RAM tests over Wi-Fi
+and flash ladder step L6i (pinned to the image of RAM test 14), flashed 2026-12-08. RAM snapshots reproduce
+exactly from the formulas above.
+
+**Known limits.** The bar ignores the INFO display modes (it should show on the standard screen only: planned with
+the plugin work, [`notes/31`](../notes/31-plugin-roadmap.md)); between third stops the aperture is rounded down
+(depth of field up to ≈ 1/3 stop short); the focal-length unit is confirmed only on a 20 mm prime; far focus
+distances are as coarse as the lens reports them.
+
 ### Freed Code Space: Debug-Shell Help Strings
 
 The five free tails above are full, and the flash ladder showed two hard rules for anything flashed (see [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md)):
@@ -204,6 +272,11 @@ python -I cc_profiles/flash_ladder.py
 # Emit one step's update file (only after a RAM test; see notes/23):
 python -I cc_profiles/flash_ladder.py --emit L6i --i-understand-brick-risk
 
+# Distance bar: generate the scale data, build the RAM-test image on top of L6h, run the om-emu checks:
+python -I tools/make_hud_bar_data.py
+python -I cc_profiles/build_hud_dof.py
+node cc_profiles/verify_hud_dof.mjs
+
 # Regenerate the user patch recipe from a camera-tested step (checked byte for byte):
 python -I cc_profiles/make_patch.py --step L6i
 
@@ -277,12 +350,12 @@ The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BI
 
 ## 5. Repository Layout
 
-- **`cc_profiles/`** ([README](../cc_profiles/README.md)) — Caduceus-compatible assembly stub, linker script, patcher, real-ISA `om-emu` verifier (`134/134`), RAM-only slice generator, and guarded `U_SHELL` client; flash-ladder builder and checks ([`flash_ladder.py`](../cc_profiles/flash_ladder.py)), the camera-updater validator harness ([`verify_updater.mjs`](../cc_profiles/verify_updater.mjs)), entry-stub and pool-hook equivalence checks ([`verify_stubs.mjs`](../cc_profiles/verify_stubs.mjs), [`verify_pool_hook.mjs`](../cc_profiles/verify_pool_hook.mjs)), and the RAM-only SD plugin layer check ([`verify_plugin.mjs`](../cc_profiles/verify_plugin.mjs)).
+- **`cc_profiles/`** ([README](../cc_profiles/README.md)) — Caduceus-compatible assembly stub, linker script, patcher, real-ISA `om-emu` verifier (`134/134`), RAM-only slice generator, and guarded `U_SHELL` client; flash-ladder builder and checks ([`flash_ladder.py`](../cc_profiles/flash_ladder.py)), the camera-updater validator harness ([`verify_updater.mjs`](../cc_profiles/verify_updater.mjs)), entry-stub and pool-hook equivalence checks ([`verify_stubs.mjs`](../cc_profiles/verify_stubs.mjs), [`verify_pool_hook.mjs`](../cc_profiles/verify_pool_hook.mjs)), the RAM-only SD plugin layer check ([`verify_plugin.mjs`](../cc_profiles/verify_plugin.mjs)), and the distance bar ([`hud_dof.s`](../cc_profiles/hud_dof.s), its builder [`build_hud_dof.py`](../cc_profiles/build_hud_dof.py), om-emu check [`verify_hud_dof.mjs`](../cc_profiles/verify_hud_dof.mjs), RAM-test session and reader `hud_session.py` / `hud_read.py`).
 - **`em5ii_patch.py`, `patch/`, `Build update (*)`** — the user patcher, its recipe, and double-click launchers.
 - **`docs/`** — this reference.
 - **`plugin/`** — the test plugin (`test_plugin.s`, `pack.py`, `plugin.ld`, `build.sh`) that `build.sh` uses to check the parked plugin layer.
 - **`tools/`** — reverse-engineering helpers (`mn103_calls.py`, `xref_strings.py`).
 - **`encode/`** — OE firmware container round-trip encoder (requires explicit `--i-understand-brick-risk` to emit any update file).
-- **`notes/`** — Reverse-engineering notes, independent audit ([`notes/18-independent-review.md`](../notes/18-independent-review.md)), live hardware verification results ([`notes/19-caduceus-on-device-verification.md`](../notes/19-caduceus-on-device-verification.md)), upstream Control Panel PR blueprint ([`notes/20-upstream-caduceus-pr.md`](../notes/20-upstream-caduceus-pr.md)), the SD plugin layer ([`notes/22-sd-patch-loader.md`](../notes/22-sd-patch-loader.md)), and the flash ladder with its camera log, boot load order and freed code space ([`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md)), back-port candidates and the screenshot capture ([`notes/25-backport-candidates.md`](../notes/25-backport-candidates.md)), the Button Function screenshot research ([`notes/27-button-function-screenshot.md`](../notes/27-button-function-screenshot.md)), and the list of reclaimable code caves ([`notes/28-code-caves.md`](../notes/28-code-caves.md), from `tools/find_caves.py`), and the GUI reference: screen, panels, widget classes and the image catalogue ([`notes/30-gui-elements.md`](../notes/30-gui-elements.md); image sheets are generated locally by `tools/gui_sheets.py`, never committed).
+- **`notes/`** — Reverse-engineering notes, independent audit ([`notes/18-independent-review.md`](../notes/18-independent-review.md)), live hardware verification results ([`notes/19-caduceus-on-device-verification.md`](../notes/19-caduceus-on-device-verification.md)), upstream Control Panel PR blueprint ([`notes/20-upstream-caduceus-pr.md`](../notes/20-upstream-caduceus-pr.md)), the SD plugin layer ([`notes/22-sd-patch-loader.md`](../notes/22-sd-patch-loader.md)), and the flash ladder with its camera log, boot load order and freed code space ([`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md)), back-port candidates and the screenshot capture ([`notes/25-backport-candidates.md`](../notes/25-backport-candidates.md)), the Button Function screenshot research ([`notes/27-button-function-screenshot.md`](../notes/27-button-function-screenshot.md)), and the list of reclaimable code caves ([`notes/28-code-caves.md`](../notes/28-code-caves.md), from `tools/find_caves.py`), the focus distance bar ([`notes/29-hud-focus-dof.md`](../notes/29-hud-focus-dof.md)), the plugin roadmap ([`notes/31-plugin-roadmap.md`](../notes/31-plugin-roadmap.md)), and the GUI reference: screen, panels, widget classes and the image catalogue ([`notes/30-gui-elements.md`](../notes/30-gui-elements.md); image sheets are generated locally by `tools/gui_sheets.py`, never committed).
 - **`archive/legacy-plugin-master` branch** — the earlier runtime-patching prototype (`stub/`, `emulate/`, the colour `plugin/`, `build_all.sh`).
 - **`archive/sd-patch-loader` branch** — where the flash ladder was developed; identical to `main` at the merge (2026-12-05).

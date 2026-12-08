@@ -53,6 +53,15 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
 - **Screenshot button:** set any button to **Screenshot** (*Custom Menu B › Button Function*) and a press saves
   what is on the screen as `SHOT0000.BMP`, `SHOT0001.BMP` … in the top folder of the card, in about a second: live view
   with the shooting info, menus, the Color Creator wheel and playback, exactly as shown (720 × 480).
+- **Focus distance bar with depth of field:** live view shows a distance scale from 0.5 m to ∞ above the exposure
+  readouts, with a white mark at the focus distance and a blue span for the depth of field, which follows the focus
+  ring, the zoom and the aperture. It uses the camera's own digits and appears after the first half-press, on the
+  LCD and in the viewfinder.
+
+  <p align="center">
+    <img src="docs/img/distance_bar.webp" width="480"
+         alt="E-M5 Mark II live view at f/11: the distance scale 0.5, 1, 2, 3, 5, 10, 30, infinity above the shutter speed and aperture, with the focus mark near 0.6 m and a short blue depth-of-field span">
+  </p>
 - **Nothing else changes:** all stock Picture Modes and Art Filters are untouched. *Setup › Firmware* shows
   **Body 4.1 CC** so you can tell the camera runs this firmware.
 

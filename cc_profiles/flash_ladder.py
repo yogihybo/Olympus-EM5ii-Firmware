@@ -185,7 +185,9 @@ def build_hud(sid, groups):
     """L6h (rebuilt and checked against the RAM-tested shot image) + build_hud_dof.py on top of it."""
     base, shot, man = build_shot(sid, groups)
     run([sys.executable, "-I", str(ROOT / "cc_profiles/build_hud_dof.py")])
-    return shot, (B / "hud_dof/hud_dof_L6h.bin").read_bytes(), man
+    hud = (B / "hud_dof/hud_dof_L6h.bin").read_bytes()
+    (OUT / sid / "block0.decoded.bin").write_bytes(hud)      # the step's image (make_patch.py reads it)
+    return shot, hud, man
 
 
 def pointer_load_audit(base, payload):

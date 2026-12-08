@@ -86,14 +86,20 @@ bar. The camera shows and hides its own Panel 10 readouts per mode, but `hud_dof
 widgets visible whenever there is lens data (`set_vis_all`), so the bar stays on in modes that hide the
 info (image only and similar). Reported by the user 2026-12-08; left for the plugin work.
 
-**Fix (global, for every plugin widget):** follow a stock readout instead of deciding alone. Widgets have
-an IsVisible method at vtable **+80** next to SetVisible at +76 (SetVisible `0x60cd8f7c` calls it to skip
-unchanged states). On each live-view tick, look up a stock child of Panel 10 that is visible exactly when
-the info is (candidate: the shutter-speed digits, ID 43; `GPanel_GetChild` `0x60bb9838`), call +80, and
-set our widgets to match. The plugin's widget helper should do this for every widget it adds, so later
-readouts (battery %, focus meter) follow the INFO modes too. RAM test: cycle every INFO mode on the LCD
-and in the EVF, and confirm ID 43 is the right readout to follow (pick another if a mode hides it but
-shows the bottom row, or the reverse).
+**Required behaviour (user, 2026-12-09):** the bar shows on the **standard live-view screen** only, and
+turns off when INFO switches to any of the secondary screens (histogram, highlight & shadow, level gauge,
+image only, whichever LV-Info enables), on the LCD and in the EVF.
+
+**Fix (global, for every plugin widget):** read the camera's current INFO display mode on each live-view
+tick and show our widgets only when it is the standard screen. The display-mode variable (and the LV-Info
+settings that choose which screens INFO cycles through) is not traced yet: find it first, e.g. by RAM
+snapshots taken on each INFO screen and compared, or from the code that shows and hides the histogram
+and level-gauge widgets on Panel 10. Following a stock readout's visibility instead (widgets have
+IsVisible at vtable **+80** next to SetVisible at +76; SetVisible `0x60cd8f7c` calls it) is not enough
+on its own: readouts such as the shutter-speed digits (ID 43) probably stay on in some secondary screens.
+The plugin's widget helper should apply the rule to every widget it adds, so later readouts (battery %,
+focus meter) behave the same, with a per-widget choice of which screens they appear on. RAM test: cycle
+every INFO screen on the LCD and in the EVF; the bar must appear only on the standard one.
 
 **Why not in L6i now:** the change is ≈ 30 B and the bar's code area has 3 B free; it would need a
 helper moved to another fragment (`---rec write commands---`, `0x6063dc17`, 121 B) and a reflash.

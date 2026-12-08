@@ -198,3 +198,16 @@ Build 601e7c8. `SHOT0051`–`0053`: "FD" / **3.26**, DoF **11.3**; FD 5.29 / DoF
 live-view digits as the shutter / aperture readouts, **redrawn cleanly as focus changes** (no overlay). The unit line
 shows **solid yellow boxes**, one per character ("m" one, "cm"/"mm" two): the `0x8013` font has no letters (missing
 glyph = filled box), so "inf" would also be boxes. P = `0xa1474bc0`, six widgets `0x619f04bc..0x619f0bbc`.
+
+## 10. The factory images (2026-12-08)
+
+Image table at `*(0x615f553c)` = **`0xa2cc2e58`** (RAM; entries point to records at `0xa24e..`–`0xa2ff..`). Three
+read-only sessions dumped `0xa15f5400` (pointer), `0xa2480000..0xa2f00000` (images); `cc_profiles/gui_images.py`
+decodes them. Record (20 B) and bitmap are **exactly fenykl's**: `{u16 0x0E, w, h, 8, u32 0, u32 size, u32 bitmap}`,
+bitmap = header (h-1, w-1, fmt `0x03`) + 10-bit RLE codes, six per u64. Same IDs as the E-M10 II: **LV digits
+1120–1132** (13×22: "-", 1–9, 0, ":", "+"), "." **1871** (6×22); 310 = "ISO / AUTO" (50×38), 1236–1254 "ISO-A <n>".
+
+Letters among the stock images (no "m", "cm", "km", "o" or infinity): "TC" 3679, "NDF" 3680, **"DF" 3681** (small
+white caps, the timecode labels), **"mm" 1060 / 2324 / 3525**, "ch" 2315, large "F" 967 / 1959, "K", "L", "M"… in
+2917–2963 (large, thin). So "FD" can be cut from "DF", and "m" from "mm"; "DoF", "cm", "km" and "inf" have no stock
+letters.

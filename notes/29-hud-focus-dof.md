@@ -191,3 +191,10 @@ the count at +131), list at +136 (16 B per entry, image id at +12), image lookup
 unit), stacked at x 100: FD 200 / 232 / 265, DoF 300 / 332 / 365. Values use fenykl's formatting; "inf" and the
 units go to the digit widgets too (whether its font has letters is the open question this test answers). The panel
 invalidate of build 5 is dropped. Emulator 11/11 (six widgets, IDs, layout, texts, dedup, hide, panel recreate).
+
+## 9. RAM test 6 (2026-12-08): factory digits, clean redraw; units not in the digit font
+
+Build 601e7c8. `SHOT0051`–`0053`: "FD" / **3.26**, DoF **11.3**; FD 5.29 / DoF 6.64; FD 42.0 / DoF 30, in the same
+live-view digits as the shutter / aperture readouts, **redrawn cleanly as focus changes** (no overlay). The unit line
+shows **solid yellow boxes**, one per character ("m" one, "cm"/"mm" two): the `0x8013` font has no letters (missing
+glyph = filled box), so "inf" would also be boxes. P = `0xa1474bc0`, six widgets `0x619f04bc..0x619f0bbc`.

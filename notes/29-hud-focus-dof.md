@@ -304,3 +304,9 @@ x ~575 (`FHD F` / `50p` at y 359–390), on top of "30" and ∞ (`SHOT0074`–`0
 descriptor are not an LCD / EVF pair (they match in 151 of 152 Panel 10 widgets). **Build 15:** bar x 160–560 (400 px,
 still 120 px in from both edges of the LCD's live image, x 40–680): scale 0..370, ∞ mark at 394; "30" ends at x 542,
 ∞ at 569. Emulator 13/13. (The first try of this test ended when the battery ran flat.)
+
+**Build 16 and RAM test 14 (2026-12-08): works on the LCD and in the EVF.** Focus mark in the style of the exposure
+pointer box (firmware image 1089, 4 × 5 white with a black outline; the exposure scale's centre glyph is part of image
+1288, not an image of its own): 4 px white (palette 4) in rows 3–8 with black sides, closed by the track's edge rows,
+6 × 8; drawn in our bitmap. P = `0xa1484cc0`, both snapshots (6.3 m f/10, 7.1 m f/11). `SHOT0077`–`0079` (LCD):
+the box reads clearly over the blue span. `SHOT0080` (EVF): "30" and ∞ now end left of the movie icon (gap ~5 px).

@@ -1,0 +1,87 @@
+# Note 29 — Live-View Display Architecture & Stacked Focus / DoF HUD (`hud_dof.s`)
+
+**Body:** E-M5 Mark II (`0x1180`), firmware 4.1.
+**Status:** Optical & GUI event probes (`O1..O4`, `EVP2`) verified on camera; stacked `FD` / `DoF` HUD overlay (`cc_profiles/hud_dof.s`) assembled onto `L6h` and verified **9/9** in `om-emu` (`cc_profiles/verify_hud_dof.mjs`); staged for zero-flash Wi-Fi RAM test (`H1..H6`).
+
+---
+
+## 1. How the E-M5 II Live-View Display Is Controlled and Written To
+
+The camera's OSD UI uses Genifa (`GScreen`, `GPanel`, `GControl`, `GLabel`) on an **800×600 / 640×480** logical canvas (OSD Plane 2 for shooting overlays). Earlier notes (`notes/25 I`) assumed Panel 10 used only `0x8003` image widgets and would require a custom 2–4 KB RLE `0x03` glyph renderer; disassembly of `disasm/em5ii.db` plus live camera dumps (`O1..O4`, `EVP2`) showed that Panel 10 already hosts six native **`GLabel` (`class 0x8010`)** text widgets with built-in multi-line UTF-16 rendering and 1-px black outline.
+
+### 1.1 `GScreen` and Live-View Shooting Panel 10 (`class 0x600a`)
+
+| Symbol / Address | Role | Details |
+|---|---|---|
+| `0x615e9b58` (`GetGScreen` `0x60bdc5f1`) | `GScreen*` singleton | Returns `0x619bf8dc` on camera (`O4`, `EVP2`) |
+| `*(u16*)0x615f7be0` (`sub_60cedba6`) | Active panel ID | `10` (`0x0a`) = Live-View shooting screen |
+| `GScreen + 0x548` | Modal overlay slot | `0x00000000` during normal Live View (`EVP2` camera dump); **not** the active panel pointer |
+| `GScreen + 2080` (`0x820`) | Root panel container | `GScreen::GetPanel` (`vtable 0x60df6408 + 540` = `0x60bebe90`) returns `GScreen + 2080` |
+| `GPanel::GetChild` (`0x60bb9838`) | Lookup child by ID | `GPanel_GetChild(GScreen + 2080, 11)` returns the live **Panel 10** instance (`vtable 0x60eb5ba0`) |
+| Panel 10 (`class 0x600a`) | LV shooting panel | Ctor `0x60c331ac`, dtor `0x60c331e8`, `CreateChildren` `0x60c33267` (`153` stock children at `0x615efb48` / ROM `0x601eb608`) |
+
+### 1.2 Creating, Attaching, and Writing `GLabel` (`class 0x8010`) Widgets
+
+A `GLabel` is controlled completely through stock GUI functions in main firmware (block `00`), without touching the separate OSD firmware block:
+
+1. **Instantiate:** `CreateInstance(d0=0x8010, d1=panel, a1=descriptor)` (`0x60bdc608`, `[d2,a2,a3],24`) allocates the `176`-B `GLabel` object (vtable `0x60dfa594`) and runs `GLabel::ImportProperty` (`0x60bf3a57`).
+2. **Attach & Initialize:** `GPanel::AddChild(a0=panel, a1=widget)` (`0x60bb9761`, `[a2],8`), then `GControl::OnCreate(a0=widget, a1=panel)` (`0x60bbb0c3`, Panel/GLabel `vtable + 148`, called directly via `call` or `calls`).
+3. **Write UTF-16 Text:** `TEXT_SETTER(a0=widget, a1=utf16_str)` (`0x60bf4071`, `[d2,d3,a2,a3],24`).
+   - Compares `utf16_str` against `*(widget + 0x9c)` via `wcscmp` (`0x60bb4109`) first and **returns immediately** if unchanged (zero heap allocation, zero dirty-rect invalidation, zero flicker).
+   - `GDrawCaptionString` (`0x60bbd00c`) natively splits on `\n` (`0x000a`) and `\r\n` (`0x000d, 0x000a`), so a single `GLabel` renders stacked multi-line text (`"FD\n27.0\ncm"`).
+4. **Show / Hide:** `SetVisible(a0=widget, d0=0|1)` (`0x60cd8f7c`, `[d2,d3,a2],16`).
+
+### 1.3 `GLabel` (`0x8010`) 92-Byte Descriptor Layout
+
+Cloned from stock multi-line Panel 10 `child[124]` (`0x60eb578c`):
+
+| Offset | Type | Value | Meaning |
+|---|---|---|---|
+| `+0x00` | `u16` | `0x8010` | `GLabel` class ID |
+| `+0x02` | `u16` | `251` / `252` | Custom child widget IDs (above stock `1..246`) |
+| `+0x04` | `u32` | `rect_ptr` | Pointer to `2 × 8`-B `{s16 x, s16 y, s16 w, s16 h}` layout rects |
+| `+0x08` | `u32, u32` | `9, 0x60eafe44` | Layout flags & stock 8-B zero margin struct |
+| `+0x10` | `u16` | `2` | OSD Plane 2 |
+| `+0x12` | `u16` | `0` | String resource ID (`0` = dynamic text only) |
+| `+0x18..+0x23` | `3 × u32` | `22, 15, 15` | `GCaption` style/foreground white (`15`) |
+| `+0x24, +0x25` | `u8, u8` | `0, 0` | `cap+12` H-align (`0`=left, `1`=center, `2`=right); `cap+13` V-align (`0`=top, `1`=middle) |
+| `+0x30` | `u16` | `1` | Font resource ID (`1` = stock UI font) |
+| `+0x34` | `u16` | `7` | Outline color / style |
+| `+0x3c` | `u8` | `1` | Enable 1-px dark text outline |
+| `+0x3e` | `u16` | `2` | Multi-line vertical spacing (`px`) |
+
+Widget coordinates (`640×480` Panel 10 space):
+- **`FD` label (`id 251`):** `(84, 198, 96, 82)` — stacked right beside `ISO` (`x=13..75, y=206..294`).
+- **`DoF` label (`id 252`):** `(84, 282, 96, 82)` — stacked directly below `FD`, clear of bottom bar (`y=376..480`).
+
+### 1.4 GUI Event Loop Driver & Lazy Widget Lifecycle
+
+Every GUI event passes `call 0x60cec1d1,[d2,a2,a3],168` at **`0x60bb43dc`** (`sec4`).
+Camera dump `EVP2` (`10 s` in Live View) confirmed event code **`0xf001`** ticks steadily at **~6.6 Hz** (`66` events in `10 s`) while `*(u16*)0x615f7be0 == 10`.
+
+Instead of modifying boot-time `CreateChildren`, `hud_dof.s` lazily creates & attaches both `GLabel`s on the first `0xf001` tick after `LOOKS.BIN` loads (`BSS_PACK_PTR != 0`), caching `(panel_ptr, fd_widget, dof_widget, last_dist, last_fl2, last_av, vis_state)` in **`P + 7360..7391` (`32 B`)**. If Panel 10 is destroyed and recreated (e.g. menu/playback round-trip), `panel_ptr != *(P + 7360)` triggers automatic re-creation on the next LV tick.
+
+---
+
+## 2. Camera-Verified Optical Sources & DoF Math
+
+Verified on-camera via read-only `O1..O4` and `EVP2` (`20 mm` prime):
+
+| Quantity | Source | Camera Observation | Notes |
+|---|---|---|---|
+| Focus distance $s$ | `*(*(0xa1c00608) + 0x0c)` | `0xffffffff` pre-AF (`O1`), `3660 mm` post-AF (`EVP2`) | `u32` mm; `0` / null `lens_ptr` hides HUD |
+| Focal length $f$ | `GetEffFocalHalfMm()` (`0x60175c01`) | `38` = `19.0 mm` (`eff`) on `20 mm` prime | Units are **half-mm** (`2 * f_mm`); `0xa1c1371c` stays `0` on primes |
+| Aperture $N$ | `PROP_GET(0xa03a, 0, 0)` → `AvToF256()` (`0x605d5d9d`) | `1194` (`0x04aa`, $Q8.8$ $A_v = 4.664$) → `1280` (`f/5.0`) | `AvToF256` returns `256 * N` |
+
+Integer DoF with MFT circle of confusion $c = 0.015\text{ mm}$ (`4267 = round(256 * 1000 / (4 * 15))`):
+- $H_{\text{mm}} = \frac{\text{fl2}^2 \cdot 4267}{N_{256}} + \frac{\text{fl2}}{2}$
+- $D_{\text{near}} = \frac{s (H - f)}{H + s - 2f}$, $D_{\text{far}} = \frac{s (H - f)}{H - s}$ (64-bit `mulu` + `div64_32`, no 32-bit overflow), $\text{DoF} = D_{\text{far}} - D_{\text{near}}$ (or `INF` if $s \ge H$ or $s = \text{0xffffffff}$).
+
+---
+
+## 3. Section Allocation & Verification
+
+- **Code (`938 B`):** `sec4` dead debug-shell string `0x60d94ae8` (`"aud device driver debugging tools"`, `989 B`, kept `"aud\n\0"`, code at `0x60d94af0`).
+- **Descriptors (`216 B`):** `sec4` dead debug-shell string `0x60dabd72` (`"movp trace"`, `916 B`, kept `"movp\n\0"`, `.rodata` at `0x60dabd78`).
+- **Emulator (`node cc_profiles/verify_hud_dof.mjs`):** **9/9 PASS** (`K_ROM` mapped, `P+7360..7391` write-isolated, register/SP/filter-`d0` preserved).
+- **Build & Stage (`python cc_profiles/build_hud_dof.py`):** produces `cc_profiles/build/hud_dof/hud_dof_L6h.bin` and 6 delta blocks (`Q1..Q6`, enabling `0x60bb43dc` last) for zero-flash Wi-Fi RAM testing.

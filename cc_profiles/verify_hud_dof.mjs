@@ -1,0 +1,221 @@
+#!/usr/bin/env node
+// Emulator verification for cc_profiles/build/hud_dof/hud_dof_L6h.bin (stacked FD & DoF HUD overlay).
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const REPO = path.dirname(HERE);
+
+const M = await import(pathToFileURL(path.join(REPO, 'om-emu/emu/src/core/mem.mjs')).href);
+const C = await import(pathToFileURL(path.join(REPO, 'om-emu/emu/src/core/cpu.mjs')).href);
+
+const D0 = C.D0, D1 = C.D0 + 1, D2 = C.D0 + 2, D3 = C.D0 + 3;
+const A0 = C.A0, A1 = C.A0 + 1, A2 = C.A0 + 2, A3 = C.A0 + 3;
+
+const IMG = fs.readFileSync(path.join(HERE, 'build/hud_dof/hud_dof_L6h.bin'));
+const BASE = 0x60021020;
+const HOOK_ENTRY = 0x60d94af0;
+const RESUME = 0x60bb43e3;
+const PACK_PTR = 0xa1c18afc;
+
+const SYMS = {
+  EVENT_FILTER: 0x60cec1d1,
+  GetGScreen: 0x60bdc5f1,
+  GPanel_GetChild: 0x60bb9838,
+  CreateInstance: 0x60bdc608,
+  GPanel_AddChild: 0x60bb9761,
+  GControl_OnCreate: 0x60bbb0c3,
+  GetEffFocalHalfMm: 0x60175c01,
+  PROP_GET: 0x60076bc6,
+  AvToF256: 0x605d5d9d,
+  TEXT_SETTER: 0x60bf4071,
+  SetVisible: 0x60cd8f7c,
+};
+
+const RAM_BASE = 0x61500000, RAM_SIZE = 0x01000000, P = 0xa1700000;
+const GSCR = 0x619bf8dc;
+const results = [];
+function check(name, ok, detail = '') {
+  results.push(!!ok);
+  console.log(`  [${ok ? '\x1b[32mPASS' : '\x1b[31mFAIL'}\x1b[0m] ${name}${detail ? ' ' + detail : ''}`);
+}
+
+function readUtf16(addr) {
+  let s = '';
+  for (let i = 0; i < 64; i++) {
+    const ch = M.ld16((addr + 2 * i) >>> 0);
+    if (ch === 0) break;
+    s += String.fromCharCode(ch);
+  }
+  return s;
+}
+
+let mem;
+function setup(pack, opts = {}) {
+  M.initMemory(96 << 20);
+  const ramOff = M.DRAM_OFF + 0x1500000, imgOff = M.DRAM_OFF + 0x2600000;
+  M.addRegion({ name: 'ram_c', base: RAM_BASE, size: RAM_SIZE, kind: M.K_RAM, off: ramOff });
+  M.addRegion({ name: 'ram_u', base: RAM_BASE + 0x40000000, size: RAM_SIZE, kind: M.K_RAM, off: ramOff });
+  M.addRegion({ name: 'sec4_rom', base: 0x60d80000, size: 0x40000, kind: M.K_ROM, off: imgOff });
+  M.markDirty(M.DRAM_OFF, 0x3500000);
+  M.U8.set(IMG.subarray(0x60d80000 - BASE, 0x60dc0000 - BASE), imgOff);
+
+  M.st32(PACK_PTR, pack ? P : 0);
+  M.st16(0x615f7be0, opts.panelId ?? 10);
+  M.st32(0xa1c00608, opts.lensNull ? 0 : 0xa1c00640);
+  if (!opts.lensNull) M.st32(0xa1c00640 + 12, opts.dist ?? 270);
+
+  for (let i = 0; i < 8192; i += 4) M.st32(P + i, 0x5a5a5a5a);
+  for (let i = 7360; i < 7424; i += 4) M.st32(P + i, 0);
+  mem = { snap: () => Buffer.from(M.U8.subarray(ramOff + (P - 0xa1500000), ramOff + (P - 0xa1500000) + 8192)) };
+}
+
+function simRet(mask, frame) {
+  const sp = C.R[C.SP] >>> 0;
+  let off = frame;
+  for (const [bit, reg] of [[0x80, D2], [0x40, D3], [0x20, A2], [0x10, A3]]) {
+    if (mask & bit) { off -= 4; C.R[reg] = M.ld32((sp + off) >>> 0); }
+  }
+  const nsp = (sp + frame) >>> 0;
+  C.R[C.PC] = M.ld32(nsp) | 0;
+  C.R[C.SP] = nsp | 0;
+}
+
+function retBare() {
+  C.R[C.PC] = C.R[C.MDR] | 0;
+}
+
+const REC = 0x61900000, SP0 = 0x61a00000;
+let nextWidget = 0x61b00100;
+
+function runEvent(code, state = {}) {
+  M.st32(REC, code);
+  if (state.panelId !== undefined) M.st16(0x615f7be0, state.panelId);
+  if (state.lensNull !== undefined) M.st32(0xa1c00608, state.lensNull ? 0 : 0xa1c00640);
+  if (state.dist !== undefined) M.st32(0xa1c00640 + 12, state.dist);
+
+  const panelPtr = state.panelPtr ?? 0x61a80000;
+  if (panelPtr) M.st32(panelPtr, state.panelVtable ?? 0x60eb5ba0);
+
+  C.resetCpu(200000);
+  C.R[C.SP] = SP0 | 0;
+  C.R[C.PC] = HOOK_ENTRY | 0;
+  C.R[A3] = REC | 0;
+  C.R[D2] = 0x22334455 | 0; C.R[D3] = 0x55667788 | 0; C.R[A2] = 0x12345678 | 0;
+
+  const log = { created: [], texts: {}, visible: {}, guiCalls: 0 };
+  let fault = null, steps = 0;
+
+  while ((C.R[C.PC] >>> 0) !== RESUME) {
+    const pc = C.R[C.PC] >>> 0;
+    if (pc === SYMS.EVENT_FILTER) { C.R[D0] = 7; simRet(0xb0, 168); continue; }
+    if (pc === SYMS.GetGScreen) { C.R[A0] = GSCR | 0; retBare(); continue; }
+    if (pc === SYMS.GPanel_GetChild) {
+      log.guiCalls++;
+      C.R[A0] = ((C.R[D0] >>> 0) === 11 && (C.R[A0] >>> 0) === GSCR + 2080) ? (panelPtr | 0) : 0;
+      simRet(0, 0); continue;
+    }
+    if (pc === SYMS.CreateInstance) {
+      log.guiCalls++;
+      const cls = C.R[D0] >>> 0, desc = C.R[A1] >>> 0;
+      const id = M.ld16((desc + 2) >>> 0);
+      const rp = M.ld32((desc + 4) >>> 0);
+      const rect = [M.ld16(rp), M.ld16(rp + 2), M.ld16(rp + 4), M.ld16(rp + 6)];
+      const w = nextWidget;
+      nextWidget += 0x100;
+      log.created.push({ cls, id, rect, w });
+      C.R[A0] = w | 0;
+      simRet(0xb0, 24); continue;
+    }
+    if (pc === SYMS.GPanel_AddChild) { log.guiCalls++; simRet(0x20, 8); continue; }
+    if (pc === SYMS.GControl_OnCreate) { log.guiCalls++; C.R[D0] = 1; simRet(0, 0); continue; }
+    if (pc === SYMS.GetEffFocalHalfMm) { C.R[D0] = state.fl2 ?? 38; simRet(0x20, 8); continue; }
+    if (pc === SYMS.PROP_GET) { C.R[D0] = state.av ?? 392; simRet(0xc0, 12); continue; }
+    if (pc === SYMS.AvToF256) {
+      const av = C.R[D0] >>> 0;
+      C.R[D0] = av === 1194 ? 1280 : 435;
+      simRet(0, 4); continue;
+    }
+    if (pc === SYMS.TEXT_SETTER) {
+      log.guiCalls++;
+      log.texts[C.R[A0] >>> 0] = readUtf16(C.R[A1] >>> 0);
+      simRet(0xf0, 24); continue;
+    }
+    if (pc === SYMS.SetVisible) {
+      log.guiCalls++;
+      log.visible[C.R[A0] >>> 0] = C.R[D0] >>> 0;
+      simRet(0xe0, 16); continue;
+    }
+    try { C.step(); } catch (e) { fault = e.message; break; }
+    if (++steps > 80000) { fault = 'step limit'; break; }
+  }
+
+  const kept = (C.R[D2] >>> 0) === 0x22334455 && (C.R[D3] >>> 0) === 0x55667788 &&
+    (C.R[A2] >>> 0) === 0x12345678 && (C.R[A3] >>> 0) === REC &&
+    (C.R[C.SP] >>> 0) === SP0 && (C.R[D0] >>> 0) === 7;
+  return { fault, kept, log, steps };
+}
+
+console.log('== Stacked FD/DoF HUD (hud_dof_L6h.bin) om-emu Verification ==');
+
+setup(false);
+const b0 = mem.snap();
+const r1 = runEvent(0xf001);
+check('1. before LOOKS.BIN: no writes, no GUI calls, regs/d0/SP preserved',
+  r1.fault === null && r1.kept && r1.log.guiCalls === 0 && mem.snap().equals(b0));
+
+setup(true);
+const b1 = mem.snap();
+const r2a = runEvent(0xf001, { panelId: 3 });
+const r2b = runEvent(0x9718, { panelId: 10 });
+check('2. non-LV panel or non-0xf001 event: fast exit, no writes',
+  r2a.fault === null && r2a.kept && r2a.log.guiCalls === 0 &&
+  r2b.fault === null && r2b.kept && r2b.log.guiCalls === 0 && mem.snap().equals(b1));
+
+setup(true, { dist: 270 });
+const b2 = mem.snap();
+const r3 = runEvent(0xf001, { dist: 270, fl2: 38, av: 392 });
+const wFd = r3.log.created[0]?.w, wDof = r3.log.created[1]?.w;
+check('3. macro 270mm @ 19mm f/1.7: creates 2 GLabels (251/252), formats FD=27.0cm DoF=9mm, shows',
+  r3.fault === null && r3.kept && r3.log.created.length === 2 &&
+  r3.log.created[0].id === 251 && r3.log.created[1].id === 252 &&
+  r3.log.texts[wFd] === 'FD\n27.0\ncm' && r3.log.texts[wDof] === 'DoF\n9\nmm' &&
+  r3.log.visible[wFd] === 1 && r3.log.visible[wDof] === 1);
+
+const r4 = runEvent(0xf001, { dist: 270, fl2: 38, av: 392 });
+check('4. steady-state dedup: unchanged optics skips TEXT_SETTER & SetVisible',
+  r4.fault === null && r4.kept && r4.log.created.length === 0 &&
+  Object.keys(r4.log.texts).length === 0 && Object.keys(r4.log.visible).length === 0);
+
+const r5 = runEvent(0xf001, { dist: 3660, fl2: 38, av: 1194 });
+check('5. camera point 3660mm @ 19mm f/5.0: FD=3.66m, DoF=12.9m',
+  r5.fault === null && r5.kept &&
+  r5.log.texts[wFd] === 'FD\n3.66\nm' && r5.log.texts[wDof] === 'DoF\n12.9\nm');
+
+const r6a = runEvent(0xf001, { dist: 5000, fl2: 38, av: 1194 });
+const r6b = runEvent(0xf001, { dist: 0xffffffff, fl2: 38, av: 1194 });
+check('6. hyperfocal (5.00m -> DoF INF) & infinity (FD INF, DoF INF)',
+  r6a.fault === null && r6b.fault === null &&
+  r6a.log.texts[wFd] === 'FD\n5.00\nm' && r6a.log.texts[wDof] === 'DoF\nINF' &&
+  r6b.log.texts[wFd] === 'FD\nINF' && r6b.log.texts[wDof] === 'DoF\nINF');
+
+const r7 = runEvent(0xf001, { lensNull: true });
+check('7. no lens attached: hides both widgets via SetVisible(0)',
+  r7.fault === null && r7.kept && r7.log.visible[wFd] === 0 && r7.log.visible[wDof] === 0);
+
+const r8 = runEvent(0xf001, { lensNull: false, dist: 1450, fl2: 38, av: 1194, panelPtr: 0x61a90000 });
+const wFd2 = r8.log.created[0]?.w, wDof2 = r8.log.created[1]?.w;
+check('8. Panel 10 recreated: re-attaches fresh GLabels & renders 1.45m / 1.15m',
+  r8.fault === null && r8.kept && r8.log.created.length === 2 &&
+  r8.log.texts[wFd2] === 'FD\n1.45\nm' && r8.log.texts[wDof2]?.startsWith('DoF\n') &&
+  r8.log.visible[wFd2] === 1);
+
+const after = mem.snap();
+const outside = [];
+for (let i = 0; i < 8192; i++) if (after[i] !== b2[i] && (i < 7360 || i >= 7392)) outside.push(i);
+check('9. P writes strictly inside P+7360..7391 (ROM mapped K_ROM)', outside.length === 0);
+
+const pass = results.filter(Boolean).length;
+console.log(`\n${pass}/${results.length} HUD DoF checks passed`);
+process.exit(pass === results.length ? 0 : 1);

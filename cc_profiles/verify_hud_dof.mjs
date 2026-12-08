@@ -88,6 +88,8 @@ function retBare() {
 
 const REC = 0x61900000, SP0 = 0x61a00000;
 let nextWidget = 0x61b00100;
+const children = new Map();          // `${panel}:${id}` -> widget, as GPanel_AddChild attached them
+const widgetId = new Map();
 
 function runEvent(code, state = {}) {
   M.st32(REC, code);
@@ -109,11 +111,13 @@ function runEvent(code, state = {}) {
 
   while ((C.R[C.PC] >>> 0) !== RESUME) {
     const pc = C.R[C.PC] >>> 0;
-    if (pc === SYMS.EVENT_FILTER) { C.R[D0] = 7; simRet(0xb0, 168); continue; }
+    // the real filter may consume the record: clear it so the hook must use the code saved before the call
+    if (pc === SYMS.EVENT_FILTER) { M.st32(REC, 0); C.R[D0] = 7; simRet(0xb0, 168); continue; }
     if (pc === SYMS.GetGScreen) { C.R[A0] = GSCR | 0; retBare(); continue; }
     if (pc === SYMS.GPanel_GetChild) {
       log.guiCalls++;
-      C.R[A0] = ((C.R[D0] >>> 0) === 11 && (C.R[A0] >>> 0) === GSCR + 2080) ? (panelPtr | 0) : 0;
+      const par = C.R[A0] >>> 0, cid = C.R[D0] >>> 0;
+      C.R[A0] = (cid === 11 && par === GSCR + 2080) ? (panelPtr | 0) : ((children.get(`${par}:${cid}`) ?? 0) | 0);
       simRet(0, 0); continue;
     }
     if (pc === SYMS.CreateInstance) {
@@ -125,10 +129,15 @@ function runEvent(code, state = {}) {
       const w = nextWidget;
       nextWidget += 0x100;
       log.created.push({ cls, id, rect, w });
+      widgetId.set(w, id);
       C.R[A0] = w | 0;
       simRet(0xb0, 24); continue;
     }
-    if (pc === SYMS.GPanel_AddChild) { log.guiCalls++; simRet(0x20, 8); continue; }
+    if (pc === SYMS.GPanel_AddChild) {
+      log.guiCalls++;
+      children.set(`${C.R[A0] >>> 0}:${widgetId.get(C.R[A1] >>> 0)}`, C.R[A1] >>> 0);
+      simRet(0x20, 8); continue;
+    }
     if (pc === SYMS.GControl_OnCreate) { log.guiCalls++; C.R[D0] = 1; simRet(0, 0); continue; }
     if (pc === SYMS.GetEffFocalHalfMm) { C.R[D0] = state.fl2 ?? 38; simRet(0x20, 8); continue; }
     if (pc === SYMS.PROP_GET) { C.R[D0] = state.av ?? 392; simRet(0xc0, 12); continue; }
@@ -171,7 +180,8 @@ const r2a = runEvent(0xf001, { panelId: 3 });
 const r2b = runEvent(0x9718, { panelId: 10 });
 check('2. non-LV panel or non-0xf001 event: fast exit, no writes',
   r2a.fault === null && r2a.kept && r2a.log.guiCalls === 0 &&
-  r2b.fault === null && r2b.kept && r2b.log.guiCalls === 0 && mem.snap().equals(b1));
+  r2b.fault === null && r2b.kept && r2b.log.guiCalls === 0 &&
+  [...mem.snap()].every((v, i) => v === b1[i] || (i >= 7404 && i < 7408)));
 
 setup(true, { dist: 270 });
 const b2 = mem.snap();
@@ -211,10 +221,16 @@ check('8. Panel 10 recreated: re-attaches fresh GLabels & renders 1.45m / 1.15m'
   r8.log.texts[wFd2] === 'FD\n1.45\nm' && r8.log.texts[wDof2]?.startsWith('DoF\n') &&
   r8.log.visible[wFd2] === 1);
 
+// same address, new panel (menu round trip): its child 251 is not our label -> create fresh labels
+children.clear();
+const r8b = runEvent(0xf001, { dist: 1450, fl2: 38, av: 1194, panelPtr: 0x61a90000 });
+check('8b. new panel at the same address: detected via child 251, fresh GLabels created',
+  r8b.fault === null && r8b.kept && r8b.log.created.length === 2 && r8b.log.visible[r8b.log.created[0].w] === 1);
+
 const after = mem.snap();
 const outside = [];
-for (let i = 0; i < 8192; i++) if (after[i] !== b2[i] && (i < 7360 || i >= 7392)) outside.push(i);
-check('9. P writes strictly inside P+7360..7391 (ROM mapped K_ROM)', outside.length === 0);
+for (let i = 0; i < 8192; i++) if (after[i] !== b2[i] && (i < 7360 || i >= 7408)) outside.push(i);
+check('9. P writes strictly inside P+7360..7407 (ROM mapped K_ROM)', outside.length === 0);
 
 const pass = results.filter(Boolean).length;
 console.log(`\n${pass}/${results.length} HUD DoF checks passed`);

@@ -13,6 +13,10 @@
  *   +16  last_fl2    (u32 half-mm)
  *   +20  last_av     (u32 prop 0xa03a)
  *   +24  vis_state   (u32: 0 = hidden, 1 = visible)
+ *   +32  dbg[0]      (1 = hud_update reached, 2 = Panel 10 found, 4 = drawn and made visible)
+ *   +36  dbg[1]      (raw GPanel_GetChild(root, 11))
+ *   +40  dbg[2]      (its vtable)
+ *   +44  event code  (saved before the filter call)
  */
 	.equ	HUD_OFF,        7360
 	.equ	PANEL10_ID,     10
@@ -26,7 +30,14 @@
 	.balign	2
 	.global	hud_hook
 hud_hook:
-	mov	a3,a0
+	/* Keep the event code from BEFORE the filter (as the EVP2 probe saw it): the filter may consume
+	 * or reuse the record. Saved in P + 7404 (no register is free across the call: d2 is the caller's). */
+	mov	(BSS_PACK_PTR),a1
+	cmp	0,a1
+	beq	1f
+	mov	(a3),d1
+	mov	d1,(HUD_OFF+44,a1)
+1:	mov	a3,a0
 	call	EVENT_FILTER,[d2,a2,a3],168
 	mov	(BSS_PACK_PTR),a1
 	cmp	0,a1
@@ -34,7 +45,7 @@ hud_hook:
 	movhu	(0x615f7be0),d1
 	cmp	PANEL10_ID,d1
 	bne	.Lhook_done
-	mov	(a3),d1
+	mov	(HUD_OFF+44,a1),d1
 	cmp	EVT_LV_TICK,d1
 	bne	.Lhook_done
 	add	-8,sp
@@ -54,6 +65,8 @@ hud_update:
 	mov	a0,a2                        /* a2 = P + 7360 */
 
 	/* Resolve live Panel 10 via GetGScreen()->root_panel->GetChild(11) */
+	mov	1,d0
+	mov	d0,(32,a2)                   /* dbg[0]: reached hud_update */
 	call	GetGScreen,[],0
 	cmp	0,a0
 	beq	.Lret
@@ -61,31 +74,44 @@ hud_update:
 	mov	PANEL10_CHILD,d0
 	mov	GPanel_GetChild,a1
 	calls	(a1)
+	mov	a0,(36,a2)                   /* dbg[1]: raw GPanel_GetChild(11) */
 	cmp	0,a0
 	beq	.Lret
 	mov	(a0),d0
+	mov	d0,(40,a2)                   /* dbg[2]: raw vtable */
 	cmp	PANEL10_VTABLE,d0
 	bne	.Lret
 	mov	a0,a3                        /* a3 = Panel 10* */
+	mov	2,d0
+	mov	d0,(32,a2)                   /* dbg[0]: panel 10 ok */
 
-	/* Lazy-create FD & DoF GLabels if Panel 10 instance changed */
+	/* Lazy-create FD & DoF GLabels if Panel 10 changed. A new panel can reuse the old address (menu /
+	 * playback round trip), so a matching address only counts if child 251 is still our FD label. */
 	mov	(0,a2),d0
 	cmp	d0,a3
+	bne	.Lcreate
+	mov	a3,a0
+	mov	251,d0
+	mov	GPanel_GetChild,a1
+	calls	(a1)
+	mov	(4,a2),d0
+	cmp	d0,a0
 	beq	.Lwidgets_ok
 
+.Lcreate:
+	clr	d0
+	mov	d0,(8,a2)                    /* no DoF label until it exists */
 	mov	desc_fd,a1
 	call	create_hud_label,[],0
 	cmp	0,a0
 	beq	.Lret
 	mov	a0,(4,a2)
+	mov	a3,(0,a2)                    /* FD attached: never create it twice for this panel */
 
 	mov	desc_dof,a1
 	call	create_hud_label,[],0
-	cmp	0,a0
-	beq	.Lret
-	mov	a0,(8,a2)
+	mov	a0,(8,a2)                    /* 0 if it failed: DoF is then skipped */
 
-	mov	a3,(0,a2)
 	clr	d0
 	mov	d0,(12,a2)                   /* force redraw */
 	mov	d0,(24,a2)                   /* vis_state = 0 */
@@ -215,10 +241,12 @@ hud_update:
 	call	fmt_dist,[],0
 
 	mov	(8,a2),a0
+	cmp	0,a0
+	beq	1f
 	mov	sp,a1
 	add	STR_BUF_OFF,a1
 	call	TEXT_SETTER,[d2,d3,a2,a3],24
-
+1:
 	/* Ensure both widgets are visible */
 	mov	(24,a2),d0
 	cmp	1,d0
@@ -227,10 +255,14 @@ hud_update:
 	mov	1,d0
 	call	SetVisible,[d2,d3,a2],16
 	mov	(8,a2),a0
+	cmp	0,a0
+	beq	2f
 	mov	1,d0
 	call	SetVisible,[d2,d3,a2],16
-	mov	1,d0
+2:	mov	1,d0
 	mov	d0,(24,a2)
+	mov	4,d0
+	mov	d0,(32,a2)                   /* dbg[0]: drawn & visible */
 	bra	.Lret
 
 .Lno_dist:
@@ -241,9 +273,11 @@ hud_update:
 	clr	d0
 	call	SetVisible,[d2,d3,a2],16
 	mov	(8,a2),a0
+	cmp	0,a0
+	beq	1f
 	clr	d0
 	call	SetVisible,[d2,d3,a2],16
-	clr	d0
+1:	clr	d0
 	mov	d0,(24,a2)
 
 .Lret:
@@ -443,7 +477,8 @@ append_uint:
 	bne	2b
 	ret	[d2,d3],24
 
-	.balign	2
+	.section .rodata
+	.balign	2                           /* UTF-16 strings (moved from .text: room) */
 str_fd_hdr:
 	.hword	0x46, 0x44, 0x0a, 0          /* "FD\n" */
 str_dof_hdr:
@@ -455,9 +490,8 @@ str_cm:
 str_m:
 	.hword	0x0a, 0x6d, 0                /* "\nm" */
 
-	.section .rodata
 	.balign	4
-rect_fd:
+rect_fd:                                     /* 2 rects, as every stock GLabel on Panel 10 */
 	.hword	84, 198, 96, 82
 	.hword	84, 198, 96, 82
 rect_dof:
@@ -472,7 +506,7 @@ desc_fd:
 	.hword	9, 0
 	.long	0x60eafe44
 	.hword	2, 0
-	.long	22
+	.long	0                            /* +0x14: 0 as in stock child[124] (was 22 by mistake) */
 	.long	22, 15, 15
 	.byte	0, 0, 0, 0                   /* cap+12 = 0 (left), cap+13 = 0 (top) */
 	.long	0, 0
@@ -487,7 +521,7 @@ desc_dof:
 	.hword	9, 0
 	.long	0x60eafe44
 	.hword	2, 0
-	.long	22
+	.long	0                            /* +0x14: 0 as in stock child[124] (was 22 by mistake) */
 	.long	22, 15, 15
 	.byte	0, 0, 0, 0
 	.long	0, 0

@@ -21,7 +21,7 @@ from lv_text import encode_rle  # noqa: E402  (fmt 0x03 encoder; pure code, no a
 SPAN, INF_X, BW = 360, 390, 400          # bar: scale 0..SPAN, infinity at INF_X, image width BW
 FRAC = [round(32 * math.log2(1 + i / 32)) for i in range(32)]
 LABELS = [("0.5", 500), ("1", 1000), ("2", 2000), ("3", 3000), ("5", 5000), ("10", 10000), ("30", 30000)]
-DIGIT_W = {".": 5}                        # label digit widths (style 0x0e, the clock): ~11 px, "." ~5 px
+DIGIT_W = {".": 5}                        # label digit widths (style 0x2b, compact shutter / aperture): ~11 px, "." ~5 px (estimate)
 DIGIT_W_DEFAULT = 11
 
 

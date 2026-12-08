@@ -634,7 +634,7 @@ list_one:	.hword	0xffff, 0, 7, 0, 7, 0, 1147, 0       /* one entry; our handle r
 	.long	1f
 	.long	1
 	.long	\key
-	.hword	2, 0, 0x0e, 4                 /* style 0x0e: the smaller digits of the clock readout */
+	.hword	2, 0, 0x2b, 4                 /* style 0x2b: compact shutter / aperture / EV digits, with "." (0x0e has none) */
 1:	.hword	BAR_X0 + \x, LAB_Y, 40, 22, BAR_X0 + \x, LAB_Y, 40, 22
 	.endm
 /* image item (88 B), from the stock "ISO-A" item (id 159) */

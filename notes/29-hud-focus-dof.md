@@ -274,3 +274,9 @@ near 0.5–1 m: short span; f/16: span to infinity); labels and ∞ in place; th
 snapshot's 1.5 MB of card writes (no file is opened from the GUI task any more). User: "a very good first start";
 the numbers are a little big; "30" and ∞ touch. **Build 10:** labels in digit style `0x0e` (the clock's smaller
 digits), ∞ 17 × 10 moved 6 px right; emulator 13/13.
+
+**RAM test 10 (2026-12-08):** `SHOT0058`–`0060`: smaller labels (style `0x0e`), ∞ clear of "30"; but the "." of
+"0.5" is a yellow box: the clock style has no decimal point. Digit-widget styles in the firmware (24-B descriptors):
+`0x1` (438), `0x27` (Panel 10 shutter / aperture / EV, 33 px), `0x2b` (shutter / aperture / EV in a compact 22-px row),
+`0x0e` (clock), `0x0f` (frames left), `0x1f` (14 px), `0xa`, `0xb`, `0x10`, `0x11`, `0x19`, `0x1d`, `0x21`, `0x22`,
+`0x28`, `0x29`. **Build 11:** labels in `0x2b` (aperture values need "." and "+").

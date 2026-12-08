@@ -66,7 +66,8 @@ function decodeRle(addr) {                   // fmt 0x03 bitmap -> {w, h, px}
 function expected(xf, xn, xr) {
   const px = [];
   for (let y = 0; y < H_BAR; y++) for (let x = 0; x < BW; x++) {
-    if (x >= xf - 1 && x <= xf + 1) px.push(22);
+    const d = x - xf + 2;                     // focus box: white xf-1..xf+2, black sides, rows 3..8
+    if (d >= 0 && d < 6 && y >= 3 && y <= H_BAR - 4) px.push(d === 0 || d === 5 ? 16 : 4);
     else if (y === 2 || y === H_BAR - 3) px.push(16);
     else if (y > 2 && y < H_BAR - 3) px.push(x >= xn && x <= xr ? 51 : 17);
     else px.push(0);

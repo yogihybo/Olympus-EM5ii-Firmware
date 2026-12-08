@@ -54,7 +54,7 @@
 	.equ	PANEL10_ID,     10
 	.equ	PANEL10_VTABLE, 0x60eb5ba0
 	.equ	EVT_LV_TICK,    0xf001
-	.equ	C_MARK,         22                   /* palette: white */
+	.equ	C_MARK,         4                    /* palette: white (as the firmware's pointer box) */
 	.equ	C_EDGE,         16                   /* black */
 	.equ	C_TRACK,        17                   /* black, 140 alpha */
 	.equ	C_DOF,          51                   /* blue (20, 116, 248) */
@@ -506,17 +506,22 @@ pos_of:
 
 /* d0 = colour(d0 = x, d1 = row), a2 = state; clobbers a0 */
 colour:
-	mov	(S_XF,a2),a0                 /* focus mark: 3 px (xf - 1 .. xf + 1), all rows */
-	cmp	a0,d0
-	bcs	0f
-	add	1,a0
-	cmp	a0,d0
-	bhi	1f
-9:	mov	C_MARK,d0
+	mov	(S_XF,a2),a0                 /* focus mark: the exposure pointer's box (firmware image 1089): */
+	add	-2,a0                        /* 4 px white (xf - 1 .. xf + 2) in rows 3 .. 8, black sides; the */
+	sub	a0,d0                        /* track's edge rows 2 and 9 close it: 6 x 8 */
+	cmp	6,d0
+	bcc	8f
+	cmp	3,d1
+	bcs	8f
+	cmp	BAR_H-4,d1
+	bhi	8f
+	cmp	0,d0
+	beq	3f
+	cmp	5,d0
+	beq	3f
+	mov	C_MARK,d0
 	retf	[],0
-0:	add	-1,a0
-	cmp	a0,d0
-	beq	9b
+8:	add	a0,d0
 1:	cmp	2,d1
 	beq	3f
 	cmp	BAR_H-3,d1

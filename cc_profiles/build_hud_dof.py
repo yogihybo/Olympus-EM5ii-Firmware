@@ -25,6 +25,11 @@ CAVE2_STR, CAVE2_LEN = 0x60DABD72, 916
 CAVE2_KEEP = b"movp\n\0"
 CAVE2_RO = 0x60DABD78    # 8-aligned
 
+# sec2 cave 3: "mvr ctrl debug commands" (307 B), the number formatter (.text2)
+CAVE3_STR, CAVE3_LEN = 0x6064AC1A, 307
+CAVE3_KEEP = b"mvr\n\0"
+CAVE3_TEXT = 0x6064AC20
+
 SITE = 0x60BB43DC
 SITE_STOCK = bytes.fromhex("ddf57d1300b0a8")      # call 0x60cec1d1,[d2,a2,a3],168
 
@@ -37,12 +42,14 @@ def build():
     elf = BUILD / "hud_dof.elf"
     text_bin = BUILD / "hud_text.bin"
     ro_bin = BUILD / "hud_ro.bin"
+    t2_bin = BUILD / "hud_text2.bin"
 
     subprocess.run([str(MN / "mn10300-elf-as.exe"), str(arch_s), "-o", str(obj)], check=True)
     subprocess.run([
         str(MN / "mn10300-elf-ld.exe"),
         "-Ttext", f"{CAVE1_TEXT:#x}",
         "--section-start", f".rodata={CAVE2_RO:#x}",
+        "--section-start", f".text2={CAVE3_TEXT:#x}",
         "-e", "hud_hook",
         "--defsym", "BSS_PACK_PTR=0xa1c18afc",
         "--defsym", "EVENT_FILTER=0x60cec1d1",
@@ -58,13 +65,26 @@ def build():
         "--defsym", "TEXT_SETTER=0x60bf4071",
         "--defsym", "SetVisible=0x60cd8f7c",
         "--defsym", "SetText8013=0x60bef5d0",
+        "--defsym", "SetHandle=0x60bf0827",
+        "--defsym", "SetIndex=0x60bf05cb",
+        "--defsym", "SCHEAP_PHYALLOC=0x60023452",
+        "--defsym", "SCHEAP_PHYFREE=0x60023491",
+        "--defsym", "FILEIF_FOPEN=0x6058c531",
+        "--defsym", "FILEIF_FREAD=0x6058c6c3",
+        "--defsym", "FILEIF_FSIZE=0x6058ce3b",
+        "--defsym", "FILEIF_FCLOSE=0x6058c53a",
         str(obj), "-o", str(elf)
     ], check=True)
     subprocess.run([str(MN / "mn10300-elf-objcopy.exe"), "-O", "binary", "-j", ".text", str(elf), str(text_bin)], check=True)
     subprocess.run([str(MN / "mn10300-elf-objcopy.exe"), "-O", "binary", "-j", ".rodata", str(elf), str(ro_bin)], check=True)
+    subprocess.run([str(MN / "mn10300-elf-objcopy.exe"), "-O", "binary", "-j", ".text2", str(elf), str(t2_bin)], check=True)
 
     tb = text_bin.read_bytes()
     rb = ro_bin.read_bytes()
+    t2 = t2_bin.read_bytes()
+    room3 = CAVE3_STR + CAVE3_LEN - CAVE3_TEXT
+    print(f".text2 : {len(t2):4d} B @ {CAVE3_TEXT:#x} (room {room3} B)")
+    assert len(t2) <= room3, f".text2 overflow: {len(t2)} > {room3}"
     room1 = CAVE1_STR + CAVE1_LEN - CAVE1_TEXT
     room2 = CAVE2_STR + CAVE2_LEN - CAVE2_RO
     print(f".text  : {len(tb):4d} B @ {CAVE1_TEXT:#x} (room {room1} B)")
@@ -80,6 +100,8 @@ def build():
     assert base[o(CAVE2_STR):o(CAVE2_STR)+CAVE2_LEN+1] == stock[o(CAVE2_STR):o(CAVE2_STR)+CAVE2_LEN+1]
     assert stock.count(CAVE1_STR.to_bytes(4, "little")) == 1
     assert stock.count(CAVE2_STR.to_bytes(4, "little")) == 1
+    assert base[o(CAVE3_STR):o(CAVE3_STR)+CAVE3_LEN+1] == stock[o(CAVE3_STR):o(CAVE3_STR)+CAVE3_LEN+1]
+    assert stock[o(CAVE3_STR):o(CAVE3_STR)+8] == b"mvr ctrl" and stock.count(CAVE3_STR.to_bytes(4, "little")) == 1
     assert base[o(SITE):o(SITE)+7] == SITE_STOCK == stock[o(SITE):o(SITE)+7]
 
     tgt = bytearray(base)
@@ -87,12 +109,15 @@ def build():
     tgt[o(CAVE1_TEXT):o(CAVE1_TEXT)+len(tb)] = tb
     tgt[o(CAVE2_STR):o(CAVE2_STR)+len(CAVE2_KEEP)] = CAVE2_KEEP
     tgt[o(CAVE2_RO):o(CAVE2_RO)+len(rb)] = rb
+    tgt[o(CAVE3_STR):o(CAVE3_STR)+len(CAVE3_KEEP)] = CAVE3_KEEP
+    tgt[o(CAVE3_TEXT):o(CAVE3_TEXT)+len(t2)] = t2
     tgt[o(SITE):o(SITE)+7] = bytes([0xDC]) + ((CAVE1_TEXT - SITE) & 0xFFFFFFFF).to_bytes(4, "little") + b"\xcb\xcb"
 
     diff = [i for i in range(len(base)) if base[i] != tgt[i]]
     allowed = [
         (o(CAVE1_STR), o(CAVE1_STR) + CAVE1_LEN),
         (o(CAVE2_STR), o(CAVE2_STR) + CAVE2_LEN),
+        (o(CAVE3_STR), o(CAVE3_STR) + CAVE3_LEN),
         (o(SITE), o(SITE) + 7),
     ]
     assert all(any(lo <= i < hi for lo, hi in allowed) for i in diff)

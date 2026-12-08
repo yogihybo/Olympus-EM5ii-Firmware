@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """One U_SHELL session for the focus / DoF HUD RAM test (notes/29): check the six blocks are L6h as
-flashed (before-images D1..D6), load the HUD (card files H1..H6 = build/hud_dof/sd_stage/Q1..Q6, the
+flashed (before-images D1..D8), load the HUD (card files H1..H8 = build/hud_dof/sd_stage/Q1..Q8, the
 event-filter call site last), then take two timed heap snapshots while the user follows the schedule
 printed at the start. RAM only: power-off removes the HUD. Read the result with hud_read.py.
 
@@ -16,7 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ushell  # noqa: E402
 
-BLOCKS = [0x60D94A00, 0x60D94C00, 0x60D94E00, 0x60DABC00, 0x60DABE00, 0x60BB4200]   # site block last
+BLOCKS = [0x6064AC00, 0x60D94A00, 0x60D94C00, 0x60D94E00, 0x60DABC00, 0x60DABE00, 0x60DAC000, 0x60BB4200]  # site last
 HEAP = [(0xA1400000, 524288), (0xA1480000, 524288), (0xA15D0000, 65536)]
 PHASES = [("ABC", "half-press once (loads the looks), then hold live view on the LCD: is FD / DoF shown?"),
           ("EFG", "put your eye to the EVF (is it shown there?), then open MENU and go back to live view")]

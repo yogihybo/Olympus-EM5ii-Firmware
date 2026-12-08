@@ -148,3 +148,41 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+def encode_rle(w, h, px):
+    """fmt 0x03 bitmap (fenykl hud_rle.c): u32 header {h-1, w-1, 0x03} + 10-bit codes colour << 2 | (run - 1),
+    run 1..4, never across a row, six per little-endian u64; unused codes 0. Returns bytes (padded to 8)."""
+    import struct
+    codes = []
+    for y in range(h):
+        row, x = px[y * w:(y + 1) * w], 0
+        while x < w:
+            c, r = row[x], 1
+            while x + r < w and r < 4 and row[x + r] == c:
+                r += 1
+            codes.append(c << 2 | (r - 1))
+            x += r
+    out = bytearray(struct.pack("<I", (h - 1) | (w - 1) << 12 | 0x03 << 24))
+    for i in range(0, len(codes), 6):
+        word = 0
+        for k, c in enumerate(codes[i:i + 6]):
+            word |= c << (10 * k)
+        out += struct.pack("<II", word & 0xFFFFFFFF, word >> 32)
+    return bytes(out)
+
+
+def decode_rle(data):
+    import struct
+    head = struct.unpack_from("<I", data)[0]
+    h, w = (head & 0xFFF) + 1, ((head >> 12) & 0xFFF) + 1
+    px, o = [], 4
+    while len(px) < w * h:
+        lo, hi = struct.unpack_from("<II", data, o)
+        o += 8
+        word = lo | hi << 32
+        for k in range(6):
+            code = (word >> (10 * k)) & 0x3FF
+            if len(px) < w * h:
+                px += [code >> 2] * ((code & 3) + 1)
+    return w, h, px[:w * h]

@@ -211,3 +211,18 @@ Letters among the stock images (no "m", "cm", "km", "o" or infinity): "TC" 3679,
 white caps, the timecode labels), **"mm" 1060 / 2324 / 3525**, "ch" 2315, large "F" 967 / 1959, "K", "L", "M"… in
 2917–2963 (large, thin). So "FD" can be cut from "DF", and "m" from "mm"; "DoF", "cm", "km" and "inf" have no stock
 letters.
+
+## 11. Build 7: fenykl-style letters as image items, digits as the factory digit widget (2026-12-08)
+
+Per readout: header **image item** ("FD" / "DoF"), value **digit widget** (`0x8013`), unit **image item** with five
+entries (mm, cm, m, km, inf), chosen with `SetIndex` (`0x60bf05cb`). The letter images are rendered offline in
+fenykl's LV style from the camera's own UI font (`cc_profiles/lv_text.py`) and packed by `tools/make_hud_bin.py` into
+**`E118MOD/HUD.BIN`** (3,128 B, local only: derived from Olympus glyphs). The HUD reads it once (`fsize`,
+`scheap_phyalloc(4096)`, `fopen`, `fread`, `fclose`, magic "HUD1", 7 images), turns record bitmap offsets into
+addresses and fills a handle word per image, then gives each image item its handles with the item's **SetHandle**
+(`0x60bf0827`: a0 item, d0 entry, a1 handle = address of a word holding the record address; stores it in the item's
+32-slot array at +172 and redraws if that entry is shown). Without HUD.BIN the HUD stays off for the boot.
+Layout = fenykl's: x 100, rows 21 px apart (FD 233 / 254 / 275, DoF 307 / 328 / 349). Infinity: empty value and the
+"inf" unit image. The number formatter moved to a third cave, sec2 "mvr ctrl debug commands" (`0x6064ac20`, 200 of
+301 B). Code 914 / 981 B, data 752 / 910 B; 8 RAM-test blocks. Emulator 14/14 (file load and fix-ups, six widgets,
+handles, unit indices, the ten formatting cases, hide, panel recreate, P writes in P+7360..7427).

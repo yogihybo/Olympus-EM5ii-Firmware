@@ -290,3 +290,9 @@ margin on both sides of the 720-px screen): scale 0..450, ∞ at 470; 12-px labe
 8 KB buffer (two 2112-B bitmaps), state P+7360..7479 ("HUDB" at +116). New data cave: sec2 "mdet debugging tools"
 (`0x6062fded`, 132 B, one reference, unchanged in L6h) holds the label texts and the dot (`.rodata3`, 100 / 125 B).
 Emulator 13/13 (the dot's pixels and placement are checked).
+
+**RAM test 12 (2026-12-08): build 12 works.** P = `0xa146cb40`, 11 widgets, buffer `0xa14347c0`; snapshots at 9.6 m
+f/2.0 and 4.3 m f/3.2 (x focus 343 / 265). `SHOT0063`–`0068`: clock-style labels with the dot of "0.5" on the
+baseline, matching the digits; the bar spans x 120–600, 80 px in from both edges of the live image (40–680); the DoF
+span follows focus and aperture (f/1.7 near 2–3 m: short; f/3.2 at 4–5 m: ~3–10 m). Camera stayed up through both
+snapshots.

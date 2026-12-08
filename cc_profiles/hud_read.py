@@ -23,7 +23,7 @@ def main():
     ap.add_argument("dir", type=Path)
     ap.add_argument("--looks", type=Path, default=Path("D:/E118MOD/LOOKS.BIN"))
     a = ap.parse_args()
-    for i in range(1, 10):
+    for i in range(1, len(list(STAGE.glob("V*"))) + 1):
         d, v = a.dir / f"D{i}", STAGE / f"V{i}"
         print(f"D{i}: {'== L6h' if d.exists() and d.read_bytes() == v.read_bytes() else 'DIFFERS or missing'}")
     head = a.looks.read_bytes()[:32]

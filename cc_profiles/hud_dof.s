@@ -467,20 +467,6 @@ render:
 	.section .text2, "ax"
 	.balign	2
 
-/* div64_32: unsigned (d1:d0) / a1 -> q = d0, r = d1 (needs d1 < a1); clobbers d2, d3 */
-div64_32:
-	mov	32,d3
-1:	add	d0,d0
-	addc	d1,d1
-	bcs	2f
-	cmp	a1,d1
-	bcs	3f
-2:	sub	a1,d1
-	or	1,d0
-3:	add	-1,d3
-	bne	1b
-	retf	[],0
-
 /* d0 = pos_of(d0 = mm): bar x (0 .. SPAN, INF_X for 0xffffffff); clobbers d1, a0, mdr: returns with
  * `ret [],0` (the return address the call stored at (sp)), not `retf` (mdr is used by mulu / divu) */
 pos_of:
@@ -520,14 +506,17 @@ pos_of:
 
 /* d0 = colour(d0 = x, d1 = row), a2 = state; clobbers a0 */
 colour:
-	mov	(S_XF,a2),a0                 /* focus mark: 2 px, all rows */
+	mov	(S_XF,a2),a0                 /* focus mark: 3 px (xf - 1 .. xf + 1), all rows */
 	cmp	a0,d0
-	bcs	1f
+	bcs	0f
 	add	1,a0
 	cmp	a0,d0
 	bhi	1f
-	mov	C_MARK,d0
+9:	mov	C_MARK,d0
 	retf	[],0
+0:	add	-1,a0
+	cmp	a0,d0
+	beq	9b
 1:	cmp	2,d1
 	beq	3f
 	cmp	BAR_H-3,d1
@@ -608,7 +597,20 @@ emit:
 	retf	[],0
 
 	.section .rodata
-	.balign	4
+/* div64_32 (code, kept in the data cave: the code caves are full): unsigned (d1:d0) / a1 -> q = d0, r = d1 (needs d1 < a1); clobbers d2, d3 */
+div64_32:
+	mov	32,d3
+1:	add	d0,d0
+	addc	d1,d1
+	bcs	2f
+	cmp	a1,d1
+	bcs	3f
+2:	sub	a1,d1
+	or	1,d0
+3:	add	-1,d3
+	bne	1b
+	retf	[],0
+
 	.balign	4
 inf_handle:	.long	inf_record
 inf_record:	.hword	0x0E, INF_W, INF_H, 8

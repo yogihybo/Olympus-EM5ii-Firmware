@@ -155,3 +155,23 @@ fenykl's E-M10 II (`hud_rle.c`). Decoder: [`cc_profiles/gui_images.py`](../cc_pr
 | Label added to Panel 10 after it is built, text changed | drawn; **old text not erased** (also with background 194 and a panel invalidate) |
 | Digit widget (`0x8013`) added after the panel is built | **factory digits, clean redraw** (RAM test 6) |
 | Image item with our own record in its +172 slot | not yet tried: fenykl's method (it creates the item in Panel 10's create slot) |
+
+## 5. The UI font and fenykl-style live-view letters
+
+The update file's **block 1 (kind `0x101`, flash `0x41760000`) is the GUI "lang" block**, laid out as fenykl's
+`py/fenykl/assets.py` describes for the E-M10 II: 70 directory entries of `{u32 flash address, u32 size}`;
+entry `0x00` = common resource (RAM `0xA24E2C00`: the image records of §3), `0x01..0x22` strings per language,
+**`0x23..0x44` fonts per language (RAM `0xA3122C00`)**, `0x45` image slot. Font resource: +4 → list of 16-B records
+`{font_id, key, sets, index}` (ended by `0x93`); pages = `sets[index]`; glyphs = `pages[c >> 8]`; glyph `c & 0xFF` =
+8 B, bitmap pointer at +4; bitmap = header `{h-1, w-1, fmt 0x09}` + bytes (colour bits 7..6, run-1 bits 5..0). Each
+Latin-language font has one UI font (e.g. dir `0x23`: id 135, key 24; "F" is 12×32); CJK fonts (`0x24`, `0x25`,
+`0x33`, `0x34`, `0x42`) have no Latin glyphs. [`cc_profiles/gui_font.py`](../cc_profiles/gui_font.py) extracts them
+from your official file.
+
+fenykl has **no pre-made letter or icon images** (only its settings-tab icon); its live-view letters are the UI font
+processed at run time (`sdk/lib/hud.c`, MIT). [`cc_profiles/lv_text.py`](../cc_profiles/lv_text.py) does the same
+offline: glyph scaled 2/3 (3×3 box on a 2× grid, `(sum + 4) / 9`, nothing when `sum <= 9`), bold (ink also to the
+right), outline 16 / 17 / 18, ink 4 / 5 / 6, digits from the factory images 1120–1132 / 1871, 22 px high like the
+factory digits. The factory images use exactly these indices (digit 1121: 4, 5, 6, 16, 17, 18). Rendered labels
+("FD", "DoF", "mm", "cm", "m", "km", "inf") are derived from Olympus glyphs: they are generated locally and, like the
+PEN-F copies, would be built from the user's own firmware file, never shipped.

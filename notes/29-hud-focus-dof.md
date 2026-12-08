@@ -142,3 +142,35 @@ vtable +168, `0x60bb50ea`): the label redraws, nothing underneath is repainted. 
 (`0x60bb4b45`) calls vtable +168 with `d0 = 1, a1 = 0`. **Build 5:** after setting the texts, call **Panel 10's**
 vtable +168 (`0x60bb50e5`) with `d0 = 1, a1 = 0`, so the panel repaints (as fenykl's image swap makes it do).
 Emulator 11/11 with the real vtable mapped (one panel invalidate per change, none when unchanged).
+
+## 7. fenykl's overlay, mapped to the E-M5 II (2026-12-08)
+
+fenykl (atx/fenykl, `sdk/lib/hud.c`, `hud_em10ii.c`, `hud_rle.c`, `docs/hud.md`; read via web) does not use text
+labels. Each readout is an **image item** (class `0x8003`) made from a copy of the info panel's ISO item, created
+**inside the panel's own build**, showing a bitmap that fenykl renders itself; changing the image makes the GUI
+repaint the item (erase included). Its pieces and ours:
+
+| fenykl (E-M10 II) | E-M5 II 4.1 | Status |
+|---|---|---|
+| GUI app `*FW_GUI_APP`, panel at app + `0x19C` | GScreen `0x619bf8dc`, + 412 = Panel 10 (camera) | same offset: confirmed |
+| info panel vtable `0x60C9801C` | Panel 10 vtable `0x60eb5ba0` | known |
+| OnCreate slot vtable + `0x1A8` (`0x60C981C4`) | word `0x60eb5d48` = `0x60c33267` (CreateChildren) | static |
+| destroy slot vtable + `0x98` | word `0x60eb5c38` = `0x60beb7bc` | static |
+| app OnMessage, app vtable + `0x198` | GScreen vtable `0x60df6408` + `0x198`: word `0x60df65a0` = `0x60be2243` | static |
+| attach: widget vtable + `0x94` | `0x60bbb0c3` (GControl), Panel `0x60bea860` | used by our build |
+| `fw_gui_widget_create(app, 0x8003, panel, rec)` | `CreateInstance` `0x60bdc608` (d0 class, d1 parent, a1 record) | used (GLabel) |
+| `fw_gui_container_append` | `GPanel_AddChild` `0x60bb9761` | used |
+| ISO record `0x60C95AAC` (0x58 B, type `0x8003`, id `0x91`) | ISO items on Panel 10: "ISO-A" id 159 `0x60eb3528` (19, 206, 50, 38), value id 161 `0x60eb35d8` (13, 256, 62, 38) | static |
+| record +0x34 mode 2, +0x35 count, +0x38 list (8 u16 per image: bg `0xFFFF`, …, image id at [6]) | same layout: id 159 list [`0xFFFF`,0,0,0,0,0,**310**,0]; id 161 has 25 images (ISO values **1210, 1211, 1212…**, one whole image per value) | static |
+| `fw_gui_image_set_handle(obj, &handle, 0)`: invalidates, GUI repaints | to find (image-item method) | open |
+| image table `FW_GUI_IMAGE_TABLE` → record (type `0x0E`, +0x10 bitmap, fmt `0x03` RLE) | to find | open |
+| LV digit images 1120–1132, "." 1871 | different ids here (ISO values are whole images 1210…) | open |
+| `gpi_get_glyph` (fmt `0x09` glyphs) for letters | to find (`vgcFontState_*` family) | open |
+| `fw_gui_post(0x7E47)` + app OnMessage handler | `GuiCallerImp::GESetEvent` (`0x60bad0xx`) | open |
+| renderer (2/3-scaled UI glyphs, outline, RLE encoder), 55 KB pool | none: we have no C compiler (binutils only), P is 8 KB | the big part |
+
+**Options.** (A) Full port: vtable-slot hooks + image items + our own renderer and RLE encoder in assembly, buffers in
+`scheap_phyalloc` blocks; the most work. (B) Hybrid: keep the static words ("FD", "DoF", units) as GLabels (static
+text never needs erasing) and show the changing digits with image items that select **stock digit images** by list
+index, no renderer at all, provided the firmware has per-character LV digit images (to find in the image table).
+Either way the items are created in the panel's own build (OnCreate slot), as fenykl does.

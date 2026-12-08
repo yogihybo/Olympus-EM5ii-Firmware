@@ -132,3 +132,13 @@ DoF y 307 with its smaller font), and fenykl's `main_fmt_dist`: "inf"; < 100 mm 
 significant digits rounded half up with carry, units cm .1 / m .01 / m .1 / m / km .01 / km .1 / km / km ×10; FD and
 DoF formatted alike. D_far now goes to "inf" when its quotient would not fit 32 bits. Emulator 11/11 (new: descriptor
 values, ten formatting cases from 99 mm to 4290 km).
+
+## 6. RAM test 4 (2026-12-08): layout right, digits still overlaid
+
+Build fe75e5e. `SHOT0049`/`0050`: three lines fit ("FD / 9.80 / m", "DoF / 30.0 / m"), x 100, beside ISO; but old
+digits are still not erased, so background 194 alone does not clear them. `TEXT_SETTER` (`0x60bf4071`) frees the
+label's cached text bitmaps (`0x60bb5840`, +56 / +60) and calls the label's own Invalidate (`0x60bbb834` = GLabel
+vtable +168, `0x60bb50ea`): the label redraws, nothing underneath is repainted. The stock show/hide path
+(`0x60bb4b45`) calls vtable +168 with `d0 = 1, a1 = 0`. **Build 5:** after setting the texts, call **Panel 10's**
+vtable +168 (`0x60bb50e5`) with `d0 = 1, a1 = 0`, so the panel repaints (as fenykl's image swap makes it do).
+Emulator 11/11 with the real vtable mapped (one panel invalidate per change, none when unchanged).

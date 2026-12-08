@@ -60,6 +60,10 @@ function setup(pack, opts = {}) {
   M.addRegion({ name: 'sec4_rom', base: 0x60d80000, size: 0x40000, kind: M.K_ROM, off: imgOff });
   M.markDirty(M.DRAM_OFF, 0x3500000);
   M.U8.set(IMG.subarray(0x60d80000 - BASE, 0x60dc0000 - BASE), imgOff);
+  // the GUI vtables (Panel 10 0x60eb5ba0): read-only, so the panel's real Invalidate slot is used
+  const vtOff = M.DRAM_OFF + 0x2700000;
+  M.addRegion({ name: 'gui_vt', base: 0x60e00000, size: 0x100000, kind: M.K_ROM, off: vtOff });
+  M.U8.set(IMG.subarray(0x60e00000 - BASE, 0x60f00000 - BASE), vtOff);
 
   M.st32(PACK_PTR, pack ? P : 0);
   M.st16(0x615f7be0, opts.panelId ?? 10);
@@ -152,6 +156,11 @@ function runEvent(code, state = {}) {
       log.texts[C.R[A0] >>> 0] = readUtf16(C.R[A1] >>> 0);
       simRet(0xf0, 24); continue;
     }
+    if (pc === 0x60bb50e5) {                       // Panel 10 vtable +168: Invalidate(a0 = panel, d0, a1 = rect)
+      log.guiCalls++;
+      (log.invalidated ??= []).push({ obj: C.R[A0] >>> 0, d0: C.R[D0] >>> 0, rect: C.R[A1] >>> 0 });
+      retBare(); continue;
+    }
     if (pc === SYMS.SetVisible) {
       log.guiCalls++;
       log.visible[C.R[A0] >>> 0] = C.R[D0] >>> 0;
@@ -190,14 +199,16 @@ const r3 = runEvent(0xf001, { dist: 270, fl2: 38, av: 392 });
 const wFd = r3.log.created[0]?.w, wDof = r3.log.created[1]?.w;
 const descOk = r3.log.created.every((c) => c.bg === 194 && c.spacing === 0 && c.rect[0] === 100 && c.rect[3] === 96);
 check('3. macro 270mm @ 19mm f/1.7: creates 2 GLabels (251/252), formats FD=27.0cm DoF=9mm, shows',
-  descOk && r3.fault === null && r3.kept && r3.log.created.length === 2 &&
+  descOk && r3.log.invalidated?.length === 1 && r3.log.invalidated[0].obj === 0x61a80000 &&
+  r3.log.invalidated[0].d0 === 1 && r3.log.invalidated[0].rect === 0 &&
+descOk && r3.fault === null && r3.kept && r3.log.created.length === 2 &&
   r3.log.created[0].id === 251 && r3.log.created[1].id === 252 &&
   r3.log.texts[wFd] === 'FD\n27.0\ncm' && r3.log.texts[wDof] === 'DoF\n9\nmm' &&
   r3.log.visible[wFd] === 1 && r3.log.visible[wDof] === 1);
 
 const r4 = runEvent(0xf001, { dist: 270, fl2: 38, av: 392 });
 check('4. steady-state dedup: unchanged optics skips TEXT_SETTER & SetVisible',
-  r4.fault === null && r4.kept && r4.log.created.length === 0 &&
+  r4.fault === null && r4.kept && r4.log.created.length === 0 && !r4.log.invalidated &&
   Object.keys(r4.log.texts).length === 0 && Object.keys(r4.log.visible).length === 0);
 
 const r5 = runEvent(0xf001, { dist: 3660, fl2: 38, av: 1194 });

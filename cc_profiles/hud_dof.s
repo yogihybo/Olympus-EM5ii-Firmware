@@ -247,6 +247,15 @@ hud_update:
 	add	STR_BUF_OFF,a1
 	call	TEXT_SETTER,[d2,d3,a2,a3],24
 1:
+	/* The label only redraws itself (no erase: RAM test 4 overlaid the digits). Ask Panel 10 to repaint,
+	 * as the stock show/hide path does: vtable +168 (Invalidate) with d0 = 1, a1 = 0 (whole panel). */
+	mov	(0,a2),a0
+	mov	(a0),a3
+	mov	(168,a3),a3
+	mov	0,a1
+	mov	1,d0
+	calls	(a3)
+
 	/* Ensure both widgets are visible */
 	mov	(24,a2),d0
 	cmp	1,d0

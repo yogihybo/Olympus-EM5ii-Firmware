@@ -1,0 +1,85 @@
+# 31 — Roadmap: feature code from `PLUGIN.BIN` (L6j, L6k)
+
+Status: **planned, not started** (2026-12-08). The current flashed build is L6i (notes/23).
+
+## Why: the firmware is out of room
+
+Every feature so far lives in **reclaimed debug-shell help texts** (notes/28): strings that only the
+debug shell prints, overwritten with our code after a short kept prefix. They are the only places in
+the loaded firmware image we can use without risking boot.
+
+- **The big areas are all used.** The Tier 2 looks pipeline, the screenshot feature (≈ 4.5 KB in eight
+  texts) and the distance bar (≈ 2.5 KB in five texts: `aud`, `movp`, `mvr ctrl`, `mvr out`, `mdet`)
+  took every area over ≈ 130 B. The bar's code areas are full: 978 / 981 B, 292 / 301 B, and its data
+  areas have 20–30 B left.
+- **What is left is fragments.** About 6.3 KB of listed help texts are unused, but as ≈ 70 pieces of
+  60–121 B (the largest is 121 B). Code split across fragments needs a jump between every piece, and a
+  table or bitmap cannot span them. The last bar builds already had to move a routine into a data area
+  and pack label texts into a fifth area.
+- **Load order limits it further.** A hook may only jump into a section loaded no later than its own
+  (the L6 boot hang, notes/23), so a fragment is only usable by hooks in the same or a later section.
+- **Every change is a reflash.** Even a one-pixel tweak to the bar went through a RAM test, the flash
+  ladder and a flash.
+
+## What the plugin layer gives
+
+A small loader in the firmware reads `PLUGIN.BIN` from the card on the first half-press (the same
+moment and path that loads `LOOKS.BIN`), checks it, and runs it from a heap block
+(`scheap_phyalloc`). Feature code then lives on the card:
+
+- **One contiguous block**, 8 KB today (the limit is a constant): code, tables and bitmaps together,
+  with no fragments, no jumps between pieces and no load-order rule (the heap exists long before the
+  first half-press).
+- **No reflash for feature changes**: a new or fixed feature is a new file on the card. Only the
+  loader and the hook stubs are flashed, once.
+- **Frees the firmware areas** the moved features use now, for future hook stubs.
+- **Easy to turn off**: delete `PLUGIN.BIN` and the camera runs the firmware without those features.
+
+The loader already ran live in the camera's RAM (notes/22: header, firmware ID, size and CRC checks,
+`init(api, block)` through the cached alias, a test plugin). It was parked because it was placed in
+the gap between firmware sections, which boot never loads (flash-ladder canary L1b, notes/23).
+
+## Constraints (unchanged rules)
+
+- **No boot-region code, no updater changes**: the loader goes into the reclaimed help texts inside
+  loaded sections, like every build so far. The camera's updater (OK + power-on) and the restore path
+  stay exactly as they are; flashing the previous step's file or stock works as today.
+- **No CPU stores into the firmware image** (the E-P7 test 7a / our PATCH.BIN v1 crash): plugin code
+  and its state live in heap blocks and the `LOOKS.BIN` block, never in image RAM.
+- **Card reads only on the half-press path.** The text HUD's `HUD.BIN`, read from the GUI task,
+  restarted the camera during a card write (notes/29). `PLUGIN.BIN` is read where `LOOKS.BIN` is.
+- **One feature group per flash**, each RAM-tested first over Wi-Fi, then checked by `flash_ladder.py`.
+- **Trust**: the CRC catches damage, not origin. A plugin is unrestricted code, so `PLUGIN.BIN` must
+  come from this project's build. The README's "nothing on the card is ever run as code" changes to say
+  so.
+
+## Steps
+
+### L6j — loader and dispatcher in, the distance bar out to the plugin
+
+1. Move the loader (`pl_post`, `pl_load_plugin`, `pl_api`, 388 B) from the section gap into the bar's
+   current areas (`aud` alone is 989 B), keeping the hook on the half-press path.
+2. Add a **hook dispatcher**: the GUI event filter site (`0x60bb43dc`) calls a ≈ 20-B stub that runs the
+   stock filter, then jumps into the plugin's handler if one is loaded. The plugin header grows a
+   small table of handlers (ABI v2).
+3. Build the bar (`hud_dof.s` without its firmware placement) as `PLUGIN.BIN`, the first real plugin.
+4. RAM test over Wi-Fi (memload the blocks, `PLUGIN.BIN` on the card): watch the first half-press
+   and the card write that follows, then the LCD, the EVF and menu round trips; then a run with no
+   `PLUGIN.BIN` (must behave as L6h).
+5. Ladder step L6j (all usual checks) → flash.
+
+### L6k — the screenshot code out to the plugin
+
+- **Moves**: `shot_bmp`, the colour-wheel overlay code and the body of `shot_try` (≈ 2 KB); `hls_exit`
+  gets a dispatcher stub.
+- **Stays in the firmware**: the menu side (≈ 1.5 KB: "Screenshot" name and help in the Button Function
+  picker, the extended row cells, the two setting value lists). Menu records point to it from boot, so
+  it must load with them.
+- **Behaviour change**: a Screenshot button works from the first half-press (as the looks); without
+  `PLUGIN.BIN` the menu still shows Screenshot but the button does nothing.
+- RAM test, ladder step L6k, flash.
+
+### After
+
+New features (battery %, the focus meter, a Caduceus menu row: notes/25) go into the plugin, and only
+need a firmware step when they need a new hook site.

@@ -296,3 +296,11 @@ f/2.0 and 4.3 m f/3.2 (x focus 343 / 265). `SHOT0063`–`0068`: clock-style labe
 baseline, matching the digits; the bar spans x 120–600, 80 px in from both edges of the live image (40–680); the DoF
 span follows focus and aperture (f/1.7 near 2–3 m: short; f/3.2 at 4–5 m: ~3–10 m). Camera stayed up through both
 snapshots.
+
+**Builds 13–14 and RAM test 13 (2026-12-08):** ∞ centred over the bar end (more room after "30"); focus mark 3 px
+(`xf - 1 .. xf + 1`; `div64_32` moved into the `.rodata` cave to make room in `.text2`). RAM test 13: P = `0xa1490d80`,
+11 widgets; `SHOT0069`–`0076`. **The EVF layout differs:** no black side bands, and the right-hand icon column moves in to
+x ~575 (`FHD F` / `50p` at y 359–390), on top of "30" and ∞ (`SHOT0074`–`0076`). The two rects in every stock
+descriptor are not an LCD / EVF pair (they match in 151 of 152 Panel 10 widgets). **Build 15:** bar x 160–560 (400 px,
+still 120 px in from both edges of the LCD's live image, x 40–680): scale 0..370, ∞ mark at 394; "30" ends at x 542,
+∞ at 569. Emulator 13/13. (The first try of this test ended when the battery ran flat.)

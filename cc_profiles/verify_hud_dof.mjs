@@ -199,7 +199,7 @@ check('3b. labels set once to 0 5 1 2 3 5 10 30; ∞ and "." handles = our stati
   r3.log.created[2].rect[0] + 5 <= r3.log.created[4].rect[0] && r3.log.created[3].rect[0] + 12 <= r3.log.created[2].rect[0] + 1,
   JSON.stringify(dot && { w: dot.w, h: dot.h, px: dot.px.join('') }));
 const e3 = barFor(r3, W[0], 3660, 38, 1280);
-check('3c. 3660 mm @ 19 mm f/5.0: bar bitmap 480x12 pixel-exact; all 11 shown', !e3 && W.every((w) => r3.log.visible[w] === 1) && st(68) === 4, e3);
+check('3c. 3660 mm @ 19 mm f/5.0: bar bitmap 400x12 pixel-exact; all 11 shown', !e3 && W.every((w) => r3.log.visible[w] === 1) && st(68) === 4, e3);
 
 const r4 = runEvent(0xf001, { dist: 3660, fl2: 38, av: 1194 });
 check('4. unchanged: no calls', r4.fault === null && r4.kept && r4.log.gui === 0 && r4.log.alloc === 0);

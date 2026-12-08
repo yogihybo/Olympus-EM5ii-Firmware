@@ -6,7 +6,7 @@
  *   [====|=====|=====|===|=====[#####|#####]=====|====|===]    <- bar: one image item, bitmap built here
  *                                   ^ focus (white), [###] depth of field (blue)
  * Scale: x = (32 log2(s mm) - L0) * SPAN / LSPAN (0.25 m .. 30 m), infinity at INF_X (tools/make_hud_bar_data.py).
- * The bar bitmap (fmt 0x03 RLE, 480 x 12, x 120..600) is written into one of two buffers in a scheap_phyalloc
+ * The bar bitmap (fmt 0x03 RLE, 400 x 12, x 160..560) is written into one of two buffers in a scheap_phyalloc
  * block and given to the image item with its SetHandle (0x60bf0827); alternating buffers make every change a new
  * handle. No card file. The ∞ mark and the "." of 0.5 are our own drawings (cc_profiles/hud_bar_data.inc).
  *
@@ -616,8 +616,8 @@ inf_handle:	.long	inf_record
 inf_record:	.hword	0x0E, INF_W, INF_H, 8
 	.long	0, INF_SIZE, inf_bits + 0x40000000   /* uncached alias, as the stock records */
 
-/* Layout on Panel 10 (640 x 480): bar at x 120, y 398, labels above it (22-px factory digits) */
-	.equ	BAR_X0, 120
+/* Layout on Panel 10 (640 x 480): bar at x 160..560, y 398, labels above it (22-px factory digits) */
+	.equ	BAR_X0, 160
 	.equ	BAR_Y,  398
 	.equ	LAB_Y,  374
 	.equ	DOT_Y,  16                    /* dot ink rows LAB_Y + 17..19, on the digits' bottom row (SHOT0060) */
@@ -625,7 +625,7 @@ inf_record:	.hword	0x0E, INF_W, INF_H, 8
 	.hword	\x, \y, \w, \h, \x, \y, \w, \h
 	.endm
 rect_bar:	RECT BAR_X0, BAR_Y, BW, BAR_H
-rect_inf:	RECT BAR_X0 + BW - INF_W / 2, LAB_Y + 8, INF_W, INF_H     /* centred over the bar end (x 600) */
+rect_inf:	RECT BAR_X0 + BW - INF_W / 2, LAB_Y + 8, INF_W, INF_H     /* centred over the bar end (x 560) */
 rect_dot:	RECT BAR_X0 + DOT_X, LAB_Y + DOT_Y, DOT_W, DOT_H   /* on the digits' baseline */
 
 key_zero:	.long	0, 0                        /* one 8-B key record shared by our widgets (stock keys are zeros) */

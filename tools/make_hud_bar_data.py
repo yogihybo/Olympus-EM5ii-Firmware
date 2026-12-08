@@ -18,8 +18,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "cc_profiles"))
 from lv_text import encode_rle  # noqa: E402  (fmt 0x03 encoder; pure code, no artwork)
 
-SPAN, INF_X, BW = 450, 470, 480          # bar: scale 0..SPAN, infinity at INF_X, image width BW (x 120..600:
-                                         # the same 120-px margin either side of the 720-px screen)
+SPAN, INF_X, BW = 370, 394, 400          # bar: scale 0..SPAN, infinity at INF_X, image width BW (x 160..560:
+                                         # 120 px in from both edges of the LCD's live image, x 40..680; in the
+                                         # EVF the right-hand icons come in to x ~575, so the bar and its labels end before)
 FRAC = [round(32 * math.log2(1 + i / 32)) for i in range(32)]
 LABELS = [("0.5", 500), ("1", 1000), ("2", 2000), ("3", 3000), ("5", 5000), ("10", 10000), ("30", 30000)]
 DIGIT_W = {".": 5}                        # label advance: style 0x0e (the clock) 12 px per digit (camera); our "." image 5 px

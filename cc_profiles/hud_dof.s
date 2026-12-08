@@ -14,7 +14,7 @@
  * Code: sec4 "aud device driver debugging tools" (0x60d94af0, 981 B) and, for the formatter, sec2 "mvr ctrl debug
  * commands" (0x6064ac20, .text2, 301 B). Data: sec4 "movp trace" (0x60dabd78, 910 B) via .rodata.
  *
- * State in P = *(BSS_PACK_PTR) at P + 7360..7427:
+ * State in P = *(BSS_PACK_PTR) at P + 7360..7431 (zeroed on first use, marked "HUDS" at +68):
  *   +0 panel, +4 w[6] (FD header, FD value, FD unit, DoF header, DoF value, DoF unit; 0 = not created),
  *   +28 last_dist, +32 last_fl2, +36 last_av, +40 vis_state, +44 event code (saved before the filter),
  *   +48 dbg[0] (1 reached, 2 panel found, 3 images loaded, 4 drawn and visible), +52 current panel, +56 its vtable,
@@ -33,6 +33,8 @@
 	.equ	S_DBG2,         56
 	.equ	S_BUF,          60
 	.equ	S_LOAD,         64
+	.equ	S_MAGIC,        68                   /* "HUDS" once the state is zeroed (P is not cleared) */
+	.equ	STATE_MAGIC,    0x53445548
 	.equ	NW,             6
 	.equ	NIMG,           7
 	.equ	HUD_MAGIC,      0x31445548           /* "HUD1" */
@@ -78,7 +80,20 @@ hud_update:
 	add	-92,sp
 	add	HUD_OFF,a0
 	mov	a0,a2                        /* a2 = state */
-	mov	1,d0
+	/* P is not cleared when allocated (camera: old heap bytes in P+7360..): zero the state once per boot */
+	mov	(S_MAGIC,a2),d0
+	cmp	STATE_MAGIC,d0
+	beq	1f
+	mov	a2,a0
+	mov	S_MAGIC/4,d1
+	clr	d0
+2:	mov	d0,(a0)
+	add	4,a0
+	add	-1,d1
+	bne	2b
+	mov	STATE_MAGIC,d0
+	mov	d0,(S_MAGIC,a2)
+1:	mov	1,d0
 	mov	d0,(S_DBG0,a2)
 
 	call	GetGScreen,[],0              /* Panel 10 = GScreen + 412 (vtable +536 getter) */

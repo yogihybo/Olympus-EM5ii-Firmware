@@ -48,7 +48,7 @@ function setup(pack, opts = {}) {
   M.st32(0xa1c00608, 0xa1c00640);
   M.st32(0xa1c00640 + 12, opts.dist ?? 270);
   for (let i = 0; i < 8192; i += 4) M.st32(P + i, 0x5a5a5a5a);
-  for (let i = S; i < S + 72; i += 4) M.st32(P + i, 0);
+  for (let i = S; i < S + 72; i += 4) M.st32(P + i, 0x20334142);   // camera: old heap bytes, not zeros
   hudFile = opts.noFile ? null : HUDBIN;
   mem = { snap: () => Buffer.from(M.U8.subarray(ramOff + (P - 0xa1500000), ramOff + (P - 0xa1500000) + 8192)) };
 }
@@ -138,6 +138,8 @@ const r2a = runEvent(0xf001, { panelId: 3 }), r2b = runEvent(0x9718);
 check('2. other panel or event: fast exit, only the saved event code written',
   r2a.fault === null && r2a.kept && r2a.log.gui === 0 && r2b.fault === null && r2b.kept && r2b.log.gui === 0 && !r2b.log.files.length &&
   [...mem.snap()].every((v, i) => v === b1[i] || (i >= S + 44 && i < S + 48)));
+const r2c = runEvent(0xf001, { panelId: 10 });
+check('2c. first live-view tick zeroes the state block and marks it "HUDS"', r2c.fault === null && M.ld32((P + S + 68) >>> 0) >>> 0 === 0x53445548);
 
 setup(true, { noFile: true });
 const r0 = runEvent(0xf001), r0b = runEvent(0xf001);
@@ -199,8 +201,8 @@ const r8b = runEvent(0xf001, { dist: 1450, fl2: 38, av: 1194, panelPtr: 0x61a900
 check('8b. new panel at the same address: detected via child 496, fresh widgets', r8b.fault === null && r8b.kept && r8b.log.created.length === 6);
 
 const after = mem.snap(), outside = [];
-for (let i = 0; i < 8192; i++) if (after[i] !== b2[i] && (i < S || i >= S + 68)) outside.push(i);
-check('9. P writes strictly inside P+7360..7427', outside.length === 0, outside.slice(0, 4).join());
+for (let i = 0; i < 8192; i++) if (after[i] !== b2[i] && (i < S || i >= S + 72)) outside.push(i);
+check('9. P writes strictly inside P+7360..7431', outside.length === 0, outside.slice(0, 4).join());
 
 const pass = results.filter(Boolean).length;
 console.log(`\n${pass}/${results.length} HUD checks passed`);

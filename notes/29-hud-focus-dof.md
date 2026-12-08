@@ -226,3 +226,9 @@ Layout = fenykl's: x 100, rows 21 px apart (FD 233 / 254 / 275, DoF 307 / 328 / 
 "inf" unit image. The number formatter moved to a third cave, sec2 "mvr ctrl debug commands" (`0x6064ac20`, 200 of
 301 B). Code 914 / 981 B, data 752 / 910 B; 8 RAM-test blocks. Emulator 14/14 (file load and fix-ups, six widgets,
 handles, unit indices, the ten formatting cases, hide, panel recreate, P writes in P+7360..7427).
+
+**RAM test 7 (2026-12-08): not shown.** P = `0xa145ca40`, dbg[0] = 2 (Panel 10 found, `0xf001` ticks), but the load
+state at P+7424 held old heap bytes ("BA3 " = `0x20334142`), so HUD.BIN was never read. **P is not cleared when
+allocated**; earlier builds only worked because their state checks happened to treat garbage as "new panel". Build 8
+zeroes P+7360..7427 on first use and marks it "HUDS" at +68 (code 944 / 981 B); the emulator now starts from garbage
+state (15/15).

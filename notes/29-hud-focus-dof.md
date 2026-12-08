@@ -232,3 +232,15 @@ state at P+7424 held old heap bytes ("BA3 " = `0x20334142`), so HUD.BIN was neve
 allocated**; earlier builds only worked because their state checks happened to treat garbage as "new panel". Build 8
 zeroes P+7360..7427 on first use and marks it "HUDS" at +68 (code 944 / 981 B); the emulator now starts from garbage
 state (15/15).
+
+## 12. Branches: text HUD kept, bar HUD next (2026-12-08)
+
+The text HUD (sections 1–11: "FD" / value / unit and "DoF" / value / unit, letters from `E118MOD/HUD.BIN`) is kept
+as tag **`hud-text-build8`** (commit 58c6cbd, also the tip of branch `hud-focus-dof`). To rebuild it:
+`git switch --detach hud-text-build8`, then `python -I tools/make_hud_bin.py` and `python -I cc_profiles/build_hud_dof.py`
+(test: `node cc_profiles/verify_hud_dof.mjs`; RAM test: `cc_profiles/hud_session.py`). Open point for that version:
+the camera restarted when the session's first card write began (RAM test 8); suspect: reading HUD.BIN from the
+GUI task.
+
+Branch **`hud-dof-bar`** replaces it with a focus-distance bar (scale numbers in the factory digit widget, the bar,
+depth-of-field span, focus marker and infinity mark drawn by our code into one image item's bitmap; no card file).

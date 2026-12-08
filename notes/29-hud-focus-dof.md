@@ -267,3 +267,10 @@ table and label texts 144 / 152 B (sec2 **"mvr out debug commands"**, `0x6064af0
 `ret [],0`, not `retf` (mdr is the return address); and in GAS `-` binds looser than `|` / `<<` (a header constant came
 out wrong until parenthesised in an `.equ`). Emulator 13/13: the bar bitmaps are decoded and compared pixel by pixel
 with the reference scale for 11 focus / lens / aperture cases.
+
+**RAM test 9 (2026-12-08): the bar works on the camera.** P = `0xa1430780`, nine widgets, buffer `0xa1484cc0`;
+`SHOT0054`–`0057`: the bar with the blue depth-of-field span and white focus mark follows focus and aperture (f/2.2
+near 0.5–1 m: short span; f/16: span to infinity); labels and ∞ in place; the camera stayed up through the
+snapshot's 1.5 MB of card writes (no file is opened from the GUI task any more). User: "a very good first start";
+the numbers are a little big; "30" and ∞ touch. **Build 10:** labels in digit style `0x0e` (the clock's smaller
+digits), ∞ 17 × 10 moved 6 px right; emulator 13/13.

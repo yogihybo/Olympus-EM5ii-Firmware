@@ -8,66 +8,48 @@
 	.balign 4
 log_frac:					/* round(32 * log2(1 + i / 32)) */
 	.byte	0, 1, 3, 4, 5, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 22, 23, 24, 25, 26, 27, 27, 28, 29, 30, 31, 31
-	.equ	LAB0_X, 36	/* "0.5" at 500 mm: bar x 52 */
-	.equ	LAB1_X, 98	/* "1" at 1000 mm: bar x 104 */
-	.equ	LAB2_X, 151	/* "2" at 2000 mm: bar x 157 */
-	.equ	LAB3_X, 180	/* "3" at 3000 mm: bar x 186 */
-	.equ	LAB4_X, 219	/* "5" at 5000 mm: bar x 225 */
-	.equ	LAB5_X, 265	/* "10" at 10000 mm: bar x 278 */
-	.equ	LAB6_X, 347	/* "30" at 30000 mm: bar x 360 */
-	.equ	INF_W, 21
-	.equ	INF_H, 12
+	.equ	LAB0_X, 39	/* "0.5" at 500 mm: bar x 52 */
+	.equ	LAB1_X, 99	/* "1" at 1000 mm: bar x 104 */
+	.equ	LAB2_X, 152	/* "2" at 2000 mm: bar x 157 */
+	.equ	LAB3_X, 181	/* "3" at 3000 mm: bar x 186 */
+	.equ	LAB4_X, 220	/* "5" at 5000 mm: bar x 225 */
+	.equ	LAB5_X, 267	/* "10" at 10000 mm: bar x 278 */
+	.equ	LAB6_X, 349	/* "30" at 30000 mm: bar x 360 */
+	.equ	INF_W, 17
+	.equ	INF_H, 10
 	.balign 8
-inf_bits:					/* fmt 0x03, 204 B */
-	.long	0x0301400b
-	.long	0x44311000
-	.long	0x00084410
+inf_bits:					/* fmt 0x03, 132 B */
+	.long	0x03010009
 	.long	0x04110c44
 	.long	0x01100011
-	.long	0x01305040
-	.long	0x01104005
-	.long	0x04011000
-	.long	0x00501305
-	.long	0x04011040
-	.long	0x00481305
-	.long	0x01204c42
-	.long	0x01004005
-	.long	0x84205011
-	.long	0x00481404
-	.long	0x01105042
-	.long	0x00441410
-	.long	0x00011040
-	.long	0x004c4011
+	.long	0x04410443
+	.long	0x004c1410
 	.long	0x04410010
-	.long	0x01004400
-	.long	0x01405011
-	.long	0x01001404
-	.long	0x84011002
+	.long	0x00401310
+	.long	0x84010014
+	.long	0x00481404
+	.long	0x81404840
+	.long	0x00504004
+	.long	0xc4205010
+	.long	0x01081004
+	.long	0x41404014
 	.long	0x01104004
-	.long	0x01410002
-	.long	0x00501404
-	.long	0x04410011
-	.long	0x01004400
-	.long	0x04004013
-	.long	0x01100011
-	.long	0x01404440
-	.long	0x00501110
-	.long	0x81404842
+	.long	0x84011000
+	.long	0x01104004
+	.long	0x44011000
+	.long	0x00401404
+	.long	0x01310814
 	.long	0x00504204
-	.long	0x04010011
-	.long	0x00481305
-	.long	0x01204c42
-	.long	0x01104005
-	.long	0x01305040
-	.long	0x01104005
-	.long	0x04011000
-	.long	0x00501305
-	.long	0x00011040
+	.long	0x84005010
+	.long	0x00481404
+	.long	0x81404840
+	.long	0x01004004
+	.long	0x01004c14
+	.long	0x01004410
+	.long	0x01404013
+	.long	0x010c4410
+	.long	0x00011041
 	.long	0x01044311
-	.long	0xc4400844
-	.long	0x01104110
-	.long	0xc0300c00
-	.long	0x000c0300
-	.long	0x00000000
-	.long	0x00000000
-	.equ	INF_SIZE, 204
+	.long	0xc0300c44
+	.long	0x00000300
+	.equ	INF_SIZE, 132

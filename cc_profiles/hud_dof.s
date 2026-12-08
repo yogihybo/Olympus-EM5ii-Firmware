@@ -622,19 +622,19 @@ inf_record:	.hword	0x0E, INF_W, INF_H, 8
 	.hword	\x, \y, \w, \h, \x, \y, \w, \h
 	.endm
 rect_bar:	RECT BAR_X0, BAR_Y, BW, BAR_H
-rect_inf:	RECT BAR_X0 + INF_X - INF_W / 2, LAB_Y + 6, INF_W, INF_H
+rect_inf:	RECT BAR_X0 + INF_X + 6 - INF_W / 2, LAB_Y + 8, INF_W, INF_H
 
 key_zero:	.long	0, 0                        /* one 8-B key record shared by our widgets (stock keys are zeros) */
 extra:		.long	0, 0xffff0000
 list_one:	.hword	0xffff, 0, 7, 0, 7, 0, 1147, 0       /* one entry; our handle replaces the image */
 
-/* digit widget (24 B), from the stock shutter readout (id 43): label k at label_pos[k] */
+/* digit widget (24 B), from the stock readouts (shutter id 43; style 0x0e as the clock, id 92): label k at LABk_X */
 	.macro	DIGITS id, x, key
 	.hword	0x8013, \id
 	.long	1f
 	.long	1
 	.long	\key
-	.hword	2, 0, 0x27, 4
+	.hword	2, 0, 0x0e, 4                 /* style 0x0e: the smaller digits of the clock readout */
 1:	.hword	BAR_X0 + \x, LAB_Y, 40, 22, BAR_X0 + \x, LAB_Y, 40, 22
 	.endm
 /* image item (88 B), from the stock "ISO-A" item (id 159) */

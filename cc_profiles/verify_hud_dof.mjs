@@ -192,8 +192,8 @@ check('3. state zeroed and marked; one 4096-B buffer; nine widgets (bar, ∞, 7 
   r3.log.created.length === 9 && r3.log.created.every((c, k) => c.id === 496 + k && c.parent === PANEL && st(4 + 4 * k) === c.w) &&
   r3.log.created[0].cls === 0x8003 && r3.log.created[1].cls === 0x8003 && r3.log.created.slice(2).every((c) => c.cls === 0x8013),
   r3.fault ?? '');
-check('3b. labels set once to 0.5 1 2 3 5 10 30; ∞ handle = our static record (21x12)',
-  labels.every((t, k) => r3.log.texts[W[2 + k]] === t) && r3.log.handles[W[1]]?.w === 21 && r3.log.handles[W[1]]?.img?.w === 21);
+check('3b. labels set once to 0.5 1 2 3 5 10 30; ∞ handle = our static record (INF_W x INF_H)',
+  labels.every((t, k) => r3.log.texts[W[2 + k]] === t) && r3.log.handles[W[1]]?.w === eq('INF_W') && r3.log.handles[W[1]]?.img?.w === eq('INF_W'));
 const e3 = barFor(r3, W[0], 3660, 38, 1280);
 check('3c. 3660 mm @ 19 mm f/5.0: bar bitmap 384x12 pixel-exact; all nine shown', !e3 && W.every((w) => r3.log.visible[w] === 1) && st(60) === 4, e3);
 

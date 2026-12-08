@@ -21,7 +21,8 @@ from lv_text import encode_rle  # noqa: E402  (fmt 0x03 encoder; pure code, no a
 SPAN, INF_X, BW = 360, 390, 400          # bar: scale 0..SPAN, infinity at INF_X, image width BW
 FRAC = [round(32 * math.log2(1 + i / 32)) for i in range(32)]
 LABELS = [("0.5", 500), ("1", 1000), ("2", 2000), ("3", 3000), ("5", 5000), ("10", 10000), ("30", 30000)]
-DIGIT_W = {".": 6}                        # factory LV digit widths: 13 px, "." 6 px
+DIGIT_W = {".": 5}                        # label digit widths (style 0x0e, the clock): ~11 px, "." ~5 px
+DIGIT_W_DEFAULT = 11
 
 
 def L(s):
@@ -41,9 +42,9 @@ def pos(s):
 
 
 def inf_mark():
-    """21 x 12 lemniscate of Bernoulli drawn with a 2-px pen, 4x4 supersampled; inked like the factory digits
+    """17 x 10 lemniscate of Bernoulli drawn with a 2-px pen, 4x4 supersampled; inked like the factory digits
     (4 white body, 5 / 6 anti-alias by coverage) with their outline (16 beside ink, 17 diagonal)."""
-    w, h, ss, a, pen = 21, 12, 4, 9.0, 1.05
+    w, h, ss, a, pen = 17, 10, 4, 7.2, 0.95
     cx, cy = w / 2, h / 2 - 0.5
     pts = []
     for i in range(720):                          # (x, y) = a cos t / (1 + sin^2 t), a sin t cos t / (1 + sin^2 t)
@@ -80,7 +81,7 @@ def main():
     lines.append("\t.section .rodata\n\t.balign 4\nlog_frac:\t\t\t\t\t/* round(32 * log2(1 + i / 32)) */")
     lines.append("\t.byte\t" + ", ".join(map(str, FRAC)))
     for k, (text, s) in enumerate(LABELS):        # left edge of label k, centred on its bar position
-        wtext = sum(DIGIT_W.get(c, 13) for c in text)
+        wtext = sum(DIGIT_W.get(c, DIGIT_W_DEFAULT) for c in text)
         lines.append(f"\t.equ\tLAB{k}_X, {pos(s) - wtext // 2}\t/* \"{text}\" at {s} mm: bar x {pos(s)} */")
     w, h, px = inf_mark()
     bm = encode_rle(w, h, px)

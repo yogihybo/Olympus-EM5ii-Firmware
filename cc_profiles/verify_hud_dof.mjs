@@ -99,6 +99,7 @@ function runEvent(code, state = {}) {
 
   const panelPtr = state.panelPtr ?? 0x61a80000;
   if (panelPtr) M.st32(panelPtr, state.panelVtable ?? 0x60eb5ba0);
+  M.st32(GSCR + 412, panelPtr);                 // GScreen current panel (camera: Panel 10 here)
 
   C.resetCpu(200000);
   C.R[C.SP] = SP0 | 0;
@@ -117,7 +118,7 @@ function runEvent(code, state = {}) {
     if (pc === SYMS.GPanel_GetChild) {
       log.guiCalls++;
       const par = C.R[A0] >>> 0, cid = C.R[D0] >>> 0;
-      C.R[A0] = (cid === 11 && par === GSCR + 2080) ? (panelPtr | 0) : ((children.get(`${par}:${cid}`) ?? 0) | 0);
+      C.R[A0] = (children.get(`${par}:${cid}`) ?? 0) | 0;
       simRet(0, 0); continue;
     }
     if (pc === SYMS.CreateInstance) {

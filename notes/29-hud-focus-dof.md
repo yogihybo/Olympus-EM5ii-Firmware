@@ -107,3 +107,10 @@ P+7360..7391 still hold the buffer's old contents). The §1.1 claim that this ca
 Next: a read-only dump of that region in live view to find the Panel 10 object (vtable `0x60eb5ba0`), its ID (+6)
 and who points to it (its parent's child list); then fix the lookup. If labels added after the panel is built
 still do not draw, switch to fenykl's way (attach during the panel's create via its vtable).
+
+**GUI memory dump (2026-12-08, live view, read-only, `firmware/gui_dump_20261208`):** Panel 10 is the object at
+`0x619ce6bc` (vtable `0x60eb5ba0`, class `0x600a`, **ID 11** at +6, parent `GScreen` `0x619bf8dc` at +0x14).
+`GScreen + 412` points to it: that field is what `GScreen`'s vtable **+536** getter returns (`0x60bb6998`,
+`mov (412,a0),a0`); vtable +540 returns the root container `GScreen + 2080`, which does not list Panel 10, hence
+the 0 in RAM test 2. Its child widgets (150 refs) carry the panel at +0x14 and their stock descriptor pointers
+(`0x60eaf…`). `hud_dof.s` now takes the panel from `GScreen + 412` (vtable check kept); emulator 10/10.

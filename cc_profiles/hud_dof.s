@@ -20,7 +20,7 @@
  */
 	.equ	HUD_OFF,        7360
 	.equ	PANEL10_ID,     10
-	.equ	PANEL10_CHILD,  11
+	.equ	PANEL10_ID_CHILD, 11                 /* Panel 10's own ID (+6); unused: found via GScreen+412 */
 	.equ	PANEL10_VTABLE, 0x60eb5ba0
 	.equ	EVT_LV_TICK,    0xf001
 	.equ	GCLASS_GLABEL,  0x8010
@@ -70,11 +70,11 @@ hud_update:
 	call	GetGScreen,[],0
 	cmp	0,a0
 	beq	.Lret
-	add	2080,a0
-	mov	PANEL10_CHILD,d0
-	mov	GPanel_GetChild,a1
-	calls	(a1)
-	mov	a0,(36,a2)                   /* dbg[1]: raw GPanel_GetChild(11) */
+	/* GScreen's current panel: the field its vtable +536 getter returns (0x60bb6998, `mov (412,a0),a0`).
+	 * Camera 2026-12-08: GScreen 0x619bf8dc, +412 = 0x619ce6bc = Panel 10 (vtable 0x60eb5ba0, ID 11).
+	 * (GetChild(GScreen + 2080, 11) is the root container: it returned 0 on the camera.) */
+	mov	(412,a0),a0
+	mov	a0,(36,a2)                   /* dbg[1]: GScreen current panel */
 	cmp	0,a0
 	beq	.Lret
 	mov	(a0),d0

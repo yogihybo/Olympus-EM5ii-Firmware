@@ -94,8 +94,22 @@ No executable code is loaded from the SD card in the flashed build and no instru
 | `sec2` (`.pool`) | `0x6068f790..0x6068f800` | `31 / 112 B` | `pool_gate_hook`: gated SDRAM pool hook (stock at boot; 196 MB once `LOOKS.BIN` is loaded and the pool decision re-runs) |
 | `sec2` (`.stub3`) | `0x605f62f0..0x605f63c6` | `214 / 994 B` | 7 pipeline entry stubs, in the **freed `avm` debug-shell help string** (see below) |
 | `sec2` (`.ap`) | `0x605f63d0..0x605f6435` | `101 B` | `ap_post`: one-shot pool switch after `LOOKS.BIN` loads (same freed string; [`notes/24`](../notes/24-auto-pool-switch.md)) |
+| `sec2` (`.pbn`) | `0x605f6440..0x605f64e7` | `167 B` | `pb_name_hook`: playback detail label read from the photo's EXIF (same freed string; [`notes/26`](../notes/26-playback-look-name.md)) |
 | `sec2` (`.fwv`) | `0x605f6660..0x605f66a6` | `70 B` | `fw_val`: Setup › Firmware Body value `4.1 CC` (same freed string) |
 | `sec1` (`.stub2`) | `0x603b9e84..0x603b9e9e` | `26 / 107 B` | `nr_get` entry stub, in the **freed `api dbghist` debug-shell help string** |
+| `sec2` (`mvr extif` text) | `0x6064a676..0x6064ac0b` | `1,282 / 1,429 B` | Screenshot (L6h): `shot_bmp` (`0x6064a680`), writes `SHOTnnnn.BMP` from the display buffers ([`notes/27`](../notes/27-button-function-screenshot.md)) |
+| `sec2` (`mvr frame` text) | `0x6064a5d2..0x6064a675` | `130 / 163 B` | Screenshot: `shot_try` (`0x6064a5d8`) on `hls_exit`, then `ap_post` |
+| `sec2` (`mvr dump` text) | `0x6064ad4e..0x6064aeff` | `374 / 433 B` | Screenshot: colour-wheel ring overlay (img2) code, BMP header and alpha tables |
+| `sec2` (`mvr trace` text) | `0x6064a2bb..0x6064a5d1` | `502 / 790 B` | Screenshot menu data: Button Function picker name table copy (+ Screenshot), name and help texts |
+| `sec2` (`mvr` text) | `0x6064afa1..0x6064b174` | `463 / 467 B` | Screenshot menu data: picker help table copy (+ Screenshot) |
+| `sec2` (`file` help text) | `0x6065703f..0x60657404` | `501 / 965 B` | Screenshot menu data: Button Function row value cells copy (41 entries) |
+| `sec1` (`api init prm` text) | `0x603b9ae9..0x603b9b59` | `69 / 112 B` | Screenshot menu data: L-Fn setting value list (31 entries; must load with the setting records) |
+| `sec1` (`api dbglvl func` text) | `0x603b9bf9..0x603b9c68` | `67 / 111 B` | Screenshot menu data: button setting value list (30 entries) |
+| `sec4` (`aud` text, `.text`) | `0x60d94af0..0x60d94ec2` | `978 / 981 B` | Distance bar (L6i): `hud_hook`, `hud_update`, widget creation, buffers, `render` ([Live-View Focus Distance Bar](#live-view-focus-distance-bar-l6i)) |
+| `sec4` (`movp` text, `.rodata`) | `0x60dabd78..0x60dac0e8` | `880 / 910 B` | Distance bar: widget descriptors and rects, ∞ record and bitmap, `log_frac`, `div64_32` |
+| `sec2` (`mvr ctrl` text, `.text2`) | `0x6064ac20..0x6064ad3c` | `292 / 301 B` | Distance bar: `pos_of` (log scale), `colour` (pixel), `emit` (RLE writer) |
+| `sec2` (`mvr out` text, `.rodata2`) | `0x6064af08..0x6064af8c` | `132 / 152 B` | Distance bar: widget table (11 entries) |
+| `sec2` (`mdet` text, `.rodata3`) | `0x6062fdf4..0x6062fe58` | `100 / 125 B` | Distance bar: label texts, decimal-point record and bitmap |
 
 ### PEN-F Colour Engine Back-port
 

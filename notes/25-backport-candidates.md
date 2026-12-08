@@ -250,8 +250,7 @@ fenykl's main plugin shows these on the live-view INFO screen (`feat_focus.c`, `
 
 | Value | E-M5 II 4.1 | Notes |
 |---|---|---|
-| Battery voltage, body | u16 `0xa1bf8418`: A/D channel 13 `>> 2` (8-bit), written by `0x6007763a` | same battery-check record as fenykl's (`0xa1bf83f8..`, `BCHK_MAIN`; fenykl's `vbat16` address `0xa1bf8414` is also ours, but here it is set from property `0x314A`) |
-| Battery voltage, grip (HLD-8) | u16 `0xa1bf841a`, writer `0x60077650` | getter "vbat now" `0x60079b62` returns the battery in use (body or grip), as a byte; "vbat body" `0x60079b86`, "vbat pbh" `0x60079b98` (debug command at `0x60077f40`) |
+| Battery voltage | u16 `0xa1bf841c`: A/D channel 4, 10-bit ("vbat16"), stored by the power-source check `0x60077a03` | corrected 2026-12-08 (see below): the words at `0xa1bf8418` / `0xa1bf841a` are the body and grip battery **temperatures** (channels 13 and 25) |
 | Battery level (icon) | u16 `0xa1bf840e`, `0x60079b13` (`api_system_Get_BatteryLevel` `0x602ecf6b`) | the stock coarse level |
 | Focus (object) distance | `*(*(0xa1c00608) + 0xC)`, u32 mm, `0xFFFFFFFF` = infinity | lens record pointer `0xa1c00608` (lens 0; `0xa1c0984c` lens 1) via `0x6014ff1b` (`lens_info_get`); the status parser `0x6015188b..0x601518b7` stores raw × 5, `0xFFFF` → −1: fenykl's encoding exactly |
 | Focal length | u32 `0xa1c1371c` "focal_length_official.current" (min `0xa1c13720`) | printed by the debug code at `0x601763cd`; unit to confirm |
@@ -292,62 +291,53 @@ second session.
   70 %, 3.98 80 %, 4.06 90 %, 4.15 V 100 %). On our 4.1 `0xa1bf8414` is set from property `0x314A`; the 8-bit body
   reading is `+0x18` (`0xa1bf8418`): the memdump below (512 B from `0xa1bf8200`) covers all of these words.
 
-**Battery record on the camera (2026-12-07, `file memdump` of `0xa1bf8380`, 512 B, ×3 about 10 s apart, live view, no
-grip, icon full on a part-used battery):** unchanged across the three dumps.
+**Battery: temperature and voltage on the camera (2026-12-07/08).** Four read-only sessions, `file memdump` of the
+battery-check record (`0xa1bf8380`, 512 B; three dumps ~10 s apart each time, live view on, Wi-Fi on, no grip) and
+of the battery tables' pointers (`0xa16dc000`, 512 B). Raw files `BA4`–`BA10`, `PT1`; logs in `firmware/batt_probe/`.
 
-| Word | Value | Meaning (from the code) |
-|---|---|---|
-| `0xa1bf8404` | 487 | A/D channel 13 (body battery), 10-bit, from the check at `0x60078fb0` |
-| `0xa1bf8406` | 917 | A/D channel 25, same check |
-| `0xa1bf8408` | 865 | A/D channel 5, same check, read with outputs 38/39 switched (a loaded reading?) |
-| `0xa1bf840e` | 100 | the camera's battery **level** (setter `0x60079b1c`, also saved as property `0x1372`); coarse steps (the code compares it with 75) computed from the 8-bit reading through tables (`0x60077540`) |
-| `0xa1bf8410` | `0x200` | power source = battery: fenykl's `0x200`, here 8 bytes later than on the E-M10 II |
-| `0xa1bf8412` | 1 | source check on (fenykl's flag, also 8 bytes later) |
-| `0xa1bf8414` | 0 | fenykl's `vbat16` address: unused here (property `0x314A` is 0) |
-| `0xa1bf8418` | 121 | body battery, 8-bit (= 487 >> 2), what the level code reads ("vbat now", `0x60079b62`) |
-| `0xa1bf841a` | 240 | grip: 240 = none (the code's default) |
+*Which channel is which (from the code):*
 
-**Second reading (2026-12-07, same battery, icon flashing red):** channel 13 **417** (8-bit **104**), level **50**;
-channel 25 917 → 916 and channel 5 865 → 855 barely move (not the battery; 25 looks like a reference). `0x841c`
-1 → 248 and `0x841d` 3 → 2 changed too (meaning unknown). From `0xa1bf8540` on are short histories of the readings
-(channel 13 at `0x855a..`, channel 25 at `0x8544..`). So the body voltage is **channel 13**, and the stock level is
-coarse (100 with "full", 50 with the flashing red icon).
+| Word | A/D channel | What it is | Evidence |
+|---|---|---|---|
+| `0xa1bf841c` (u16, 10-bit) | 4 | **pack voltage** | printed as "vbat16" (`0x60077b07`); read and stored by the power-source check `0x60077a03`; the level code uses it (`0x60077563`, `>> 2`) |
+| `0xa1bf8410` (u16) | — | power source: `0x200` = battery | set by the same check (`0x60077aab`); fenykl's `0x200`, 8 B later than on the E-M10 II |
+| `0xa1bf8412` (u8) | — | source check on (1) | |
+| `0xa1bf8418` (u16) | 13 `>> 2` | **body battery temperature** (thermistor) | written by "tmp body" `0x6007763a`; `0x600777d8` sorts it into three bands that pick the threshold row |
+| `0xa1bf841a` (u16) | 25 `>> 2` | grip battery temperature; 240 = no sensor (no grip) | "tmp pbh" `0x60077650` |
+| `0xa1bf8404` / `06` / `08` | 13 / 25 / 5 (10-bit) | full-resolution copies from the check at `0x60078fb0` (13 = body temperature; 25, 5 not identified, nearly constant) | |
+| `0xa1bf840e` (u16) | — | the camera's battery **level**: 100 / 75 / 50 / 1 | setter `0x60079b1c` (also property `0x1372`) |
+| `0xa1bf8414` (u16) | — | fenykl's `vbat16` address: unused here (0; set from property `0x314A`) | |
 
-Scale, not yet calibrated: if the divider has no offset, 487 → 417 is a ratio of 0.856; with the part-used "full"
-battery at about 8.1–8.3 V that is **16.6–17.0 mV per count** and about 6.9–7.1 V (≈ 3.5 V per cell) at the flashing
-red icon, which is plausible for a 2-cell pack near cut-off. To fix it: one reading straight off the charger (the 100 %
-end), and a multimeter reading of the battery at any one dump (the absolute scale). Resolution: about 70 counts
-between "full" and the red icon, so whole-percent steps are possible on the 10-bit value.
+The getters named "vbat now / body / pbh" (`0x60079b62`, `0x60079b86`, `0x60079b98`) return the temperature words
+`0x8418` / `0x841a`; only the voltage path prints "vbat16".
 
-**Multimeter (2026-12-07, battery out of the camera just after the red-icon reading):** 7.35 V on one pair of
-contacts, 6.56 V on another. The pack voltage is the higher one (a pair that includes a sense contact can only read
-lower), so **7.35 V at rest ≈ 3.68 V per cell**. The pack is rated **7.6 V** (user), i.e. 3.8 V per cell nominal:
-high-voltage Li-ion cells, which usually charge to 4.35 V per cell (about 8.7 V for the pack; **confirmed: the
-charger's output is 8.7 V**, user 2026-12-07). Against 417 counts, 7.35 V is 17.6 mV per count with no offset, which puts the "full"
-reading (487) at about 8.58 V: possible for such a pack, so the data so far do not need any load sag. (A first note
-here assumed an 8.4 V maximum and inferred 0.2–0.35 V of sag; with a 7.6 V-rated pack that does not follow.) For a
-percentage the conversion to volts is not needed anyway: map the reading taken under the same load (live view) at
-known points. Still wanted: a reading
-straight off the charger (100 %), and, if possible, the last reading before the camera shuts down (0 %).
+*Readings:*
 
-**Correction (2026-12-08): channel 13 is the battery temperature, not its voltage.** The `pwr check` debug code
-reads channel 13 for "tmp body" (`0x6007763a`, stored at `0xa1bf8418`) and channel 25 for "tmp pbh" (`0x60077650`,
-`0xa1bf841a`; 240 = no sensor, as with no grip); `0x600777d8` sorts the 8-bit value into three bands (> 146 / > 99 /
-lower, or > 143 / > 90) that pick the threshold row. Channel 13 fell 487 → 417 as the battery warmed in use and read
-482 straight off the charger (warm): a thermistor, not the pack voltage. The 17.6 mV/count scale and the "load sag"
-reasoning above were built on the wrong channel and are withdrawn.
+| Session | Battery state | Voltage (ch 4) | ch 4 `>> 2` | Temperature (ch 13) | ch 13 `>> 2` | Level |
+|---|---|---|---|---|---|---|
+| `BA4`–`BA6` (12-07) | part-used, icon full | **769** | 192 | 487 | 121 | 100 |
+| `BA7`–`BA9` (12-07) | icon flashing red, after long Wi-Fi use; **7.35 V at rest** by meter | **760** | 190 | 417 | 104 | 50 |
+| `BA10` (12-08) | straight off the charger (charger output 8.7 V) | **766** | 191 | 482 | 120 | 100 |
 
-**The voltage is channel 4** ("vbat16" in the debug printout, `0x60077b07`), read by the power-source check
-`0x60077a03` and stored as a 10-bit word at **`0xa1bf841c`**; the same check sets the source word `0xa1bf8410`
-(`0x200` = battery). Readings: **769** (part-used, icon full), **760** (icon flashing red, 7.35 V at rest by meter),
-**766** (straight off the charger). The level code `0x60077889` compares channel 4 >> 2 with a three-byte threshold row:
-≥ `t1` → 100 (or 75), ≥ `t2` → 50, below `t2` → 1 after a second check (`0x60079307`): **`t2` is the cut-off**.
-Rows: 627 × 3 B at `0x60115194` (battery) and `0x601158ed` (the other source), picked through RAM pointers
-`0x616dc1b8` / `0x616dc1c0` (camera, 2026-12-08), with per-temperature tables at `0x60116046` / `0x60116082`
-(`0x616dc1c8` / `0x616dc1cc`). Values 147–196 (8-bit). Our three readings fit only rows with `t1 = 191`
-(full ≥ 764 in 10-bit counts); their `t2` (the cut-off) is 161–190 depending on the row, i.e. about 644–760 counts.
-Channel 4 moves little between "full" and the red icon (769 → 760), so the useful range and its shape are still open:
-a dump series through one discharge (and the row index from the level code's inputs) will pin both.
+Temperature reads lower when the battery is warm (after long use, and fresh from the charger): an NTC thermistor.
+Battery: rated 7.6 V, i.e. 3.8 V per cell, high-voltage cells charged to 4.35 V per cell (8.7 V pack, the charger's
+rating). Meter on the battery contacts after the red-icon session: 7.35 V on the pack pair, 6.56 V on a pair with the
+sense contact.
+
+*How the camera turns voltage into its level (`0x60077889`):* the 8-bit voltage `v` (ch 4 `>> 2`) is compared with a
+three-byte row `(t0, t1, t2)`: `v ≥ t1` → 100 (75 in one state branch), `v ≥ t2` → 50 (flashing red), below `t2` → 1
+(empty) once a second check agrees (`0x60079307`). **`t2` is the cut-off, our 0 % reference.** The rows come from
+tables in the firmware image, found through RAM pointers (camera, 2026-12-08): `0x616dc1b8` → `0x60115194` (battery,
+627 rows × 3 B) and `0x616dc1c0` → `0x601158ed` (the other source, `0x204`); `0x616dc1c8` → `0x60116046` and
+`0x616dc1cc` → `0x60116082` (per-temperature rows). The row index comes from the camera state and the temperature band
+(`0x600776e6`, `0x60077804`). Values 147–196 (8-bit); in every row `t0 = t1`. Our three readings fit only rows with
+`t1 = 191` (100 at ≥ 764 in 10-bit counts); their `t2` is 161–190 (about 644–760 counts) depending on the row.
+
+*Open:* the voltage word moved only 769 → 760 from "full" to the red icon, and the fresh battery read below the
+part-used one, so either channel 4 has a narrow, offset range or it varies with load from moment to moment. To settle:
+a series of dumps through one discharge (voltage word, temperature, level), and the exact row the level code uses.
+*History:* the first notes on 2026-12-07 took channel 13 for the voltage and derived a 17.6 mV/count scale and a
+load-sag estimate from it; both are withdrawn.
 
 **Putting them on screen: the hard half.** fenykl runs its own task every 100 ms and adds image widgets to the
 live-view info panel by swapping three GUI methods at run time (the panel's OnCreate and destroy, the GUI

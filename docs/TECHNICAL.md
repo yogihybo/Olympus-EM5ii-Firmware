@@ -261,7 +261,7 @@ The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BI
 - **Drop PEN-F binary build dependency:** Replace the build-time relocated PEN-F 3.1 12-sector table builder (`sec0`) with a clean-room MN103 routine so local builds only require E-M5 II `4.1` stock firmware.
 - **Live-view HUD** (from [atx/fenykl](https://github.com/atx/fenykl), [`notes/25`](../notes/25-backport-candidates.md) §G, §I): readouts on the live-view info screen:
   - **Focus distance** and **depth of field** (lens record `*(0xa1c00608)+0xC` in mm, focal length `0xa1c1371c`, aperture property `0xA03A`);
-  - **Battery %** (8-bit body/grip readings at `0xa1bf8418` / `0xa1bf841a`, needs a voltage-to-% calibration);
+  - **Battery %** (pack voltage at `0xa1bf841c`, A/D channel 4; the camera's own cut-off threshold, the third byte of its level tables at `0x60115194`, gives 0 %; the range above it still to be measured);
   - **Focus meter** (AF contrast evaluation; source not yet traced).
 
   The values are all found on 4.1; a zero-flash `memdump` check confirms them. Showing them live is the hard part: the live-view info draws image widgets, so a readout needs an image record, the stock font renderer and a periodic driver. Next step: the GUI event probe (built, not yet run) hooks the event filter at `0x60bb43dc` to see whether live view sends a steady event to drive the redraw. Cheaper interim routes: the readout in a label the GUI already redraws (our `GetString` hook, e.g. the SCP's Picture Mode label), or in the EXIF and playback INFO.

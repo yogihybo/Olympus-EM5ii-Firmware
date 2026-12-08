@@ -85,3 +85,25 @@ Integer DoF with MFT circle of confusion $c = 0.015\text{ mm}$ (`4267 = round(25
 - **Descriptors (`216 B`):** `sec4` dead debug-shell string `0x60dabd72` (`"movp trace"`, `916 B`, kept `"movp\n\0"`, `.rodata` at `0x60dabd78`).
 - **Emulator (`node cc_profiles/verify_hud_dof.mjs`):** **9/9 PASS** (`K_ROM` mapped, `P+7360..7391` write-isolated, register/SP/filter-`d0` preserved).
 - **Build & Stage (`python cc_profiles/build_hud_dof.py`):** produces `cc_profiles/build/hud_dof/hud_dof_L6h.bin` and 6 delta blocks (`Q1..Q6`, enabling `0x60bb43dc` last) for zero-flash Wi-Fi RAM testing.
+
+---
+
+## 4. RAM test 2 (2026-12-08): reached, but Panel 10 not found
+
+Build 79b1ed5 (event code saved before the filter, descriptor `+0x14 = 0`, stale-panel / leak fixes, debug
+markers). `hud_session.py`: D1–D6 = L6h, H1–H6 loaded (`0x0000`), two heap snapshots; user: **not shown** on LCD
+or EVF. `hud_read.py`: P = `0xa1468b00`; **dbg[0] = 1** (hud_update reached on `0xf001` ticks: the event fix
+works), **`GPanel_GetChild(GScreen + 2080, 11)` = 0**, so it returned before creating anything (the HUD words at
+P+7360..7391 still hold the buffer's old contents). The §1.1 claim that this call returns Panel 10 is wrong.
+
+- `GPanel_GetChild` (`0x60bb9838`) walks the container's child list (vtable +440) and compares each child's
+  `GetID` (vtable +8 = `movhu (6,a0)`, the u16 at +6) with `d0`.
+- Panel 10 (vtable `0x60eb5ba0`) is made by the GUI factory `0x60bdce33` (ctor `0x60c331ac`); its ID comes from
+  the descriptor bytes passed to `0x60bb5365` and it is attached with `0x60bb95d7` to the parent the factory was
+  given: not necessarily `GScreen + 2080`, and not necessarily ID 11.
+- The panel object is not in the dumped heap ranges (`0xa1400000..0xa1500000`, `0xa15d0000..`); `GScreen` is at
+  `0x619bf8dc`, so the GUI objects likely live around `0xa19b0000..`.
+
+Next: a read-only dump of that region in live view to find the Panel 10 object (vtable `0x60eb5ba0`), its ID (+6)
+and who points to it (its parent's child list); then fix the lookup. If labels added after the panel is built
+still do not draw, switch to fenykl's way (attach during the panel's create via its vtable).

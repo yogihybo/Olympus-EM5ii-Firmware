@@ -30,6 +30,11 @@ CAVE3_STR, CAVE3_LEN = 0x6064AC1A, 307
 CAVE3_KEEP = b"mvr\n\0"
 CAVE3_TEXT = 0x6064AC20
 
+# sec2 cave 4: "mvr out debug commands" (160 B), widget table and label texts (.rodata2)
+CAVE4_STR, CAVE4_LEN = 0x6064AF00, 160
+CAVE4_KEEP = b"mvr\n\0"
+CAVE4_RO = 0x6064AF08
+
 SITE = 0x60BB43DC
 SITE_STOCK = bytes.fromhex("ddf57d1300b0a8")      # call 0x60cec1d1,[d2,a2,a3],168
 
@@ -43,13 +48,15 @@ def build():
     text_bin = BUILD / "hud_text.bin"
     ro_bin = BUILD / "hud_ro.bin"
     t2_bin = BUILD / "hud_text2.bin"
+    r2_bin = BUILD / "hud_ro2.bin"
 
-    subprocess.run([str(MN / "mn10300-elf-as.exe"), str(arch_s), "-o", str(obj)], check=True)
+    subprocess.run([str(MN / "mn10300-elf-as.exe"), "-I", str(HERE), str(arch_s), "-o", str(obj)], check=True)
     subprocess.run([
         str(MN / "mn10300-elf-ld.exe"),
         "-Ttext", f"{CAVE1_TEXT:#x}",
         "--section-start", f".rodata={CAVE2_RO:#x}",
         "--section-start", f".text2={CAVE3_TEXT:#x}",
+        "--section-start", f".rodata2={CAVE4_RO:#x}",
         "-e", "hud_hook",
         "--defsym", "BSS_PACK_PTR=0xa1c18afc",
         "--defsym", "EVENT_FILTER=0x60cec1d1",
@@ -78,10 +85,15 @@ def build():
     subprocess.run([str(MN / "mn10300-elf-objcopy.exe"), "-O", "binary", "-j", ".text", str(elf), str(text_bin)], check=True)
     subprocess.run([str(MN / "mn10300-elf-objcopy.exe"), "-O", "binary", "-j", ".rodata", str(elf), str(ro_bin)], check=True)
     subprocess.run([str(MN / "mn10300-elf-objcopy.exe"), "-O", "binary", "-j", ".text2", str(elf), str(t2_bin)], check=True)
+    subprocess.run([str(MN / "mn10300-elf-objcopy.exe"), "-O", "binary", "-j", ".rodata2", str(elf), str(r2_bin)], check=True)
 
     tb = text_bin.read_bytes()
     rb = ro_bin.read_bytes()
     t2 = t2_bin.read_bytes()
+    r2 = r2_bin.read_bytes()
+    room4 = CAVE4_STR + CAVE4_LEN - CAVE4_RO
+    print(f".rodata2: {len(r2):3d} B @ {CAVE4_RO:#x} (room {room4} B)")
+    assert len(r2) <= room4, f".rodata2 overflow: {len(r2)} > {room4}"
     room3 = CAVE3_STR + CAVE3_LEN - CAVE3_TEXT
     print(f".text2 : {len(t2):4d} B @ {CAVE3_TEXT:#x} (room {room3} B)")
     assert len(t2) <= room3, f".text2 overflow: {len(t2)} > {room3}"
@@ -102,6 +114,8 @@ def build():
     assert stock.count(CAVE2_STR.to_bytes(4, "little")) == 1
     assert base[o(CAVE3_STR):o(CAVE3_STR)+CAVE3_LEN+1] == stock[o(CAVE3_STR):o(CAVE3_STR)+CAVE3_LEN+1]
     assert stock[o(CAVE3_STR):o(CAVE3_STR)+8] == b"mvr ctrl" and stock.count(CAVE3_STR.to_bytes(4, "little")) == 1
+    assert base[o(CAVE4_STR):o(CAVE4_STR)+CAVE4_LEN+1] == stock[o(CAVE4_STR):o(CAVE4_STR)+CAVE4_LEN+1]
+    assert stock[o(CAVE4_STR):o(CAVE4_STR)+7] == b"mvr out" and stock.count(CAVE4_STR.to_bytes(4, "little")) == 1
     assert base[o(SITE):o(SITE)+7] == SITE_STOCK == stock[o(SITE):o(SITE)+7]
 
     tgt = bytearray(base)
@@ -111,6 +125,8 @@ def build():
     tgt[o(CAVE2_RO):o(CAVE2_RO)+len(rb)] = rb
     tgt[o(CAVE3_STR):o(CAVE3_STR)+len(CAVE3_KEEP)] = CAVE3_KEEP
     tgt[o(CAVE3_TEXT):o(CAVE3_TEXT)+len(t2)] = t2
+    tgt[o(CAVE4_STR):o(CAVE4_STR)+len(CAVE4_KEEP)] = CAVE4_KEEP
+    tgt[o(CAVE4_RO):o(CAVE4_RO)+len(r2)] = r2
     tgt[o(SITE):o(SITE)+7] = bytes([0xDC]) + ((CAVE1_TEXT - SITE) & 0xFFFFFFFF).to_bytes(4, "little") + b"\xcb\xcb"
 
     diff = [i for i in range(len(base)) if base[i] != tgt[i]]
@@ -118,6 +134,7 @@ def build():
         (o(CAVE1_STR), o(CAVE1_STR) + CAVE1_LEN),
         (o(CAVE2_STR), o(CAVE2_STR) + CAVE2_LEN),
         (o(CAVE3_STR), o(CAVE3_STR) + CAVE3_LEN),
+        (o(CAVE4_STR), o(CAVE4_STR) + CAVE4_LEN),
         (o(SITE), o(SITE) + 7),
     ]
     assert all(any(lo <= i < hi for lo, hi in allowed) for i in diff)

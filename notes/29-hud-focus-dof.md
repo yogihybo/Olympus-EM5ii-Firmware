@@ -244,3 +244,26 @@ GUI task.
 
 Branch **`hud-dof-bar`** replaces it with a focus-distance bar (scale numbers in the factory digit widget, the bar,
 depth-of-field span, focus marker and infinity mark drawn by our code into one image item's bitmap; no card file).
+
+## 13. The distance bar (branch hud-dof-bar, 2026-12-08)
+
+Nine Panel 10 widgets: the **bar** (image item, ID 496, 400 × 12 at x 120, y 398), our **∞ mark** (image item, 497,
+21 × 12, static record in the code) and **seven labels** 0.5 1 2 3 5 10 30 (factory digit widgets 498–504, y 374, text
+set once). Scale: x = (32 log2(s mm) − L0) · 360 / LSPAN for 0.25–30 m (leading bit + 5-bit fraction table), infinity
+at x 390; constants, label positions and the ∞ bitmap come from `tools/make_hud_bar_data.py` →
+`cc_profiles/hud_bar_data.inc`. The ∞ is our own drawing (lemniscate, anti-aliased in the factory digit colours), so
+the build contains no Olympus artwork and needs **no card file**.
+
+The bar bitmap (fmt 0x03, 12 rows: focus mark white 22 on all rows, track edge black 16 on rows 2 and 9, track
+translucent 17 with the depth of field in blue 51 on rows 3–8) is written by our code into one of two buffers in a
+4096-B `scheap_phyalloc` block (records at +0 / +20, handle words at +40 / +44, bitmaps at +64 / +1856) and handed to
+the bar item with SetHandle; alternating buffers make each change a new handle. Depth of field as before (c = 0.015
+mm): focused at infinity → near = H; far = infinity when s ≥ H or the quotient overflows; aperture unknown → focus
+mark only. State P+7360..7471 (zeroed once, "HUDB" at +108).
+
+Caves: code 978 / 981 B (sec4 "aud"), scale / colour / RLE writer / divide 298 / 301 B (sec2 "mvr ctrl"), widget
+table and label texts 144 / 152 B (sec2 **"mvr out debug commands"**, `0x6064af00`, new), descriptors and ∞ 784 / 910 B
+(sec4 "movp"). 9 RAM-test blocks. Two assembler lessons: a leaf that uses `mulu` / `divu` must return with
+`ret [],0`, not `retf` (mdr is the return address); and in GAS `-` binds looser than `|` / `<<` (a header constant came
+out wrong until parenthesised in an `.equ`). Emulator 13/13: the bar bitmaps are decoded and compared pixel by pixel
+with the reference scale for 11 focus / lens / aperture cases.

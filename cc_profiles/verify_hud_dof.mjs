@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Emulator verification for cc_profiles/build/hud_dof/hud_dof_L6h.bin: the focus / DoF HUD (notes/29 §11).
-// Firmware calls are stubs that record what the HUD asks for; the HUD's own code runs on om-emu's real ISA.
+// Emulator verification for the distance-bar HUD (cc_profiles/build/hud_dof/hud_dof_L6h.bin, notes/29 §13).
+// Firmware calls are stubs that record what the HUD asks for; the HUD's code runs on om-emu's real ISA, and the
+// bar bitmaps it writes are decoded and checked pixel by pixel against the reference scale.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -13,17 +14,18 @@ const D0 = C.D0, D1 = C.D0 + 1, D2 = C.D0 + 2, D3 = C.D0 + 3;
 const A0 = C.A0, A1 = C.A0 + 1, A2 = C.A0 + 2, A3 = C.A0 + 3;
 
 const IMG = fs.readFileSync(path.join(HERE, 'build/hud_dof/hud_dof_L6h.bin'));
-const HUDBIN_PATH = path.join(REPO, 'firmware/hud/HUD.BIN');
-const HUDBIN = fs.existsSync(HUDBIN_PATH) ? fs.readFileSync(HUDBIN_PATH) : null;
+const INC = fs.readFileSync(path.join(HERE, 'hud_bar_data.inc'), 'utf8');
+const eq = (n) => Number(new RegExp(`\\.equ\\s+${n},\\s*(-?\\d+)`).exec(INC)[1]);
+const SPAN = eq('SPAN'), INF_X = eq('INF_X'), BW = eq('BW'), L0 = eq('L0'), LSPAN = eq('LSPAN');
+const FRAC = /log_frac:[^\n]*\n\s*\.byte\s+([^\n]+)/.exec(INC)[1].split(',').map(Number);
 const BASE = 0x60021020, HOOK_ENTRY = 0x60d94af0, RESUME = 0x60bb43e3, PACK_PTR = 0xa1c18afc;
 const SYMS = {
   EVENT_FILTER: 0x60cec1d1, GetGScreen: 0x60bdc5f1, GPanel_GetChild: 0x60bb9838, CreateInstance: 0x60bdc608,
   GPanel_AddChild: 0x60bb9761, GControl_OnCreate: 0x60bbb0c3, GetEffFocalHalfMm: 0x60175c01, PROP_GET: 0x60076bc6,
-  AvToF256: 0x605d5d9d, SetVisible: 0x60cd8f7c, SetText8013: 0x60bef5d0, SetHandle: 0x60bf0827, SetIndex: 0x60bf05cb,
-  FSIZE: 0x6058ce3b, PHYALLOC: 0x60023452, PHYFREE: 0x60023491, FOPEN: 0x6058c531, FREAD: 0x6058c6c3, FCLOSE: 0x6058c53a,
+  AvToF256: 0x605d5d9d, SetVisible: 0x60cd8f7c, SetText8013: 0x60bef5d0, SetHandle: 0x60bf0827, PHYALLOC: 0x60023452,
 };
-const RAM_BASE = 0x61500000, RAM_SIZE = 0x01000000, P = 0xa1700000, GSCR = 0x619bf8dc, BUF = 0xa1d00000;   // clear of the lens record at 0xa1c00608
-const S = 7360, PANEL = 0x61a80000;
+const RAM_BASE = 0x61500000, RAM_SIZE = 0x01000000, P = 0xa1700000, GSCR = 0x619bf8dc, BUF = 0xa1d00000;
+const S = 7360, PANEL = 0x61a80000, H_BAR = 12;
 const results = [];
 function check(name, ok, detail = '') {
   results.push(!!ok);
@@ -31,28 +33,67 @@ function check(name, ok, detail = '') {
 }
 const readUtf16 = (a) => { let s = ''; for (let i = 0; i < 64; i++) { const c = M.ld16((a + 2 * i) >>> 0); if (!c) break; s += String.fromCharCode(c); } return s; };
 
-let mem, hudFile = HUDBIN;
+// reference scale (tools/make_hud_bar_data.py)
+function pos(s) {
+  if (s === 0xffffffff) return INF_X;
+  if (!s) return 0;
+  const m = 31 - Math.clz32(s), f = Number((BigInt(s) << 5n >> BigInt(m)) & 31n), L = 32 * m + FRAC[f];
+  return L < L0 ? 0 : Math.min(SPAN, Math.floor((L - L0) * SPAN / LSPAN));
+}
+function dof(s, fl2, n256) {                 // the HUD's integer DoF in mm: [near, far or -1]
+  const hf = Math.floor(fl2 * fl2 * 4267 / n256), H = hf + (fl2 >> 1);
+  if (s === 0xffffffff) return [H, -1];
+  const near = Number(BigInt(s) * BigInt(hf) / BigInt(H + s - fl2));
+  if (s >= H) return [near, -1];
+  const num = BigInt(s) * BigInt(hf);
+  if ((num >> 32n) >= BigInt(H - s)) return [near, -1];
+  return [near, Number(num / BigInt(H - s))];
+}
+function decodeRle(addr) {                   // fmt 0x03 bitmap -> {w, h, px}
+  const head = M.ld32(addr) >>> 0, h = (head & 0xfff) + 1, w = ((head >> 12) & 0xfff) + 1;
+  if (head >>> 24 !== 3) return null;
+  const px = []; let o = addr + 4;
+  while (px.length < w * h) {
+    const lo = BigInt(M.ld32(o) >>> 0), hi = BigInt(M.ld32(o + 4) >>> 0); o += 8;
+    const word = lo | hi << 32n;
+    for (let k = 0; k < 6 && px.length < w * h; k++) {
+      const code = Number((word >> BigInt(10 * k)) & 0x3ffn);
+      for (let r = 0; r <= (code & 3); r++) px.push(code >> 2);
+    }
+  }
+  return { w, h, px: px.slice(0, w * h) };
+}
+function expected(xf, xn, xr) {
+  const px = [];
+  for (let y = 0; y < H_BAR; y++) for (let x = 0; x < BW; x++) {
+    if (x >= xf && x <= xf + 1) px.push(22);
+    else if (y === 2 || y === H_BAR - 3) px.push(16);
+    else if (y > 2 && y < H_BAR - 3) px.push(x >= xn && x <= xr ? 51 : 17);
+    else px.push(0);
+  }
+  return px;
+}
+
+let mem;
 function setup(pack, opts = {}) {
   M.initMemory(96 << 20);
   const ramOff = M.DRAM_OFF + 0x1500000;
   M.addRegion({ name: 'ram_c', base: RAM_BASE, size: RAM_SIZE, kind: M.K_RAM, off: ramOff });
   M.addRegion({ name: 'ram_u', base: RAM_BASE + 0x40000000, size: RAM_SIZE, kind: M.K_RAM, off: ramOff });
   for (const [name, lo, size, off] of [['sec2', 0x60640000, 0x20000, 0x2600000], ['sec4', 0x60d80000, 0x40000, 0x2640000],
-    ['gui_vt', 0x60e00000, 0x100000, 0x2700000]]) {
+    ['sec4u', 0xa0d80000, 0x40000, 0x2640000], ['gui_vt', 0x60e00000, 0x100000, 0x2700000]]) {
+    const c = (lo & 0x1fffffff | 0x60000000) - BASE;
     M.addRegion({ name, base: lo, size, kind: M.K_ROM, off: M.DRAM_OFF + off });
-    M.U8.set(IMG.subarray(lo - BASE, lo - BASE + size), M.DRAM_OFF + off);
+    M.U8.set(IMG.subarray(c, c + size), M.DRAM_OFF + off);
   }
   M.markDirty(M.DRAM_OFF, 0x3500000);
   M.st32(PACK_PTR, pack ? P : 0);
   M.st16(0x615f7be0, 10);
   M.st32(0xa1c00608, 0xa1c00640);
   M.st32(0xa1c00640 + 12, opts.dist ?? 270);
-  for (let i = 0; i < 8192; i += 4) M.st32(P + i, 0x5a5a5a5a);
-  for (let i = S; i < S + 72; i += 4) M.st32(P + i, 0x20334142);   // camera: old heap bytes, not zeros
-  hudFile = opts.noFile ? null : HUDBIN;
+  for (let i = 0; i < 8192; i += 4) M.st32(P + i, 0x20334142);   // camera: P holds old heap bytes
   mem = { snap: () => Buffer.from(M.U8.subarray(ramOff + (P - 0xa1500000), ramOff + (P - 0xa1500000) + 8192)) };
 }
-
 function simRet(mask, frame) {
   const sp = C.R[C.SP] >>> 0;
   let off = frame;
@@ -61,7 +102,6 @@ function simRet(mask, frame) {
   C.R[C.SP] = (sp + frame) | 0;
 }
 const retBare = () => { C.R[C.PC] = C.R[C.MDR] | 0; };
-
 const REC = 0x61900000, SP0 = 0x61a00000;
 let nextWidget = 0x61b00100;
 const children = new Map(), widgetId = new Map();
@@ -77,18 +117,18 @@ function runEvent(code, state = {}) {
   C.resetCpu(200000);
   C.R[C.SP] = SP0 | 0; C.R[C.PC] = HOOK_ENTRY | 0; C.R[A3] = REC | 0;
   C.R[D2] = 0x22334455 | 0; C.R[D3] = 0x55667788 | 0; C.R[A2] = 0x12345678 | 0;
-  const log = { created: [], digits: {}, index: {}, handles: {}, visible: {}, gui: 0, files: [] };
+  const log = { created: [], texts: {}, handles: {}, visible: {}, gui: 0, alloc: 0 };
   let fault = null, steps = 0;
   while ((C.R[C.PC] >>> 0) !== RESUME) {
     const pc = C.R[C.PC] >>> 0;
     if (pc === SYMS.EVENT_FILTER) { M.st32(REC, 0); C.R[D0] = 7; simRet(0xb0, 168); continue; }
     if (pc === SYMS.GetGScreen) { C.R[A0] = GSCR | 0; retBare(); continue; }
-    if (pc === SYMS.GPanel_GetChild) { log.getChild = (log.getChild ?? 0) + 1; C.R[A0] = (children.get(`${C.R[A0] >>> 0}:${C.R[D0] >>> 0}`) ?? 0) | 0; simRet(0, 0); continue; }
+    if (pc === SYMS.GPanel_GetChild) { C.R[A0] = (children.get(`${C.R[A0] >>> 0}:${C.R[D0] >>> 0}`) ?? 0) | 0; simRet(0, 0); continue; }
     if (pc === SYMS.CreateInstance) {
       log.gui++;
       const desc = C.R[A1] >>> 0, rp = M.ld32((desc + 4) >>> 0), w = nextWidget;
       nextWidget += 0x100;
-      log.created.push({ cls: C.R[D0] >>> 0, id: M.ld16((desc + 2) >>> 0), rect: [0, 2, 4, 6].map((k) => M.ld16(rp + k)), w, desc, parent: C.R[D1] >>> 0 });
+      log.created.push({ cls: C.R[D0] >>> 0, id: M.ld16((desc + 2) >>> 0), rect: [0, 2, 4, 6].map((k) => M.ld16(rp + k)), w, parent: C.R[D1] >>> 0 });
       widgetId.set(w, M.ld16((desc + 2) >>> 0));
       C.R[A0] = w | 0; simRet(0xb0, 24); continue;
     }
@@ -96,113 +136,102 @@ function runEvent(code, state = {}) {
     if (pc === SYMS.GControl_OnCreate) { log.gui++; simRet(0, 0); continue; }
     if (pc === SYMS.GetEffFocalHalfMm) { C.R[D0] = state.fl2 ?? 38; simRet(0x20, 8); continue; }
     if (pc === SYMS.PROP_GET) { C.R[D0] = state.av ?? 392; simRet(0xc0, 12); continue; }
-    if (pc === SYMS.AvToF256) { C.R[D0] = (C.R[D0] >>> 0) === 1194 ? 1280 : 435; simRet(0, 4); continue; }
-    if (pc === SYMS.SetText8013) { log.gui++; log.digits[C.R[A0] >>> 0] = readUtf16(C.R[A1] >>> 0); simRet(0, 0); continue; }
-    if (pc === SYMS.SetHandle) { log.gui++; (log.handles[C.R[A0] >>> 0] ??= {})[C.R[D0] & 0xff] = C.R[A1] >>> 0; C.R[A0] = 0; simRet(0, 0); continue; }
-    if (pc === SYMS.SetIndex) { log.gui++; log.index[C.R[A0] >>> 0] = C.R[D0] & 0xff; simRet(0, 0); continue; }
+    if (pc === SYMS.AvToF256) { C.R[D0] = state.n256 ?? ((C.R[D0] >>> 0) === 1194 ? 1280 : 435); simRet(0, 4); continue; }
+    if (pc === SYMS.SetText8013) { log.gui++; log.texts[C.R[A0] >>> 0] = readUtf16(C.R[A1] >>> 0); simRet(0, 0); continue; }
+    if (pc === SYMS.SetHandle) {
+      log.gui++;
+      const h = C.R[A1] >>> 0, rec = M.ld32(h) >>> 0, bm = M.ld32((rec + 16) >>> 0) >>> 0;
+      log.handles[C.R[A0] >>> 0] = { entry: C.R[D0] & 0xff, h, rec, w: M.ld16(rec + 2), hgt: M.ld16(rec + 4), size: M.ld32(rec + 12) >>> 0, img: decodeRle(bm) };
+      C.R[A0] = 0; simRet(0, 0); continue;
+    }
     if (pc === SYMS.SetVisible) { log.gui++; log.visible[C.R[A0] >>> 0] = C.R[D0] >>> 0; simRet(0xe0, 16); continue; }
-    if (pc === SYMS.FSIZE) {
-      log.files.push('fsize:' + (() => { let s = ''; for (let i = 0; i < 40; i++) { const c = M.ld8((C.R[A0] + i) >>> 0); if (!c) break; s += String.fromCharCode(c); } return s; })());
-      if (hudFile) { M.st32(C.R[A1] >>> 0, 0); M.st32(C.R[D0] >>> 0, hudFile.length); C.R[D0] = 0; } else C.R[D0] = -1;
-      simRet(0xf0, 0x2c); continue;
-    }
-    if (pc === SYMS.PHYALLOC) { log.files.push('alloc:' + (C.R[D0] >>> 0)); C.R[A0] = BUF | 0; simRet(0, 4); continue; }
-    if (pc === SYMS.PHYFREE) { log.files.push('free'); simRet(0, 4); continue; }
-    if (pc === SYMS.FOPEN) { log.files.push('open'); C.R[A0] = 0x1234; simRet(0, 4); continue; }
-    if (pc === SYMS.FREAD) {
-      const dst = C.R[A0] >>> 0, n = C.R[D1] >>> 0;
-      for (let i = 0; i < n; i++) M.st8((dst + i) >>> 0, hudFile[i]);
-      log.files.push('read:' + n); C.R[D0] = n; simRet(0xf0, 0x18); continue;
-    }
-    if (pc === SYMS.FCLOSE) { log.files.push('close'); simRet(0xb0, 0x10); continue; }
-    try { C.step(); } catch (e) { fault = `${e?.message ?? e} at pc ${(C.R[C.PC] >>> 0).toString(16)}`; break; }
-    if (++steps > 200000) { fault = 'step limit'; break; }
+    if (pc === SYMS.PHYALLOC) { log.alloc++; log.allocSize = C.R[D0] >>> 0; C.R[A0] = BUF | 0; simRet(0, 4); continue; }
+    (globalThis.TR ??= []).push(pc); if (globalThis.TR.length > 40) globalThis.TR.shift();
+    try { C.step(); } catch (e) { fault = `${e?.message ?? e} at pc ${(C.R[C.PC] >>> 0).toString(16)} after ${globalThis.TR.slice(-12).map((x) => x.toString(16)).join(" ")}`; break; }
+    if (++steps > 3000000) { fault = 'step limit'; break; }
   }
   const kept = (C.R[D2] >>> 0) === 0x22334455 && (C.R[D3] >>> 0) === 0x55667788 && (C.R[A2] >>> 0) === 0x12345678 &&
     (C.R[A3] >>> 0) === REC && (C.R[C.SP] >>> 0) === SP0 && (C.R[D0] >>> 0) === 7;
   return { fault, kept, log };
 }
+function barErr(r, w, xf, xn, xr) {
+  const hnd = r.log.handles[w];
+  if (r.fault) return r.fault;
+  if (!hnd || !hnd.img) return 'no bar bitmap';
+  if (hnd.w !== BW || hnd.hgt !== H_BAR || hnd.img.w !== BW || hnd.img.h !== H_BAR) return `size ${hnd.w}x${hnd.hgt}`;
+  const want = expected(xf, xn, xr), got = hnd.img.px, bad = want.findIndex((v, i) => v !== got[i]);
+  return bad < 0 ? '' : `pixel ${bad % BW},${Math.floor(bad / BW)}: ${got[bad]} != ${want[bad]} (xf ${xf} xn ${xn} xr ${xr})`;
+}
+function barFor(r, w, s, fl2, n256) {
+  const [near, far] = dof(s, fl2, n256);
+  return barErr(r, w, pos(s), pos(near), far < 0 ? INF_X : pos(far));
+}
 
-console.log('== FD / DoF HUD (hud_dof_L6h.bin, image items + HUD.BIN) om-emu verification ==');
-if (!HUDBIN) { console.log('firmware/hud/HUD.BIN missing: run python -I tools/make_hud_bin.py'); process.exit(1); }
+console.log('== Distance-bar HUD (hud_dof_L6h.bin) om-emu verification ==');
 const st = (o) => M.ld32((P + S + o) >>> 0) >>> 0;
 
 setup(false);
 const b0 = mem.snap();
 const r1 = runEvent(0xf001);
-check('1. before LOOKS.BIN: no writes, no calls, registers kept', r1.fault === null && r1.kept && r1.log.gui === 0 && !r1.log.files.length && mem.snap().equals(b0));
+check('1. before LOOKS.BIN: no writes, no calls, registers kept', r1.fault === null && r1.kept && r1.log.gui === 0 && mem.snap().equals(b0));
 
 setup(true);
 const b1 = mem.snap();
 const r2a = runEvent(0xf001, { panelId: 3 }), r2b = runEvent(0x9718);
 check('2. other panel or event: fast exit, only the saved event code written',
-  r2a.fault === null && r2a.kept && r2a.log.gui === 0 && r2b.fault === null && r2b.kept && r2b.log.gui === 0 && !r2b.log.files.length &&
-  [...mem.snap()].every((v, i) => v === b1[i] || (i >= S + 44 && i < S + 48)));
-const r2c = runEvent(0xf001, { panelId: 10 });
-check('2c. first live-view tick zeroes the state block and marks it "HUDS"', r2c.fault === null && M.ld32((P + S + 68) >>> 0) >>> 0 === 0x53445548);
+  r2a.fault === null && r2a.kept && r2a.log.gui === 0 && r2b.fault === null && r2b.kept && r2b.log.gui === 0 &&
+  [...mem.snap()].every((v, i) => v === b1[i] || (i >= S + 56 && i < S + 60)));
 
-setup(true, { noFile: true });
-const r0 = runEvent(0xf001), r0b = runEvent(0xf001);
-check('2b. no HUD.BIN: tried once, nothing created, no further file calls', r0.fault === null && r0.kept && r0.log.created.length === 0 &&
-  r0.log.files.length === 1 && r0b.log.files.length === 0 && r0b.log.created.length === 0 && st(64) === 2);
-
-setup(true, { dist: 270 });
+setup(true, { dist: 3660 });
 const b2 = mem.snap();
-const r3 = runEvent(0xf001, { dist: 270, fl2: 38, av: 392 });
-const n = HUDBIN.readUInt32LE(4), W = r3.log.created.map((c) => c.w), hdl = (i) => (BUF + 8 + 4 * i) >>> 0;
-const fixups = [...Array(n).keys()].every((i) => {
-  const rec = (BUF + 8 + 4 * n + 20 * i) >>> 0;
-  return M.ld32(hdl(i)) >>> 0 === rec && M.ld32((rec + 16) >>> 0) >>> 0 === (BUF + HUDBIN.readUInt32LE(8 + 4 * n + 20 * i + 16)) >>> 0;
-});
-const want = [[0x8003, 496, [100, 233, 64, 22]], [0x8013, 497, [100, 254, 72, 24]], [0x8003, 498, [100, 275, 64, 22]],
-  [0x8003, 499, [100, 307, 64, 22]], [0x8013, 500, [100, 328, 72, 24]], [0x8003, 501, [100, 349, 64, 22]]];
-const made = r3.log.created.length === 6 && want.every(([cls, id, rect], k) => {
-  const c = r3.log.created[k];
-  return c.cls === cls && c.id === id && c.rect.join() === rect.join() && c.parent === PANEL && st(4 + 4 * k) === c.w;
-});
-const H = r3.log.handles;
-const handlesOk = H[W[0]]?.[0] === hdl(0) && H[W[3]]?.[0] === hdl(1) && [0, 1, 2, 3, 4].every((k) => H[W[2]]?.[k] === hdl(2 + k) && H[W[5]]?.[k] === hdl(2 + k)) &&
-  !H[W[1]] && !H[W[4]];
-check('3. HUD.BIN loaded once (fsize, alloc 4096, open, read, close), records and handle words fixed up',
-  r3.fault === null && r3.kept && r3.log.files.join() === `fsize:C:\\E118MOD\\HUD.BIN,alloc:4096,open,read:${HUDBIN.length},close` && fixups && st(60) === BUF && st(64) === 1);
-check('3b. six widgets (image / digits / image x 2), IDs 496-501, layout; handles: FD, DoF, units mm..inf', made && handlesOk);
-check('3c. 270 mm @ 19 mm f/1.7: "27.0" cm (index 1), DoF "9" mm (index 0), all shown',
-  r3.log.digits[W[1]] === '27.0' && r3.log.index[W[2]] === 1 && r3.log.digits[W[4]] === '9' && r3.log.index[W[5]] === 0 &&
-  W.every((w) => r3.log.visible[w] === 1) && st(48) === 4, JSON.stringify([r3.log.digits, r3.log.index]));
+const r3 = runEvent(0xf001, { dist: 3660, fl2: 38, av: 1194 });
+const W = r3.log.created.map((c) => c.w);
+const labels = ['0.5', '1', '2', '3', '5', '10', '30'];
+check('3. state zeroed and marked; one 4096-B buffer; nine widgets (bar, ∞, 7 labels) on Panel 10, IDs 496-504',
+  r3.fault === null && r3.kept && st(108) === 0x42445548 && r3.log.alloc === 1 && r3.log.allocSize === 4096 && st(72) === BUF &&
+  r3.log.created.length === 9 && r3.log.created.every((c, k) => c.id === 496 + k && c.parent === PANEL && st(4 + 4 * k) === c.w) &&
+  r3.log.created[0].cls === 0x8003 && r3.log.created[1].cls === 0x8003 && r3.log.created.slice(2).every((c) => c.cls === 0x8013),
+  r3.fault ?? '');
+check('3b. labels set once to 0.5 1 2 3 5 10 30; ∞ handle = our static record (21x12)',
+  labels.every((t, k) => r3.log.texts[W[2 + k]] === t) && r3.log.handles[W[1]]?.w === 21 && r3.log.handles[W[1]]?.img?.w === 21);
+const e3 = barFor(r3, W[0], 3660, 38, 1280);
+check('3c. 3660 mm @ 19 mm f/5.0: bar bitmap 384x12 pixel-exact; all nine shown', !e3 && W.every((w) => r3.log.visible[w] === 1) && st(60) === 4, e3);
 
-const r4 = runEvent(0xf001, { dist: 270, fl2: 38, av: 392 });
-check('4. unchanged: no file, create, text, index or visibility calls', r4.fault === null && r4.kept && r4.log.gui === 0 && !r4.log.files.length);
+const r4 = runEvent(0xf001, { dist: 3660, fl2: 38, av: 1194 });
+check('4. unchanged: no calls', r4.fault === null && r4.kept && r4.log.gui === 0 && r4.log.alloc === 0);
 
-const r5 = runEvent(0xf001, { dist: 3660, fl2: 38, av: 1194 });
-check('5. 3660 mm @ 19 mm f/5.0: "3.66" m, DoF "12.9" m', r5.fault === null && r5.log.digits[W[1]] === '3.66' && r5.log.index[W[2]] === 2 &&
-  r5.log.digits[W[4]] === '12.9' && r5.log.index[W[5]] === 2, JSON.stringify([r5.log.digits, r5.log.index]));
+const r5 = runEvent(0xf001, { dist: 1000, fl2: 50, av: 392 });
+const e5 = barFor(r5, W[0], 1000, 50, 435);
+check('5. 1 m @ 25 mm f/1.7: the other buffer (new handle), pixel-exact',
+  !e5 && r5.log.handles[W[0]] && r5.log.handles[W[0]].h !== r3.log.handles[W[0]].h, e5);
 
-const r6 = runEvent(0xf001, { dist: 0xffffffff, fl2: 38, av: 1194 });
-check('6. infinity: empty value, "inf" unit (index 4) for FD and DoF', r6.fault === null && r6.log.digits[W[1]] === '' && r6.log.index[W[2]] === 4 &&
-  r6.log.digits[W[4]] === '' && r6.log.index[W[5]] === 4);
-
-const cases = [[99, '99', 0], [250, '25.0', 1], [999, '99.9', 1], [1404, '1.40', 2], [9995, '10.0', 2], [12345, '12.3', 2], [450400, '450', 2],
-  [999500, '1.00', 3], [1234567, '1.23', 3], [4294967294, '4290', 3]];
+const cases = [[250, 38, 435], [500, 24, 435], [2000, 50, 1280], [8000, 34, 2048], [30000, 38, 1280], [100000, 38, 1280],
+  [0xffffffff, 38, 1280], [400, 200, 1024], [12000, 120, 4096]];
 const bad = [];
-for (const [mm, v, u] of cases) {
-  const r = runEvent(0xf001, { dist: mm, fl2: 38, av: 1194 });
-  if (r.fault || r.log.digits[W[1]] !== v || r.log.index[W[2]] !== u) bad.push(`${mm}: ${JSON.stringify([r.log.digits[W[1]], r.log.index[W[2]]])} ${r.fault ?? ''}`);
+for (const [s, fl2, n] of cases) {
+  const r = runEvent(0xf001, { dist: s, fl2, av: 1000 + s % 7, n256: n });
+  const e = barFor(r, W[0], s, fl2, n);
+  if (e) bad.push(`${s} mm fl2 ${fl2} N ${n}: ${e}`);
 }
-check('6b. formatting as fenykl (99 mm .. 4290 km) with the unit index', bad.length === 0, bad.join('; '));
+check('6. nine more cases (0.25 m .. infinity, 12-100 mm, f/1.7-f/16): pixel-exact', bad.length === 0, bad.join('; '));
+
+const r6 = runEvent(0xf001, { dist: 5000, fl2: 38, av: 77, n256: 0 });
+const e6 = barErr(r6, W[0], pos(5000), pos(5000), pos(5000));
+check('6b. aperture unknown: focus mark only, no DoF span', !e6, e6);
 
 const r7 = runEvent(0xf001, { lensNull: true });
-check('7. no lens: all six hidden', r7.fault === null && r7.kept && W.every((w) => r7.log.visible[w] === 0));
+check('7. no lens: all nine hidden', r7.fault === null && r7.kept && W.every((w) => r7.log.visible[w] === 0));
 
 const r8 = runEvent(0xf001, { lensNull: false, dist: 1450, fl2: 38, av: 1194, panelPtr: 0x61a90000 });
-check('8. new panel elsewhere: six fresh widgets with handles, no new file load', r8.fault === null && r8.kept && r8.log.created.length === 6 &&
-  !r8.log.files.length && r8.log.handles[r8.log.created[2].w]?.[4] === hdl(6) && r8.log.digits[r8.log.created[1].w] === '1.45');
+const e8 = r8.log.created.length === 9 ? barFor(r8, r8.log.created[0].w, 1450, 38, 1280) : 'not created';
+check('8. new panel elsewhere: nine fresh widgets, no new buffer, bar drawn', r8.kept && !e8 && r8.log.alloc === 0, e8);
 children.clear();
 const r8b = runEvent(0xf001, { dist: 1450, fl2: 38, av: 1194, panelPtr: 0x61a90000 });
-check('8b. new panel at the same address: detected via child 496, fresh widgets', r8b.fault === null && r8b.kept && r8b.log.created.length === 6);
+check('8b. new panel at the same address: detected via child 496, fresh widgets', r8b.fault === null && r8b.kept && r8b.log.created.length === 9);
 
 const after = mem.snap(), outside = [];
-for (let i = 0; i < 8192; i++) if (after[i] !== b2[i] && (i < S || i >= S + 72)) outside.push(i);
-check('9. P writes strictly inside P+7360..7431', outside.length === 0, outside.slice(0, 4).join());
+for (let i = 0; i < 8192; i++) if (after[i] !== b2[i] && (i < S || i >= S + 112)) outside.push(i);
+check('9. P writes strictly inside P+7360..7471', outside.length === 0, outside.slice(0, 4).join());
 
 const pass = results.filter(Boolean).length;
 console.log(`\n${pass}/${results.length} HUD checks passed`);

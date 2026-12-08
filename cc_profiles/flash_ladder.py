@@ -124,6 +124,9 @@ STEPS = [
     ("L6h", "shot", "core,tone,ui,pool,nrreq,jobwl,comb,autopool,fwver,pbname",
      "+ Screenshot Button Function (notes/27): shot_try on hls_exit, BMP of the screen to the card",
      "shot_try on every HLS event: one event compare (key press), then ap_post as before"),
+    ("L6i", "hud", "core,tone,ui,pool,nrreq,jobwl,comb,autopool,fwver,pbname",
+     "+ live-view focus distance bar with depth of field (notes/29 §13): hud_hook on the GUI event filter",
+     "hud_hook on every GUI event: the stock filter, then a pack-pointer test (0 until LOOKS.BIN loads)"),
     ("L7", "code", "core,tone,ui,pool,nrreq,jobwl,comb,autopool,fwver,pbname,plug",
      "+ plugin layer [PARKED; also BLOCKED: .plug sits in the gap, which boot never loads (L1b)]",
      "pl_post gate on every HLS event"),
@@ -158,6 +161,15 @@ _SHOT_REF = B / "ram_tested/shot_L6h.decoded.bin"
 SHOT_RAM_TESTED = _SHOT_REF if _SHOT_REF.exists() else None
 SHOT_RAM_TESTED_SHA = "21608f0d9ecd52306b4e5bc11052454cc9482d2036af1303cdbd5aee8e596327"  # RAM test PASS 2026-12-06 (sd_ram_test_shot_flash)
 SHOT_ELFS = [B / "shot/cave.elf", B / "shot/try.elf"]
+
+# L6i: the RAM-tested L6h plus build_hud_dof.py's edits (cc_profiles/hud_dof.s), which must equal the image that
+# ran live in RAM (RAM test 14, 2026-12-08: L6h + the 11 staged blocks, compared byte for byte).
+_HUD_REF = B / "ram_tested/hud_L6i.decoded.bin"
+HUD_RAM_TESTED = _HUD_REF if _HUD_REF.exists() else None
+HUD_RAM_TESTED_SHA = "d85a40c0d48bdea86217935f56518ee81ba834dc737312a7510a70e326e3aafb"  # RAM test 14 PASS 2026-12-08
+HUD_ELF = B / "hud_dof/hud_dof.elf"
+HUD_SITE = 0x60BB43DC               # GUI event filter call -> jmp hud_hook
+HUD_TEXT = 0x60D94AF0               # hud_hook (sec4 "aud" cave)
 HLS_HOOK_SITE = 0x606CD4A8          # hls_exit is reached only from hls_hook's chain (load 4)
 
 
@@ -167,6 +179,13 @@ def build_shot(sid, groups):
     run([sys.executable, "-I", str(ROOT / "cc_profiles/make_shot_ram_test.py"),
          "--base", str(d / "block0.decoded.bin"), "--out", str(d / "block0.decoded.bin")])
     return base, (d / "block0.decoded.bin").read_bytes(), man
+
+
+def build_hud(sid, groups):
+    """L6h (rebuilt and checked against the RAM-tested shot image) + build_hud_dof.py on top of it."""
+    base, shot, man = build_shot(sid, groups)
+    run([sys.executable, "-I", str(ROOT / "cc_profiles/build_hud_dof.py")])
+    return shot, (B / "hud_dof/hud_dof_L6h.bin").read_bytes(), man
 
 
 def pointer_load_audit(base, payload):
@@ -250,12 +269,20 @@ def load_order_audit(hooks, payload):
 RECLAIM = [(0x605F62EB, 999, 4), (0x603B9E7C, 115, 4),
            # L6h: make_shot_ram_test.CAVES (prefix kept: mvr, file or api + newline)
            (0x6064A676, 1429, 4), (0x6064A5D2, 163, 4), (0x6064A2BB, 790, 4), (0x6064AFA1, 467, 4),
-           (0x6064AD4E, 433, 4), (0x6065703F, 965, 5), (0x603B9AE9, 112, 4), (0x603B9BF9, 111, 4)]
+           (0x6064AD4E, 433, 4), (0x6065703F, 965, 5), (0x603B9AE9, 112, 4), (0x603B9BF9, 111, 4),
+           # L6i: build_hud_dof.CAVE1..5 (prefix kept: aud, movp, mvr, mvr, mdet + newline)
+           (0x60D94AE8, 989, 4), (0x60DABD72, 916, 5), (0x6064AC1A, 307, 4), (0x6064AF00, 160, 4),
+           (0x6062FDED, 132, 5)]
 # Unaligned matches checked by hand (notes/28 "odd"): bytes that only look like pointers into a freed part.
 RECLAIM_ODD_OK = {
     0x607661B2: "code: cd 72 65 a0 48 = call (pc+0x6572),[a0],0x48",
     0x60B78ECF: "code: fc dd 78 56 34 12 / cd af 64 a0 08 = call (pc+0x64af),[a0],8",
     0x60D70292: "packed table data (12-bit pattern a6 f8 / a7 64 60 a7 95 ...), 2-aligned only",
+    # L6i caves (checked by hand 2026-12-08)
+    0x601BB406: "high-entropy packed data (ff f5 c3 9c b1 9e ...), 2-aligned only: 69 c0 da 60",
+    0x6053B562: "code: 45 4c d9 a0 00 = inc a1; inc d3; lne; cmp 0,d0 (copy loop)",
+    0x6055A9D2: "code: 51 4c d9 a0 04 = inc4 a1; inc d3; lne; cmp 4,d0 (copy loop)",
+    0x60724AF3: "code: dd bd da a0 ff 00 0c = call 0x601325b0,[],12 (its displacement)",
 }
 
 
@@ -284,7 +311,7 @@ def reclaim_audit(stock):
 def store_audit():
     """Absolute stores from our code into the loaded image range (upstream rule)."""
     dis = "".join(run([str(MN / "mn10300-elf-objdump.exe"), "-d", str(e)]).stdout
-                  for e in [B / "cc_stub.elf", *SHOT_ELFS])
+                  for e in [B / "cc_stub.elf", *SHOT_ELFS, *([HUD_ELF] if HUD_ELF.exists() else [])])
     bad = []
     for line in dis.splitlines():
         m = re.search(r"\tmov(?:bu|hu)?\t[ad][0-3],\((0x[0-9a-f]{8})\)", line)
@@ -338,6 +365,8 @@ def main() -> int:
         print(f"\n== {sid}: {title}")
         if kind == "shot":
             base, payload, man = build_shot(sid, groups)
+        elif kind == "hud":
+            base, payload, man = build_hud(sid, groups)
         else:
             payload, man = build_step(sid, kind, groups)
         checks = []
@@ -393,7 +422,22 @@ def main() -> int:
                                capture_output=True, text=True)
             chk("om-emu: shot_try + shot_bmp from the cave build", r.returncode == 0,
                 (r.stdout.strip().splitlines() or ["no output"])[-1])
-        if kind in ("code", "shot"):
+        if kind == "hud":
+            chk("base is the RAM-tested L6h (shot) image", hashlib.sha256(base).hexdigest() == SHOT_RAM_TESTED_SHA)
+            if HUD_RAM_TESTED is None:
+                chk("every byte equals the live-RAM-tested HUD image", False,
+                    "pin the RAM-tested image as build/ram_tested/hud_L6i.decoded.bin")
+            else:
+                ref = HUD_RAM_TESTED.read_bytes()
+                chk("every byte equals the live-RAM-tested HUD image (RAM test 14)",
+                    hashlib.sha256(ref).hexdigest() == HUD_RAM_TESTED_SHA and payload == ref)
+            ht = site_target(payload, HUD_SITE)
+            chk("boot load order: GUI filter site -> hud_hook loads no later than the site",
+                ht == HUD_TEXT and load_index(ht) <= load_index(HUD_SITE),
+                f"{ht:#x} load {load_index(ht)}, site load {load_index(HUD_SITE)}")
+            r = subprocess.run(["node", str(ROOT / "cc_profiles/verify_hud_dof.mjs")], capture_output=True, text=True)
+            chk("om-emu: distance-bar HUD checks", r.returncode == 0, (r.stdout.strip().splitlines() or ["no output"])[-1])
+        if kind in ("code", "shot", "hud"):
             lo_bad = load_order_audit(man["hooks_applied"], payload)
             chk("boot load order: no hook jumps into a later-loaded section (upstream lesson 5)",
                 not lo_bad, "; ".join(lo_bad))

@@ -133,7 +133,7 @@ function runEvent(code, state = {}) {
       const rect = [M.ld16(rp), M.ld16(rp + 2), M.ld16(rp + 4), M.ld16(rp + 6)];
       const w = nextWidget;
       nextWidget += 0x100;
-      log.created.push({ cls, id, rect, w, bg: M.ld32((desc + 0x14) >>> 0) >>> 0, spacing: M.ld16((desc + 0x3e) >>> 0) });
+      log.created.push({ cls, id, rect, w, desc });
       widgetId.set(w, id);
       C.R[A0] = w | 0;
       simRet(0xb0, 24); continue;
@@ -156,10 +156,10 @@ function runEvent(code, state = {}) {
       log.texts[C.R[A0] >>> 0] = readUtf16(C.R[A1] >>> 0);
       simRet(0xf0, 24); continue;
     }
-    if (pc === 0x60bb50e5) {                       // Panel 10 vtable +168: Invalidate(a0 = panel, d0, a1 = rect)
+    if (pc === 0x60bef5d0) {                       // digit widget (0x8013) SetText, vtable +0x240
       log.guiCalls++;
-      (log.invalidated ??= []).push({ obj: C.R[A0] >>> 0, d0: C.R[D0] >>> 0, rect: C.R[A1] >>> 0 });
-      retBare(); continue;
+      (log.digits ??= {})[C.R[A0] >>> 0] = readUtf16(C.R[A1] >>> 0);
+      simRet(0, 0); continue;
     }
     if (pc === SYMS.SetVisible) {
       log.guiCalls++;
@@ -176,7 +176,9 @@ function runEvent(code, state = {}) {
   return { fault, kept, log, steps };
 }
 
-console.log('== Stacked FD/DoF HUD (hud_dof_L6h.bin) om-emu Verification ==');
+console.log('== FD / DoF HUD, hybrid (hud_dof_L6h.bin) om-emu verification ==');
+const S = 7360, PANEL = 0x61a80000;
+const st = (o) => M.ld32((P + S + o) >>> 0) >>> 0;
 
 setup(false);
 const b0 = mem.snap();
@@ -188,74 +190,74 @@ setup(true);
 const b1 = mem.snap();
 const r2a = runEvent(0xf001, { panelId: 3 });
 const r2b = runEvent(0x9718, { panelId: 10 });
-check('2. non-LV panel or non-0xf001 event: fast exit, no writes',
-  r2a.fault === null && r2a.kept && r2a.log.guiCalls === 0 &&
-  r2b.fault === null && r2b.kept && r2b.log.guiCalls === 0 &&
-  [...mem.snap()].every((v, i) => v === b1[i] || (i >= 7404 && i < 7408)));
+check('2. non-LV panel or other event: fast exit, only the saved event code written',
+  r2a.fault === null && r2a.kept && r2a.log.guiCalls === 0 && r2b.fault === null && r2b.kept && r2b.log.guiCalls === 0 &&
+  [...mem.snap()].every((v, i) => v === b1[i] || (i >= S + 44 && i < S + 48)));
 
 setup(true, { dist: 270 });
 const b2 = mem.snap();
 const r3 = runEvent(0xf001, { dist: 270, fl2: 38, av: 392 });
-const wFd = r3.log.created[0]?.w, wDof = r3.log.created[1]?.w;
-const descOk = r3.log.created.every((c) => c.bg === 194 && c.spacing === 0 && c.rect[0] === 100 && c.rect[3] === 96);
-check('3. macro 270mm @ 19mm f/1.7: creates 2 GLabels (251/252), formats FD=27.0cm DoF=9mm, shows',
-  descOk && r3.log.invalidated?.length === 1 && r3.log.invalidated[0].obj === 0x61a80000 &&
-  r3.log.invalidated[0].d0 === 1 && r3.log.invalidated[0].rect === 0 &&
-descOk && r3.fault === null && r3.kept && r3.log.created.length === 2 &&
-  r3.log.created[0].id === 251 && r3.log.created[1].id === 252 &&
-  r3.log.texts[wFd] === 'FD\n27.0\ncm' && r3.log.texts[wDof] === 'DoF\n9\nmm' &&
-  r3.log.visible[wFd] === 1 && r3.log.visible[wDof] === 1);
+const W = r3.log.created.map((c) => c.w);
+const want3 = [[0x8010, 496, [100, 200, 72, 32]], [0x8013, 497, [100, 232, 72, 33]], [0x8013, 498, [100, 265, 72, 33]],
+  [0x8010, 499, [100, 300, 72, 32]], [0x8013, 500, [100, 332, 72, 33]], [0x8013, 501, [100, 365, 72, 33]]];
+const made = r3.log.created.length === 6 && want3.every(([cls, id, rect], k) => {
+  const c = r3.log.created[k];
+  return c.cls === cls && c.id === id && c.rect.join() === rect.join() && st(4 + 4 * k) === c.w;
+});
+const digitDesc = r3.log.created.filter((c) => c.cls === 0x8013).every((c) =>
+  M.ld32((c.desc + 8) >>> 0) === 1 && M.ld16((c.desc + 16) >>> 0) === 2 && M.ld16((c.desc + 20) >>> 0) === 0x27);
+check('3. 270 mm @ 19 mm f/1.7: 2 labels + 4 digit widgets (IDs 496-501, layout), "FD"/"DoF" once, 27.0 cm / 9 mm, shown',
+  r3.fault === null && r3.kept && made && digitDesc && st(0) === PANEL &&
+  r3.log.texts[W[0]] === 'FD' && r3.log.texts[W[3]] === 'DoF' &&
+  r3.log.digits?.[W[1]] === '27.0' && r3.log.digits?.[W[2]] === 'cm' &&
+  r3.log.digits?.[W[4]] === '9' && r3.log.digits?.[W[5]] === 'mm' &&
+  W.every((w) => r3.log.visible[w] === 1) && st(48) === 4, JSON.stringify(r3.log.digits));
 
 const r4 = runEvent(0xf001, { dist: 270, fl2: 38, av: 392 });
-check('4. steady-state dedup: unchanged optics skips TEXT_SETTER & SetVisible',
-  r4.fault === null && r4.kept && r4.log.created.length === 0 && !r4.log.invalidated &&
+check('4. unchanged optics: no create, no text, no visibility calls',
+  r4.fault === null && r4.kept && r4.log.created.length === 0 && !r4.log.digits &&
   Object.keys(r4.log.texts).length === 0 && Object.keys(r4.log.visible).length === 0);
 
 const r5 = runEvent(0xf001, { dist: 3660, fl2: 38, av: 1194 });
-check('5. camera point 3660mm @ 19mm f/5.0: FD=3.66m, DoF=12.9m',
-  r5.fault === null && r5.kept &&
-  r5.log.texts[wFd] === 'FD\n3.66\nm' && r5.log.texts[wDof] === 'DoF\n12.9\nm');
+check('5. camera point 3660 mm @ 19 mm f/5.0: 3.66 m, DoF 12.9 m; labels not set again',
+  r5.fault === null && r5.kept && r5.log.digits?.[W[1]] === '3.66' && r5.log.digits?.[W[2]] === 'm' &&
+  r5.log.digits?.[W[4]] === '12.9' && r5.log.digits?.[W[5]] === 'm' && Object.keys(r5.log.texts).length === 0,
+  JSON.stringify(r5.log.digits));
 
 const r6a = runEvent(0xf001, { dist: 5000, fl2: 38, av: 1194 });
 const r6b = runEvent(0xf001, { dist: 0xffffffff, fl2: 38, av: 1194 });
-check('6. hyperfocal (5.00m -> DoF INF) & infinity (FD INF, DoF INF)',
-  r6a.fault === null && r6b.fault === null &&
-  r6a.log.texts[wFd] === 'FD\n5.00\nm' && r6a.log.texts[wDof] === 'DoF\ninf' &&
-  r6b.log.texts[wFd] === 'FD\ninf' && r6b.log.texts[wDof] === 'DoF\ninf');
+check('6. hyperfocal (5.00 m, DoF inf) and infinity (inf / inf), empty unit',
+  r6a.fault === null && r6b.fault === null && r6a.log.digits?.[W[1]] === '5.00' && r6a.log.digits?.[W[4]] === 'inf' &&
+  r6a.log.digits?.[W[5]] === '' && r6b.log.digits?.[W[1]] === 'inf' && r6b.log.digits?.[W[2]] === '' &&
+  r6b.log.digits?.[W[4]] === 'inf');
 
-// fenykl's main_fmt_dist: 3 significant digits, half-up rounding with carry, mm / cm / m / km, "inf"
-const fmtCases = [[99, 'FD\n99\nmm'], [250, 'FD\n25.0\ncm'], [999, 'FD\n99.9\ncm'], [1404, 'FD\n1.40\nm'],
-  [9995, 'FD\n10.0\nm'], [12345, 'FD\n12.3\nm'], [450400, 'FD\n450\nm'], [999500, 'FD\n1.00\nkm'],
-  [1234567, 'FD\n1.23\nkm'], [4294967294, 'FD\n4290\nkm']];
+const fmtCases = [[99, '99', 'mm'], [250, '25.0', 'cm'], [999, '99.9', 'cm'], [1404, '1.40', 'm'], [9995, '10.0', 'm'],
+  [12345, '12.3', 'm'], [450400, '450', 'm'], [999500, '1.00', 'km'], [1234567, '1.23', 'km'], [4294967294, '4290', 'km']];
 const fmtBad = [];
-for (const [mm, want] of fmtCases) {
+for (const [mm, v, u] of fmtCases) {
   const r = runEvent(0xf001, { dist: mm, fl2: 38, av: 1194 });
-  if (r.fault || r.log.texts[wFd] !== want) fmtBad.push(`${mm}: ${JSON.stringify(r.log.texts[wFd])} ${r.fault ?? ''}`);
+  if (r.fault || r.log.digits?.[W[1]] !== v || r.log.digits?.[W[2]] !== u) fmtBad.push(`${mm}: ${JSON.stringify(r.log.digits)} ${r.fault ?? ''}`);
 }
 check('6b. FD formatting as fenykl (99 mm .. 4290 km, rounding and carry)', fmtBad.length === 0, fmtBad.join('; '));
 
 const r7 = runEvent(0xf001, { lensNull: true });
-check('7. no lens attached: hides both widgets via SetVisible(0)',
-  r7.fault === null && r7.kept && r7.log.visible[wFd] === 0 && r7.log.visible[wDof] === 0);
+check('7. no lens: all six widgets hidden', r7.fault === null && r7.kept && W.every((w) => r7.log.visible[w] === 0));
 
 const r8 = runEvent(0xf001, { lensNull: false, dist: 1450, fl2: 38, av: 1194, panelPtr: 0x61a90000 });
-const wFd2 = r8.log.created[0]?.w, wDof2 = r8.log.created[1]?.w;
-check('8. Panel 10 recreated: re-attaches fresh GLabels & renders 1.45m / 1.15m',
-  r8.fault === null && r8.kept && r8.log.created.length === 2 &&
-  r8.log.texts[wFd2] === 'FD\n1.45\nm' && r8.log.texts[wDof2]?.startsWith('DoF\n') &&
-  r8.log.visible[wFd2] === 1);
+check('8. Panel 10 recreated elsewhere: six fresh widgets, 1.45 m',
+  r8.fault === null && r8.kept && r8.log.created.length === 6 && r8.log.digits?.[r8.log.created[1].w] === '1.45' &&
+  r8.log.created.every((c) => r8.log.visible[c.w] === 1));
 
-// same address, new panel (menu round trip): its child 251 is not our label -> create fresh labels
 children.clear();
 const r8b = runEvent(0xf001, { dist: 1450, fl2: 38, av: 1194, panelPtr: 0x61a90000 });
-check('8b. new panel at the same address: detected via child 251, fresh GLabels created',
-  r8b.fault === null && r8b.kept && r8b.log.created.length === 2 && r8b.log.visible[r8b.log.created[0].w] === 1);
+check('8b. new panel at the same address: detected via child 496, fresh widgets',
+  r8b.fault === null && r8b.kept && r8b.log.created.length === 6);
 
 const after = mem.snap();
 const outside = [];
-for (let i = 0; i < 8192; i++) if (after[i] !== b2[i] && (i < 7360 || i >= 7408)) outside.push(i);
-check('9. P writes strictly inside P+7360..7407 (ROM mapped K_ROM)', outside.length === 0);
+for (let i = 0; i < 8192; i++) if (after[i] !== b2[i] && (i < S || i >= S + 60)) outside.push(i);
+check('9. P writes strictly inside P+7360..7419 (ROM mapped K_ROM)', outside.length === 0, outside.slice(0, 4).join());
 
 const pass = results.filter(Boolean).length;
-console.log(`\n${pass}/${results.length} HUD DoF checks passed`);
+console.log(`\n${pass}/${results.length} HUD checks passed`);
 process.exit(pass === results.length ? 0 : 1);

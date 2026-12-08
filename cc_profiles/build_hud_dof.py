@@ -57,6 +57,7 @@ def build():
         "--defsym", "AvToF256=0x605d5d9d",
         "--defsym", "TEXT_SETTER=0x60bf4071",
         "--defsym", "SetVisible=0x60cd8f7c",
+        "--defsym", "SetText8013=0x60bef5d0",
         str(obj), "-o", str(elf)
     ], check=True)
     subprocess.run([str(MN / "mn10300-elf-objcopy.exe"), "-O", "binary", "-j", ".text", str(elf), str(text_bin)], check=True)

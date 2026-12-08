@@ -174,3 +174,20 @@ repaint the item (erase included). Its pieces and ours:
 text never needs erasing) and show the changing digits with image items that select **stock digit images** by list
 index, no renderer at all, provided the firmware has per-character LV digit images (to find in the image table).
 Either way the items are created in the panel's own build (OnCreate slot), as fenykl does.
+
+## 8. Hybrid B: the stock digit widget (2026-12-08)
+
+Panel 10's shutter speed (id 43), aperture (45), exposure compensation (46), time (92) and frames left (93) are
+**class `0x8013`** widgets (vtable `0x60df883c`), a text widget that draws in the factory live-view digit style and
+is redrawn (and erased) by the GUI as values change. Descriptor 24 B, e.g. shutter `0x60eb2c48`: `{0x8013, id,
+rect*, 1, key*, 2, 0, style 0x27, 5}` (aperture: style `0x27`, `4`; time `0x0e`, `8`). **SetText = vtable +0x240,
+`0x60bef5d0`** (a0 widget, a1 UTF-16; compares with the current string at +132 and returns if unchanged). Also
+found: image items (class `0x8003`, vtable `0x60df8abc`): **SetIndex = vtable +0x274, `0x60bf05cb`** (byte +132, below
+the count at +131), list at +136 (16 B per entry, image id at +12), image lookup by id `0x60bc57a3`
+(`*(0x615f553c) + 4 * id`, a RAM table). Stock Panel 10 already uses widget **ID 251** (a `0x8013`), so our IDs move to
+**496–501**.
+
+**Build 6 (hybrid):** per readout a GLabel header ("FD" / "DoF", set once, never changes) and two digit widgets (value,
+unit), stacked at x 100: FD 200 / 232 / 265, DoF 300 / 332 / 365. Values use fenykl's formatting; "inf" and the
+units go to the digit widgets too (whether its font has letters is the open question this test answers). The panel
+invalidate of build 5 is dropped. Emulator 11/11 (six widgets, IDs, layout, texts, dedup, hide, panel recreate).

@@ -37,12 +37,11 @@ def main():
             i = buf.find(head)
             while i >= 0:
                 found = True
-                st = buf[i + 7360:i + 7408]
-                w = struct.unpack_from("<12I", st)
+                w = struct.unpack_from("<15I", buf, i + 7360)
                 print(f"{snap}: P = {HEAP[letter] + i:#x} (file {letter})")
-                print(f"  panel {w[0]:#x}  fd {w[1]:#x}  dof {w[2]:#x}  dist {w[3]:#x}  fl2 {w[4]}  av {w[5]:#x}"
-                      f"  visible {w[6]}")
-                print(f"  dbg[0] {w[8]} = {DBG0.get(w[8], '?')}; GetChild(11) {w[9]:#x}; vtable {w[10]:#x};"
+                print(f"  panel {w[0]:#x}  widgets " + " ".join(f"{x:#x}" for x in w[1:7]) +
+                      f"  dist {w[7]:#x}  fl2 {w[8]}  av {w[9]:#x}  visible {w[10]}")
+                print(f"  dbg[0] {w[12]} = {DBG0.get(w[12], '?')}; current panel {w[13]:#x}; vtable {w[14]:#x};"
                       f" last event code {w[11]:#x}")
                 i = buf.find(head, i + 1)
         if not found:

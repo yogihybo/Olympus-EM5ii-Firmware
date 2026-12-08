@@ -120,7 +120,7 @@ Control**, which turns 12 per-colour saturation values into TruePic's 12-sector 
 - **Checked:** `verify_om_emu.mjs` runs the PEN-F's own selector in the emulator on the unmodified PEN-F 3.1
   image with the same saturation values, and requires the E-M5 II's 12-sector records to match it byte for byte
   (plus the Caduceus hue/lightness), for v4 and v3 looks.
-- **How it reaches users:** the bytes are never shipped. `patch/L6h.json` holds copy instructions, and
+- **How it reaches users:** the bytes are never shipped. `patch/L6i.json` holds copy instructions, and
   `em5ii_patch.py` copies them from the user's own official PEN-F file, which is why the install needs it. A
   clean-room replacement would remove that dependency (see Other Planned Work).
 
@@ -133,6 +133,7 @@ The five free tails above are full, and the flash ladder showed two hard rules f
 The firmware packs its functions back to back (36 B of real padding in boot loads 1–3), and its large zero runs are data tables. The usable space is in the **hidden U_SHELL debug-shell help texts**: each long help string is referenced **only at its start**, by `mov <string>,a0; call 0x60023043` (the firmware's print routine, 3,133 call sites), and nothing points into its body. Shortening the string with an early NUL frees the rest; the only visible effect is a shorter help message in a debug shell that ordinary users never see.
 
 - **Found with a full reference map:** every 32-bit value at every byte offset of the image (both the `0x6…` cached and `0xa…` uncached aliases) plus every hex/decimal immediate and branch target in the disassembly. Strings ≥ 60 B referenced only at their start: **≈ 10.4 KB in load 1, ≈ 12.9 KB in load 2, ≈ 14.1 KB in load 3**.
+- **Also in use (L6i, distance bar):** `aud …` and `movp …` in sec4 (hook body and descriptors, `0x60d94af0` / `0x60dabd78`), `mvr ctrl`, `mvr out` and `mdet …` in sec2 (scale, pixel and RLE code, widget table, label texts and the decimal point); [`notes/29`](../notes/29-hud-focus-dof.md) §13.
 - **Also in use (L6h, screenshot):** six `mvr` / `file` help texts in load 3 (`shot_bmp`, `shot_try`, the img2 overlay code, the label and value-cell copies) and two more `api …` texts in load 2 (`0x603b9ae9`, `0x603b9bf9`) for the setting value lists, which must load with the setting records they serve. The full list is in [`notes/28`](../notes/28-code-caves.md).
 - **In use:** `"avm debug print tools …"` (`0x605f62eb`, 999 B, load 3; printed by `0x60486dbd`) → kept as `"avm\n"`, holds the 7 load-3 stubs. `"api dbghist size <val> …"` (`0x603b9e7c`, 115 B, load 2; printed at `0x602c9edc`) → kept as `"api\n"`, holds the `nr_get` stub (its site is in load 2).
 - **Checked at every build:** `build_and_patch.py` requires the exact stock string bytes and that the print site loads exactly that start; `flash_ladder.py` re-scans the stock image for any pointer into the freed parts (0 found) and that both starts are still referenced.
@@ -164,10 +165,11 @@ Runtime state is strictly **5 bytes** of verified zero-reference uncached `.bss`
 | — | `hls_exit` (`0x603f8158`) | `ap_post`: on the first half-press after `LOOKS.BIN` loads, in Color Creator with the small pool, calls stock `api_rec_Notify_Rec_Mode_Change` once, so the 196 MB pool is in place with no Picture Mode change |
 | 19 | `0x60c198ab` | `fw_val`: the Firmware view's Body value call; appends `" CC"` (`Body 4.1 CC`) |
 | 20 | `hls_exit` (`0x603f8158`) → `0x6064a5d8` | `shot_try` (L6h): a key press on a button set to the new Button Function **Screenshot** (`0x3d1`) writes `SHOTnnnn.BMP` (720 × 480, 24-bit) of the screen: live view (or the menu background), the colour-wheel ring overlay and the three OSD planes, read from the buffers the display driver is showing. Every other event goes on to `ap_post`. Menu entries: the setting value lists, the picker's name/help tables and the 11 button rows point at extended copies ([notes/27](../notes/27-button-function-screenshot.md)) |
+| 21 | `0x60bb43dc` → `0x60d94af0` | `hud_hook` (L6i): the GUI event filter call; after the stock filter, on Panel 10's live-view tick (`0xf001`) and once `LOOKS.BIN` has loaded, draws the focus distance bar: 11 widgets added to Panel 10 (one image item whose 400 × 12 bitmap is built in a `scheap_phyalloc` buffer, the ∞ mark and the decimal point, eight clock-style digit labels), log scale 0.25–30 m, depth of field from focal length and aperture (c = 0.015 mm) ([notes/29](../notes/29-hud-focus-dof.md) §13) |
 
 ### Verification Status
 - **Offline real-ISA MN103 emulation ([`cc_profiles/verify_om_emu.mjs`](../cc_profiles/verify_om_emu.mjs)):** **`134/134 PASS`** using `om-emu` with the entire firmware mapped `K_ROM` (read-only) against unmodified official `LOOKS.BIN` v4 (`v0.36.1`) and v3 (`v0.33a`) — covering loader frames & CRC rejections, 12-sector H/S/L, 3×3 matrices, WB shifts, all 7 base curves, split toning, tone curves, Live View idempotence, EXIF, SCP/Menu & Wheel OSD, all 10 B&W linear-RGB mono presets (`R == G == B` bit-exact), hardware grain combiners 35/36, composable Grain+Bloom/Halation/Clarity combiners 11/12, grain-aware Noise Filter, the gated pool hook in both boot and post-half-press states, and SDRAM-pool / Live View fail-safe guards. The 134 cases include the one-shot pool switch and the playback look name (L6g) (`ap_post`). `verify_stubs.mjs` and `verify_pool_hook.mjs` check the entry stubs (3,072 cases each) and the pool hook (133,128 cases per state) against stock; `verify_fwver.mjs` checks the Firmware screen value (7/7); `verify_plugin.mjs` checks the parked plugin layer (24/24).
-- **Flashed on the camera:** every feature group was then flashed one at a time and passed (flash ladder L3–L6h, section 4). The user patch rebuilds the L6h update byte for byte.
+- **Flashed on the camera:** every feature group was then flashed one at a time and passed (flash ladder L3–L6i, section 4). The user patch rebuilds the L6i update byte for byte.
 - **On-device zero-flash RAM verification (real E-M5 II 4.1):** **100% of Tier 0, Tier 1, and Tier 2 verified live on real hardware** (full log and quantitative JPEG analysis in [`notes/19-caduceus-on-device-verification.md`](../notes/19-caduceus-on-device-verification.md)) — including Wheel OSD, EXIF, B&W Mono (`R == G == B`), Grain-aware NR (`0 / -1 / -2`), Hardware Fine/Film Grain, Red Halation (`CineStill800`), Amber Bloom (`Polaroid`), Clarity (`Atrophy`), and clean Live View across all modes.
 
 ---
@@ -200,10 +202,10 @@ bash cc_profiles/build.sh
 # Flash ladder: verify every step (static + the camera's own updater in om-emu).
 python -I cc_profiles/flash_ladder.py
 # Emit one step's update file (only after a RAM test; see notes/23):
-python -I cc_profiles/flash_ladder.py --emit L6h --i-understand-brick-risk
+python -I cc_profiles/flash_ladder.py --emit L6i --i-understand-brick-risk
 
 # Regenerate the user patch recipe from a camera-tested step (checked byte for byte):
-python -I cc_profiles/make_patch.py --step L6h
+python -I cc_profiles/make_patch.py --step L6i
 
 # Stage zero-flash RAM-only SD test files (PARAMDT/, E118MOD/LOOKS.BIN, 512-B slices),
 # or only the blocks that differ between two ladder steps:
@@ -211,8 +213,8 @@ python cc_profiles/make_ram_test_files.py --looks caduceus-ep7/releases/v0.36.1/
 python cc_profiles/make_ram_test_files.py --delta-base cc_profiles/build/ladder/L6f/block0.decoded.bin   --delta-target cc_profiles/build/ladder/L6g/block0.decoded.bin --enable-last 0x60BD9C4D --out <dir>
 ```
 
-### The user patch (`em5ii_patch.py`, `patch/L6h.json`)
-The recipe holds only this project's bytes (325 edits, 7,758 B), five copy instructions for the
+### The user patch (`em5ii_patch.py`, `patch/L6i.json`)
+The recipe holds only this project's bytes (344 edits, 10,148 B), five copy instructions for the
 1,482 B of E-M5 II menu tables the screenshot build extends (picker names and help, row value cells, two
 setting value lists; copied within the user's own E-M5 II file), and two copy instructions for the
 544 B reused from PEN-F 3.1 (the 12-sector table builder, 504 B with one pointer fixed up, and the
@@ -232,7 +234,7 @@ See [`notes/16b-staged-ram-test-plan.md`](../notes/16b-staged-ram-test-plan.md) 
 
 ## 4. Flash Ladder
 
-The features above were first verified in volatile RAM over Wi-Fi `U_SHELL`, then flashed **one feature group at a time**, following upstream Caduceus's incremental rules. L6h is the current complete build. Full record: [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md).
+The features above were first verified in volatile RAM over Wi-Fi `U_SHELL`, then flashed **one feature group at a time**, following upstream Caduceus's incremental rules. L6i is the current complete build. Full record: [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md).
 
 ### Flash Ladder (main-only SD update, `DCOLYMP/E1184100.BIN` + `OK + Power`)
 Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profiles/flash_ladder.py) before it goes near the camera: region/stock-site audit, byte equality with the RAM-tested image, container round trip, **restore file == official block 0**, the camera's **own updater validator run in om-emu** (accepts; corrupted copies rejected `0x3211` / `0x3202`), static store audit, **boot load-order audit**, and the freed-string audit. It writes an update file only with `--emit Lk --i-understand-brick-risk`.
@@ -252,6 +254,7 @@ Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profile
 | L6f | custom-firmware marker: Setup › Firmware shows `Body 4.1 CC` | **PASS** — marker shown; looks and grain unchanged (6.1) |
 | L6g | playback look name (hooks 9c, 9d) | **PASS** — playback `INFO` shows each photo's own look (colour, B&W, slot 0 → "Color Creator"); SCP and menus still show the live look; Natural and Rec View unchanged. First build patched the wrong table (Rec View's, `0x60f7a57c`); two RAM tests and a probe found the right site |
 | L6h | Screenshot Button Function (hook 20) | **PASS** — RAM test of the exact image, then flashed 2026-12-06: Screenshot in the picker and the button row, BMPs of live view, menus, the Super Control Panel and the colour wheel with its ring |
+| L6i | focus distance bar with depth of field (hook 21) | **PASS** — RAM tests of each build (14 in all, the last of this exact image), then flashed 2026-12-08: bar, labels and depth of field on the LCD and in the EVF, following focus, zoom and aperture |
 | L7 | plugin layer | parked (no visible feature yet; its code would also need to move out of the unloaded gap) |
 
 The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BIN` loads. Since L6e the first half-press in Color Creator makes the same call stock makes on a Picture Mode change, so grain / bloom get their 196 MB pool with no extra step (notes/24). Powering on in another mode and switching to Color Creator later uses the stock switch. Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).
@@ -260,7 +263,7 @@ The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BI
 - **Upstream Control Panel support:** Follow [`cakelesscoder/caduceus-ep7#74`](https://github.com/cakelesscoder/caduceus-ep7/pull/74) so users can select **Olympus E-M5 Mark II** directly in the shared Caduceus Control Panel and export `E118MOD/LOOKS.BIN`.
 - **Drop PEN-F binary build dependency:** Replace the build-time relocated PEN-F 3.1 12-sector table builder (`sec0`) with a clean-room MN103 routine so local builds only require E-M5 II `4.1` stock firmware.
 - **Live-view HUD** (from [atx/fenykl](https://github.com/atx/fenykl), [`notes/25`](../notes/25-backport-candidates.md) §G, §I): readouts on the live-view info screen:
-  - **Focus distance** and **depth of field** (lens record `*(0xa1c00608)+0xC` in mm, focal length `0xa1c1371c`, aperture property `0xA03A`);
+  - **Focus distance** and **depth of field:** done, as the distance bar (L6i, hook 21);
   - **Battery %** (pack voltage at `0xa1bf841c`, A/D channel 4; the camera's own cut-off threshold, the third byte of its level tables at `0x60115194`, gives 0 %; the range above it still to be measured);
   - **Focus meter** (AF contrast evaluation; source not yet traced).
 
@@ -280,6 +283,6 @@ The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BI
 - **`plugin/`** — the test plugin (`test_plugin.s`, `pack.py`, `plugin.ld`, `build.sh`) that `build.sh` uses to check the parked plugin layer.
 - **`tools/`** — reverse-engineering helpers (`mn103_calls.py`, `xref_strings.py`).
 - **`encode/`** — OE firmware container round-trip encoder (requires explicit `--i-understand-brick-risk` to emit any update file).
-- **`notes/`** — Reverse-engineering notes, independent audit ([`notes/18-independent-review.md`](../notes/18-independent-review.md)), live hardware verification results ([`notes/19-caduceus-on-device-verification.md`](../notes/19-caduceus-on-device-verification.md)), upstream Control Panel PR blueprint ([`notes/20-upstream-caduceus-pr.md`](../notes/20-upstream-caduceus-pr.md)), the SD plugin layer ([`notes/22-sd-patch-loader.md`](../notes/22-sd-patch-loader.md)), and the flash ladder with its camera log, boot load order and freed code space ([`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md)), back-port candidates and the screenshot capture ([`notes/25-backport-candidates.md`](../notes/25-backport-candidates.md)), the Button Function screenshot research ([`notes/27-button-function-screenshot.md`](../notes/27-button-function-screenshot.md)), and the list of reclaimable code caves ([`notes/28-code-caves.md`](../notes/28-code-caves.md), from `tools/find_caves.py`).
+- **`notes/`** — Reverse-engineering notes, independent audit ([`notes/18-independent-review.md`](../notes/18-independent-review.md)), live hardware verification results ([`notes/19-caduceus-on-device-verification.md`](../notes/19-caduceus-on-device-verification.md)), upstream Control Panel PR blueprint ([`notes/20-upstream-caduceus-pr.md`](../notes/20-upstream-caduceus-pr.md)), the SD plugin layer ([`notes/22-sd-patch-loader.md`](../notes/22-sd-patch-loader.md)), and the flash ladder with its camera log, boot load order and freed code space ([`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md)), back-port candidates and the screenshot capture ([`notes/25-backport-candidates.md`](../notes/25-backport-candidates.md)), the Button Function screenshot research ([`notes/27-button-function-screenshot.md`](../notes/27-button-function-screenshot.md)), and the list of reclaimable code caves ([`notes/28-code-caves.md`](../notes/28-code-caves.md), from `tools/find_caves.py`), and the GUI reference: screen, panels, widget classes and the image catalogue ([`notes/30-gui-elements.md`](../notes/30-gui-elements.md); image sheets are generated locally by `tools/gui_sheets.py`, never committed).
 - **`archive/legacy-plugin-master` branch** — the earlier runtime-patching prototype (`stub/`, `emulate/`, the colour `plugin/`, `build_all.sh`).
 - **`archive/sd-patch-loader` branch** — where the flash ladder was developed; identical to `main` at the merge (2026-12-05).

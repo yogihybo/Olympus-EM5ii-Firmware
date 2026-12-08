@@ -37,11 +37,11 @@ def main():
             i = buf.find(head)
             while i >= 0:
                 found = True
-                w = struct.unpack_from("<28I", buf, i + 7360)
-                print(f"{snap}: P = {HEAP[letter] + i:#x} (file {letter}), state magic {w[27]:#x}")
-                print(f"  panel {w[0]:#x}  widgets " + " ".join(f"{x:#x}" for x in w[1:10]))
-                print(f"  dist {w[10]:#x}  fl2 {w[11]}  av {w[12]:#x}  visible {w[13]}  last event {w[14]:#x}")
-                print(f"  dbg[0] {w[15]} = {DBG0.get(w[15], '?')}; buffer {w[18]:#x}, flip {w[19]}; x focus {w[20]}, near {w[21]}, far {w[22]}")
+                w = struct.unpack_from("<30I", buf, i + 7360)
+                print(f"{snap}: P = {HEAP[letter] + i:#x} (file {letter}), state magic {w[29]:#x}")
+                print(f"  panel {w[0]:#x}  widgets " + " ".join(f"{x:#x}" for x in w[1:12]))
+                print(f"  dist {w[12]:#x}  fl2 {w[13]}  av {w[14]:#x}  visible {w[15]}  last event {w[16]:#x}")
+                print(f"  dbg[0] {w[17]} = {DBG0.get(w[17], '?')}; buffer {w[20]:#x}, flip {w[21]}; x focus {w[22]}, near {w[23]}, far {w[24]}")
                 i = buf.find(head, i + 1)
         if not found:
             print(f"{snap}: P not found in the snapshot (LOOKS.BIN not loaded, or P outside the dumped ranges)")

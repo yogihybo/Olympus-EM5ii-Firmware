@@ -280,3 +280,13 @@ digits), ∞ 17 × 10 moved 6 px right; emulator 13/13.
 `0x1` (438), `0x27` (Panel 10 shutter / aperture / EV, 33 px), `0x2b` (shutter / aperture / EV in a compact 22-px row),
 `0x0e` (clock), `0x0f` (frames left), `0x1f` (14 px), `0xa`, `0xb`, `0x10`, `0x11`, `0x19`, `0x1d`, `0x21`, `0x22`,
 `0x28`, `0x29`. **Build 11:** labels in `0x2b` (aperture values need "." and "+").
+
+**RAM test 11 (2026-12-08):** `SHOT0061`–`0062`: style `0x2b` has a "." but the user prefers the `0x0e` digits
+("previous font was better ... just need to solve the decimal"), and the bar should be symmetric on the screen.
+**Build 12:** labels back in `0x0e`; "0.5" is three widgets: "0", our dot image and "5". The dot is the bottom dot of
+the clock's ":" (`SHOT0060`: 3 × 3, white centre and edges, grey corners, black outline), drawn as a 5 × 5 fmt 0x03
+record with its ink on the digits' bottom row (`LAB_Y + 17..19`). The bar is 480 px wide (x 120–600, the same 120-px
+margin on both sides of the 720-px screen): scale 0..450, ∞ at 470; 12-px label advance. 11 widgets (IDs 496–506),
+8 KB buffer (two 2112-B bitmaps), state P+7360..7479 ("HUDB" at +116). New data cave: sec2 "mdet debugging tools"
+(`0x6062fded`, 132 B, one reference, unchanged in L6h) holds the label texts and the dot (`.rodata3`, 100 / 125 B).
+Emulator 13/13 (the dot's pixels and placement are checked).

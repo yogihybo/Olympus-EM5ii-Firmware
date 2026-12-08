@@ -167,7 +167,6 @@ hud_update:
 	add	STR_BUF_OFF,a0
 	mov	str_fd_hdr,a1
 	mov	(64,sp),d0                   /* s_mm */
-	clr	d1                           /* is_dof = 0 */
 	call	fmt_dist,[],0
 
 	mov	(4,a2),a0
@@ -225,6 +224,8 @@ hud_update:
 	mov	mdr,d1
 	mov	(84,sp),a1
 	sub	d2,a1
+	cmp	a1,d1                        /* quotient would not fit 32 bits (s near H): far = inf */
+	bcc	.Ldof_inf
 	call	div64_32,[],0
 	mov	(80,sp),d1
 	sub	d1,d0                        /* dof_mm = D_far - D_near */
@@ -237,7 +238,6 @@ hud_update:
 	mov	sp,a0
 	add	STR_BUF_OFF,a0
 	mov	str_dof_hdr,a1
-	mov	1,d1                         /* is_dof = 1 */
 	call	fmt_dist,[],0
 
 	mov	(8,a2),a0
@@ -316,127 +316,94 @@ div64_32:
 	bne	1b
 	retf	[],0
 
-/* fmt_dist(buf=a0, hdr=a1, val_mm=d0, is_dof=d1) */
+/* fmt_dist(buf=a0, hdr=a1, val_mm=d0): fenykl's main_fmt_dist. 0xffffffff -> "inf"; < 100 mm -> "<n>\nmm";
+ * otherwise three significant digits, rounded half up (999.5 carries to the next scale), with the unit from
+ * fmt_tab by decade: cm .1, m .01, m .1, m, km .01, km .1, km, km x10 ("4290\nkm"). */
 fmt_dist:
 	movm	[d2,d3,a2],(sp)
 	add	-4,sp
-	mov	d0,d2                        /* val_mm */
-	mov	d1,d3                        /* is_dof */
-	/* Copy UTF-16 header */
-1:	movhu	(a1),d0
+	mov	d0,d2                        /* v = val_mm */
+1:	movhu	(a1),d0                      /* copy the UTF-16 header */
 	add	2,a1
 	cmp	0,d0
 	beq	2f
 	movhu	d0,(a0)
 	add	2,a0
 	bra	1b
-2:
-	cmp	-1,d2
+2:	cmp	-1,d2
 	bne	3f
-	/* "INF\0" */
-	mov	0x49,d0
-	movhu	d0,(a0)
-	mov	0x4e,d0
-	movhu	d0,(2,a0)
-	mov	0x46,d0
-	movhu	d0,(4,a0)
-	add	6,a0
-	bra	.Lfmt_end
-
+	mov	str_inf,a1
+	bra	.Lfmt_unit
 3:	cmp	100,d2
 	bcc	4f
-	cmp	0,d3
-	beq	4f
-	/* < 100 mm & DoF -> "<val>\nmm" */
 	mov	d2,d0
 	call	append_uint,[],0
 	mov	str_mm,a1
 	bra	.Lfmt_unit
-
-4:	cmp	1000,d2
-	bcc	5f
-	/* 0.1..99.9 cm -> "<val/10>.<val%10>\ncm" */
+4:	mov	1,d3                         /* step = 10^e */
+	mov	0,a2                         /* e */
+5:	clr	d1
+	mov	d1,mdr
 	mov	d2,d0
-	mov	10,d1
-	clr	d2
-	mov	d2,mdr
-	divu	d1,d0
-	mov	mdr,d2
-	call	append_uint,[],0
-	mov	0x2e,d0
-	movhu	d0,(a0)
-	add	2,a0
-	add	0x30,d2
-	movhu	d2,(a0)
-	add	2,a0
-	mov	str_cm,a1
-	bra	.Lfmt_unit
-
-5:	cmp	10000,d2
-	bcc	6f
-	/* 1.00..9.99 m -> cm = (val+5)/10; "<cm/100>.<2digits>\nm" */
-	add	5,d2
-	mov	10,d1
-	clr	d0
-	mov	d0,mdr
-	mov	d2,d0
-	divu	d1,d0                        /* d0 = cm */
+	divu	d3,d0                        /* q = v / step, mdr = r */
+	cmp	1000,d0
+	bcs	6f
+	mov	d3,d1                        /* step *= 10 */
+	asl2	d3
+	add	d1,d3
+	add	d3,d3
+	inc	a2
+	bra	5b
+6:	mov	mdr,d1                       /* round half up */
+	add	d1,d1
+	cmp	d3,d1
+	bcs	7f
+	inc	d0
+	cmp	1000,d0
+	bne	7f
+	mov	100,d0
+	inc	a2
+7:	mov	a2,d1                        /* a2 = &fmt_tab[e] = {unit*, decimals} */
+	asl	3,d1
+	add	fmt_tab,d1
+	mov	d1,a2
+	mov	(4,a2),d3                    /* decimals: 2, 1, 0 or -1 */
 	mov	100,d1
 	clr	d2
 	mov	d2,mdr
-	divu	d1,d0                        /* d0 = m, mdr = frac 00..99 */
-	mov	mdr,d2
-	call	append_uint,[],0
-	mov	0x2e,d0
-	movhu	d0,(a0)
-	add	2,a0
-	mov	10,d1
-	clr	d0
-	mov	d0,mdr
-	mov	d2,d0
-	divu	d1,d0
+	divu	d1,d0                        /* hundreds, mdr = tens and ones */
 	mov	mdr,d2
 	add	0x30,d0
 	movhu	d0,(a0)
-	add	0x30,d2
-	movhu	d2,(2,a0)
-	add	4,a0
-	mov	str_m,a1
-	bra	.Lfmt_unit
-
-6:	cmp	100000,d2
-	bcc	7f
-	/* 10.0..99.9 m -> dm = (val+50)/100 */
-	add	50,d2
-	mov	100,d1
-	clr	d0
-	mov	d0,mdr
-	mov	d2,d0
-	divu	d1,d0
-	mov	10,d1
-	clr	d2
-	mov	d2,mdr
-	divu	d1,d0
-	mov	mdr,d2
-	call	append_uint,[],0
+	add	2,a0
+	cmp	2,d3
+	bne	8f
 	mov	0x2e,d0
 	movhu	d0,(a0)
 	add	2,a0
-	add	0x30,d2
+8:	mov	d2,d0
+	mov	10,d1
+	clr	d2
+	mov	d2,mdr
+	divu	d1,d0                        /* tens, mdr = ones */
+	mov	mdr,d2
+	add	0x30,d0
+	movhu	d0,(a0)
+	add	2,a0
+	cmp	1,d3
+	bne	9f
+	mov	0x2e,d0
+	movhu	d0,(a0)
+	add	2,a0
+9:	add	0x30,d2
 	movhu	d2,(a0)
 	add	2,a0
-	mov	str_m,a1
-	bra	.Lfmt_unit
-
-7:	/* >= 100 m -> whole m */
-	add	500,d2
-	mov	1000,d1
-	clr	d0
-	mov	d0,mdr
-	mov	d2,d0
-	divu	d1,d0
-	call	append_uint,[],0
-	mov	str_m,a1
+	cmp	-1,d3
+	bne	10f
+	mov	0x30,d0
+	movhu	d0,(a0)
+	add	2,a0
+10:	mov	(0,a2),a1
 
 .Lfmt_unit:
 	movhu	(a1),d0
@@ -489,14 +456,28 @@ str_cm:
 	.hword	0x0a, 0x63, 0x6d, 0          /* "\ncm" */
 str_m:
 	.hword	0x0a, 0x6d, 0                /* "\nm" */
+str_km:
+	.hword	0x0a, 0x6b, 0x6d, 0          /* "\nkm" */
+str_inf:
+	.hword	0x69, 0x6e, 0x66, 0          /* "inf" */
+	.balign	4
+fmt_tab:                                     /* by decade above 100 mm: {unit, decimals} */
+	.long	str_cm, 1
+	.long	str_m, 2
+	.long	str_m, 1
+	.long	str_m, 0
+	.long	str_km, 2
+	.long	str_km, 1
+	.long	str_km, 0
+	.long	str_km, -1
 
 	.balign	4
-rect_fd:                                     /* 2 rects, as every stock GLabel on Panel 10 */
-	.hword	84, 198, 96, 82
-	.hword	84, 198, 96, 82
-rect_dof:
-	.hword	84, 282, 96, 82
-	.hword	84, 282, 96, 82
+rect_fd:                                     /* 2 rects, as every stock GLabel on Panel 10; 3 lines x 32 px */
+	.hword	100, 200, 72, 96
+	.hword	100, 200, 72, 96
+rect_dof:                                    /* fenykl: x 100, FD y 233, DoF y 307 (its 2/3-size font) */
+	.hword	100, 300, 72, 96
+	.hword	100, 300, 72, 96
 
 /* GLabel descriptor template cloned from Panel 10 child[124] (0x60eb578c, 92 B) */
 	.balign	4
@@ -506,11 +487,11 @@ desc_fd:
 	.hword	9, 0
 	.long	0x60eafe44
 	.hword	2, 0
-	.long	0                            /* +0x14: 0 as in stock child[124] (was 22 by mistake) */
+	.long	194                          /* +0x14: background 194 = transparent fill (stock LV labels): erases old text */
 	.long	22, 15, 15
 	.byte	0, 0, 0, 0                   /* cap+12 = 0 (left), cap+13 = 0 (top) */
 	.long	0, 0
-	.hword	1, 0, 0xffff, 0, 7, 0, 1, 2  /* font=1, outline=1, line_spacing=2 */
+	.hword	1, 0, 0xffff, 0, 7, 0, 1, 0  /* font=1, outline=1, line_spacing=2 */
 	.long	0, 0, 0
 	.hword	100, 0, 1, 0, 0, 0, 0, 0
 
@@ -521,10 +502,10 @@ desc_dof:
 	.hword	9, 0
 	.long	0x60eafe44
 	.hword	2, 0
-	.long	0                            /* +0x14: 0 as in stock child[124] (was 22 by mistake) */
+	.long	194                          /* +0x14: background 194 = transparent fill (stock LV labels): erases old text */
 	.long	22, 15, 15
 	.byte	0, 0, 0, 0
 	.long	0, 0
-	.hword	1, 0, 0xffff, 0, 7, 0, 1, 2
+	.hword	1, 0, 0xffff, 0, 7, 0, 1, 0
 	.long	0, 0, 0
 	.hword	100, 0, 1, 0, 0, 0, 0, 0

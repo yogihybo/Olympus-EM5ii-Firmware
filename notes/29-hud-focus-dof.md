@@ -114,3 +114,21 @@ still do not draw, switch to fenykl's way (attach during the panel's create via 
 `mov (412,a0),a0`); vtable +540 returns the root container `GScreen + 2080`, which does not list Panel 10, hence
 the 0 in RAM test 2. Its child widgets (150 refs) carry the panel at +0x14 and their stock descriptor pointers
 (`0x60eaf…`). `hud_dof.s` now takes the panel from `GScreen + 412` (vtable check kept); emulator 10/10.
+
+## 5. RAM test 3 (2026-12-08): **shown on the camera**
+
+Build e520618 (panel from `GScreen + 412`). P = `0xa1464ac0`, dbg[0] = 4 (drawn and made visible), panel
+`0x619ce6bc`, labels `0x619f6a7c` / `0x619f6b9c`. Screenshots `SHOT0046`–`0048` (our Screenshot button):
+"FD / 2.15" and "DoF / 70.2" beside ISO on the LCD. The camera went off normally (no crash). Two faults:
+- **Old digits not erased** (new text drawn over the old): descriptor `+0x14` is the label's **background colour**.
+  0 = no background painted. Stock live-view labels 216/217 use **194**, a transparent palette entry (plane 2
+  `(1,1,1,a0)`), so the label clears its rect before drawing. (The first build's 22 is opaque white.)
+- **Layout:** the unit line was cut off (rect 82 px for 3 lines of the 32-px UI font, spacing 2). Every stock
+  GLabel uses font 1 (1,599 descriptors), so fenykl's 2/3-size LV style (stock digit images) is not available to
+  a GLabel; `+0x18` is the text colour (22 white, 25 light grey), not a size.
+
+**Build 4:** background 194, line spacing 0, rects (100, 200, 72, 96) / (100, 300, 72, 96) (fenykl: x 100, FD y 233,
+DoF y 307 with its smaller font), and fenykl's `main_fmt_dist`: "inf"; < 100 mm "<n>\nmm"; otherwise three
+significant digits rounded half up with carry, units cm .1 / m .01 / m .1 / m / km .01 / km .1 / km / km ×10; FD and
+DoF formatted alike. D_far now goes to "inf" when its quotient would not fit 32 bits. Emulator 11/11 (new: descriptor
+values, ten formatting cases from 99 mm to 4290 km).

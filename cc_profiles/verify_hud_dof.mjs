@@ -129,7 +129,7 @@ function runEvent(code, state = {}) {
       const rect = [M.ld16(rp), M.ld16(rp + 2), M.ld16(rp + 4), M.ld16(rp + 6)];
       const w = nextWidget;
       nextWidget += 0x100;
-      log.created.push({ cls, id, rect, w });
+      log.created.push({ cls, id, rect, w, bg: M.ld32((desc + 0x14) >>> 0) >>> 0, spacing: M.ld16((desc + 0x3e) >>> 0) });
       widgetId.set(w, id);
       C.R[A0] = w | 0;
       simRet(0xb0, 24); continue;
@@ -188,8 +188,9 @@ setup(true, { dist: 270 });
 const b2 = mem.snap();
 const r3 = runEvent(0xf001, { dist: 270, fl2: 38, av: 392 });
 const wFd = r3.log.created[0]?.w, wDof = r3.log.created[1]?.w;
+const descOk = r3.log.created.every((c) => c.bg === 194 && c.spacing === 0 && c.rect[0] === 100 && c.rect[3] === 96);
 check('3. macro 270mm @ 19mm f/1.7: creates 2 GLabels (251/252), formats FD=27.0cm DoF=9mm, shows',
-  r3.fault === null && r3.kept && r3.log.created.length === 2 &&
+  descOk && r3.fault === null && r3.kept && r3.log.created.length === 2 &&
   r3.log.created[0].id === 251 && r3.log.created[1].id === 252 &&
   r3.log.texts[wFd] === 'FD\n27.0\ncm' && r3.log.texts[wDof] === 'DoF\n9\nmm' &&
   r3.log.visible[wFd] === 1 && r3.log.visible[wDof] === 1);
@@ -208,8 +209,19 @@ const r6a = runEvent(0xf001, { dist: 5000, fl2: 38, av: 1194 });
 const r6b = runEvent(0xf001, { dist: 0xffffffff, fl2: 38, av: 1194 });
 check('6. hyperfocal (5.00m -> DoF INF) & infinity (FD INF, DoF INF)',
   r6a.fault === null && r6b.fault === null &&
-  r6a.log.texts[wFd] === 'FD\n5.00\nm' && r6a.log.texts[wDof] === 'DoF\nINF' &&
-  r6b.log.texts[wFd] === 'FD\nINF' && r6b.log.texts[wDof] === 'DoF\nINF');
+  r6a.log.texts[wFd] === 'FD\n5.00\nm' && r6a.log.texts[wDof] === 'DoF\ninf' &&
+  r6b.log.texts[wFd] === 'FD\ninf' && r6b.log.texts[wDof] === 'DoF\ninf');
+
+// fenykl's main_fmt_dist: 3 significant digits, half-up rounding with carry, mm / cm / m / km, "inf"
+const fmtCases = [[99, 'FD\n99\nmm'], [250, 'FD\n25.0\ncm'], [999, 'FD\n99.9\ncm'], [1404, 'FD\n1.40\nm'],
+  [9995, 'FD\n10.0\nm'], [12345, 'FD\n12.3\nm'], [450400, 'FD\n450\nm'], [999500, 'FD\n1.00\nkm'],
+  [1234567, 'FD\n1.23\nkm'], [4294967294, 'FD\n4290\nkm']];
+const fmtBad = [];
+for (const [mm, want] of fmtCases) {
+  const r = runEvent(0xf001, { dist: mm, fl2: 38, av: 1194 });
+  if (r.fault || r.log.texts[wFd] !== want) fmtBad.push(`${mm}: ${JSON.stringify(r.log.texts[wFd])} ${r.fault ?? ''}`);
+}
+check('6b. FD formatting as fenykl (99 mm .. 4290 km, rounding and carry)', fmtBad.length === 0, fmtBad.join('; '));
 
 const r7 = runEvent(0xf001, { lensNull: true });
 check('7. no lens attached: hides both widgets via SetVisible(0)',

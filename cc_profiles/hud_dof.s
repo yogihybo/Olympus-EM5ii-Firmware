@@ -623,7 +623,7 @@ inf_record:	.hword	0x0E, INF_W, INF_H, 8
 	.hword	\x, \y, \w, \h, \x, \y, \w, \h
 	.endm
 rect_bar:	RECT BAR_X0, BAR_Y, BW, BAR_H
-rect_inf:	RECT BAR_X0 + INF_X + 6 - INF_W / 2, LAB_Y + 8, INF_W, INF_H
+rect_inf:	RECT BAR_X0 + BW - INF_W / 2, LAB_Y + 8, INF_W, INF_H     /* centred over the bar end (x 600) */
 rect_dot:	RECT BAR_X0 + DOT_X, LAB_Y + DOT_Y, DOT_W, DOT_H   /* on the digits' baseline */
 
 key_zero:	.long	0, 0                        /* one 8-B key record shared by our widgets (stock keys are zeros) */

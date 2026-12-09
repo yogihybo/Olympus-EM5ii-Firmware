@@ -104,6 +104,33 @@ every INFO screen on the LCD and in the EVF; the bar must appear only on the sta
 **Why not in L6i now:** the change is ≈ 30 B and the bar's code area has 3 B free; it would need a
 helper moved to another fragment (`---rec write commands---`, `0x6063dc17`, 121 B) and a reflash.
 
+### Distance bar redesign (with the plugin version; user's choice 2026-12-09: mock-up "G")
+
+Mock-ups were made locally from camera pixels (`firmware/hud_mock/`, not committed) after comparing
+with Fujifilm's MF distance bar. Chosen layout:
+
+```
+  0.1   0.2   0.5    1     2     5     10    ∞
+                                             m
+ [=========[####|####]======================]
+```
+
+- **Labels 0.1, 0.2, 0.5, 1, 2, 5, 10, ∞** (a 1-2-5 series; 3 and 30 are dropped, 0.1 and 0.2 added).
+- **Equal gaps:** the 8 ticks are evenly spaced across the bar (first and last tick 14 px inside its
+  ends; 400-px bar → 53-px steps). Inside each gap the position is log-interpolated between its two
+  labels, so the focus box still moves smoothly. Below 0.1 m clamps to the first tick; the last gap runs
+  from 10 m to 40 m, and beyond that (and `0xffffffff`) sits on the ∞ tick. `pos_of` becomes a small table
+  of tick distances plus the existing 5-bit log table.
+- **Unit:** the camera's own small bold "m" (as in the focal-length readout "20mm"), stacked **under the
+  ∞**, both centred on the last tick inside the bar: ∞ moves up into the label row, the "m" sits just above
+  the bar. The LCD layout stays symmetric (x 160–560) and nothing reaches the EVF icons (x ≈ 575).
+  To check: whether the image table has a single "m" or only the "mm" pair (if only the pair, crop it in
+  the plugin or draw our own "m", as the decimal point).
+- **Decimal points:** "0.1", "0.2" and "0.5" are each "0" + our dot image + a digit, so three dot
+  widgets (one shared record).
+- Depth-of-field maths, colours and the focus box are unchanged; the emulator reference scale changes to
+  the tick table.
+
 ### After
 
 New features (battery %, the focus meter, a Caduceus menu row: notes/25) go into the plugin, and only

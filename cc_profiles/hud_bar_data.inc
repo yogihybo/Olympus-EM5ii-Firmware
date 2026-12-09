@@ -4,24 +4,26 @@
 	.equ	BW, 400
 	.equ	L0, 255
 	.equ	LSPAN, 220
-	.section .rodata
+	.section .rodata4, "a"
 	.balign 4
 log_frac:					/* round(32 * log2(1 + i / 32)) */
 	.byte	0, 1, 3, 4, 5, 7, 8, 9, 10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 22, 23, 24, 25, 26, 27, 27, 28, 29, 30, 31, 31
 	.equ	LAB0A_X, 39	/* "0.5" at 500 mm: bar x 53 */
-	.equ	DOT_X, 51
+	.equ	DOT0_X, 51
 	.equ	LAB0B_X, 56
 	.equ	LAB1_X, 101	/* "1" at 1000 mm: bar x 107 */
-	.equ	LAB2_X, 155	/* "2" at 2000 mm: bar x 161 */
-	.equ	LAB3_X, 185	/* "3" at 3000 mm: bar x 191 */
-	.equ	LAB4_X, 226	/* "5" at 5000 mm: bar x 232 */
-	.equ	LAB5_X, 273	/* "10" at 10000 mm: bar x 285 */
-	.equ	LAB6_X, 358	/* "30" at 30000 mm: bar x 370 */
+	.equ	LAB2A_X, 164	/* "2.5" at 2500 mm: bar x 178 */
+	.equ	DOT2_X, 176
+	.equ	LAB2B_X, 181
+	.equ	LAB3_X, 226	/* "5" at 5000 mm: bar x 232 */
+	.equ	LAB4_X, 273	/* "10" at 10000 mm: bar x 285 */
+	.equ	LAB5_X, 358	/* "30" at 30000 mm: bar x 370 */
+	.section .rodata
 	.equ	INF_W, 17
-	.equ	INF_H, 10
+	.equ	INF_H, 21
 	.balign 8
-inf_bits:					/* fmt 0x03, 132 B */
-	.long	0x03010009
+inf_bits:					/* fmt 0x03, 260 B */
+	.long	0x03010014
 	.long	0x04110c44
 	.long	0x01100011
 	.long	0x04410443
@@ -54,7 +56,39 @@ inf_bits:					/* fmt 0x03, 132 B */
 	.long	0x01044311
 	.long	0xc0300c44
 	.long	0x00000300
-	.equ	INF_SIZE, 132
+	.long	0xc0300c03
+	.long	0x00040000
+	.long	0x84410044
+	.long	0x01084410
+	.long	0x00100c44
+	.long	0x01001010
+	.long	0x01210012
+	.long	0x00084410
+	.long	0xc1310001
+	.long	0x01001104
+	.long	0x44000402
+	.long	0x00444104
+	.long	0x84004441
+	.long	0x01000100
+	.long	0x41110411
+	.long	0x01001110
+	.long	0x44000402
+	.long	0x00444104
+	.long	0x84004441
+	.long	0x01000100
+	.long	0x41110411
+	.long	0x01001110
+	.long	0x44000402
+	.long	0x00444104
+	.long	0x84004441
+	.long	0x01000100
+	.long	0x41110411
+	.long	0x01001110
+	.long	0x44400402
+	.long	0x01044510
+	.long	0x84410445
+	.long	0x00000000
+	.equ	INF_SIZE, 260
 	.section .rodata3, "a"
 	.equ	DOT_W, 5
 	.equ	DOT_H, 5

@@ -16,8 +16,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ushell  # noqa: E402
 
-BLOCKS = [0x6062FC00, 0x6062FE00, 0x6064AC00, 0x6064AE00, 0x60D94A00, 0x60D94C00, 0x60D94E00, 0x60DABC00, 0x60DABE00, 0x60DAC000,
-          0x60BB4200]  # site last
+BLOCKS = [0x605F9600, 0x6062FC00, 0x6062FE00, 0x6063DC00, 0x6064AC00, 0x6064AE00,
+          0x60D94A00, 0x60D94C00, 0x60D94E00, 0x60DABC00, 0x60DABE00, 0x60DAC000, 0x60BB4200]  # site last
 HEAP = [(0xA1400000, 524288), (0xA1480000, 524288), (0xA15D0000, 65536)]
 PHASES = [("ABC", "half-press once (loads the looks), then live view on the LCD: is the distance bar shown? turn the focus ring"),
           ("EFG", "put your eye to the EVF (is it shown there?), then open MENU and go back to live view")]

@@ -81,7 +81,7 @@ function setup(pack, opts = {}) {
   const ramOff = M.DRAM_OFF + 0x1500000;
   M.addRegion({ name: 'ram_c', base: RAM_BASE, size: RAM_SIZE, kind: M.K_RAM, off: ramOff });
   M.addRegion({ name: 'ram_u', base: RAM_BASE + 0x40000000, size: RAM_SIZE, kind: M.K_RAM, off: ramOff });
-  for (const [name, lo, size, off] of [['sec2', 0x60620000, 0x40000, 0x2600000], ['sec2u', 0xa0620000, 0x40000, 0x2600000], ['sec4', 0x60d80000, 0x40000, 0x2640000],
+  for (const [name, lo, size, off] of [['sec2', 0x60620000, 0x40000, 0x2600000], ['sec2u', 0xa0620000, 0x40000, 0x2600000], ['sec2b', 0x605f0000, 0x30000, 0x2800000], ['sec4', 0x60d80000, 0x40000, 0x2640000],
     ['sec4u', 0xa0d80000, 0x40000, 0x2640000], ['gui_vt', 0x60e00000, 0x100000, 0x2700000]]) {
     const c = (lo & 0x1fffffff | 0x60000000) - BASE;
     M.addRegion({ name, base: lo, size, kind: M.K_ROM, off: M.DRAM_OFF + off });
@@ -181,26 +181,28 @@ const b1 = mem.snap();
 const r2a = runEvent(0xf001, { panelId: 3 }), r2b = runEvent(0x9718);
 check('2. other panel or event: fast exit, only the saved event code written',
   r2a.fault === null && r2a.kept && r2a.log.gui === 0 && r2b.fault === null && r2b.kept && r2b.log.gui === 0 &&
-  [...mem.snap()].every((v, i) => v === b1[i] || (i >= S + 64 && i < S + 68)));
+  [...mem.snap()].every((v, i) => v === b1[i] || (i >= S + 68 && i < S + 72)));
 
 setup(true, { dist: 3660 });
 const b2 = mem.snap();
 const r3 = runEvent(0xf001, { dist: 3660, fl2: 38, av: 1194 });
 const W = r3.log.created.map((c) => c.w);
-const labels = ['0', '5', '1', '2', '3', '5', '10', '30'];
-check('3. state zeroed and marked; one 8192-B buffer; 11 widgets (bar, ∞, ".", 8 labels) on Panel 10, IDs 496-506',
-  r3.fault === null && r3.kept && st(116) === 0x42445548 && r3.log.alloc === 1 && r3.log.allocSize === 8192 && st(80) === BUF &&
-  r3.log.created.length === 11 && r3.log.created.every((c, k) => c.id === 496 + k && c.parent === PANEL && st(4 + 4 * k) === c.w) &&
-  r3.log.created[0].cls === 0x8003 && r3.log.created[1].cls === 0x8003 && r3.log.created[2].cls === 0x8003 && r3.log.created.slice(3).every((c) => c.cls === 0x8013),
+const labels = ['0', '5', '1', '2', '5', '5', '10', '30'];   // 0.5, 1, 2.5, 5, 10, 30
+check('3. state zeroed and marked; one 8192-B buffer; 12 widgets (bar, ∞ over m, two ".", 8 labels) on Panel 10, IDs 496-507',
+  r3.fault === null && r3.kept && st(120) === 0x42445548 && r3.log.alloc === 1 && r3.log.allocSize === 8192 && st(84) === BUF &&
+  r3.log.created.length === 12 && r3.log.created.every((c, k) => c.id === 496 + k && c.parent === PANEL && st(4 + 4 * k) === c.w) &&
+  r3.log.created[0].cls === 0x8003 && r3.log.created[1].cls === 0x8003 && r3.log.created[2].cls === 0x8003 && r3.log.created[3].cls === 0x8003 && r3.log.created.slice(4).every((c) => c.cls === 0x8013),
   r3.fault ?? '');
-const dot = r3.log.handles[W[2]]?.img;
-check('3b. labels set once to 0 5 1 2 3 5 10 30; ∞ and "." handles = our static records; "." = colon dot, left of "5"',
-  labels.every((t, k) => r3.log.texts[W[3 + k]] === t) && r3.log.handles[W[1]]?.w === eq('INF_W') && r3.log.handles[W[1]]?.img?.w === eq('INF_W') &&
-  dot?.w === 5 && dot?.h === 5 && dot.px.join() === [17,16,16,16,17, 16,5,4,5,16, 16,4,4,4,16, 16,5,4,5,16, 17,16,16,16,17].join() &&
-  r3.log.created[2].rect[0] + 5 <= r3.log.created[4].rect[0] && r3.log.created[3].rect[0] + 12 <= r3.log.created[2].rect[0] + 1,
+const dot = r3.log.handles[W[2]]?.img, dot2 = r3.log.handles[W[3]]?.img, inf = r3.log.handles[W[1]];
+const cx = (k) => r3.log.created[k].rect[0];
+const dotPx = [17,16,16,16,17, 16,5,4,5,16, 16,4,4,4,16, 16,5,4,5,16, 17,16,16,16,17].join();
+check('3b. labels 0 5 1 2 5 5 10 30 set once (0.5, 1, 2.5, 5, 10, 30); ∞-over-m and both "." = our static records, each "." between its digits',
+  labels.every((t, k) => r3.log.texts[W[4 + k]] === t) && inf?.w === eq('INF_W') && inf?.img?.w === eq('INF_W') && inf?.img?.h === eq('INF_H') &&
+  dot?.px.join() === dotPx && dot2?.px.join() === dotPx && dot.w === 5 && dot.h === 5 &&
+  cx(4) + 12 <= cx(2) + 1 && cx(2) + 5 <= cx(5) && cx(7) + 12 <= cx(3) + 1 && cx(3) + 5 <= cx(8),
   JSON.stringify(dot && { w: dot.w, h: dot.h, px: dot.px.join('') }));
 const e3 = barFor(r3, W[0], 3660, 38, 1280);
-check('3c. 3660 mm @ 19 mm f/5.0: bar bitmap 400x12 pixel-exact; all 11 shown', !e3 && W.every((w) => r3.log.visible[w] === 1) && st(68) === 4, e3);
+check('3c. 3660 mm @ 19 mm f/5.0: bar bitmap 400x12 pixel-exact; all 12 shown', !e3 && W.every((w) => r3.log.visible[w] === 1) && st(72) === 4, e3);
 
 const r4 = runEvent(0xf001, { dist: 3660, fl2: 38, av: 1194 });
 check('4. unchanged: no calls', r4.fault === null && r4.kept && r4.log.gui === 0 && r4.log.alloc === 0);
@@ -225,18 +227,18 @@ const e6 = barErr(r6, W[0], pos(5000), pos(5000), pos(5000));
 check('6b. aperture unknown: focus mark only, no DoF span', !e6, e6);
 
 const r7 = runEvent(0xf001, { lensNull: true });
-check('7. no lens: all 11 hidden', r7.fault === null && r7.kept && W.every((w) => r7.log.visible[w] === 0));
+check('7. no lens: all 12 hidden', r7.fault === null && r7.kept && W.every((w) => r7.log.visible[w] === 0));
 
 const r8 = runEvent(0xf001, { lensNull: false, dist: 1450, fl2: 38, av: 1194, panelPtr: 0x61a90000 });
-const e8 = r8.log.created.length === 11 ? barFor(r8, r8.log.created[0].w, 1450, 38, 1280) : 'not created';
-check('8. new panel elsewhere: 11 fresh widgets, no new buffer, bar drawn', r8.kept && !e8 && r8.log.alloc === 0, e8);
+const e8 = r8.log.created.length === 12 ? barFor(r8, r8.log.created[0].w, 1450, 38, 1280) : 'not created';
+check('8. new panel elsewhere: 12 fresh widgets, no new buffer, bar drawn', r8.kept && !e8 && r8.log.alloc === 0, e8);
 children.clear();
 const r8b = runEvent(0xf001, { dist: 1450, fl2: 38, av: 1194, panelPtr: 0x61a90000 });
-check('8b. new panel at the same address: detected via child 496, fresh widgets', r8b.fault === null && r8b.kept && r8b.log.created.length === 11);
+check('8b. new panel at the same address: detected via child 496, fresh widgets', r8b.fault === null && r8b.kept && r8b.log.created.length === 12);
 
 const after = mem.snap(), outside = [];
-for (let i = 0; i < 8192; i++) if (after[i] !== b2[i] && (i < S || i >= S + 120)) outside.push(i);
-check('9. P writes strictly inside P+7360..7479', outside.length === 0, outside.slice(0, 4).join());
+for (let i = 0; i < 8192; i++) if (after[i] !== b2[i] && (i < S || i >= S + 124)) outside.push(i);
+check('9. P writes strictly inside P+7360..7483', outside.length === 0, outside.slice(0, 4).join());
 
 const pass = results.filter(Boolean).length;
 console.log(`\n${pass}/${results.length} HUD checks passed`);

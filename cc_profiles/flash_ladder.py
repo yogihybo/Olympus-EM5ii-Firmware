@@ -274,7 +274,9 @@ RECLAIM = [(0x605F62EB, 999, 4), (0x603B9E7C, 115, 4),
            (0x6064AD4E, 433, 4), (0x6065703F, 965, 5), (0x603B9AE9, 112, 4), (0x603B9BF9, 111, 4),
            # L6i: build_hud_dof.CAVE1..5 (prefix kept: aud, movp, mvr, mvr, mdet + newline)
            (0x60D94AE8, 989, 4), (0x60DABD72, 916, 5), (0x6064AC1A, 307, 4), (0x6064AF00, 160, 4),
-           (0x6062FDED, 132, 5)]
+           (0x6062FDED, 132, 5),
+           # L6i.1 (distance bar labels "J"): build_hud_dof.CAVE6, CAVE7 (prefix kept: ---rec, sync + newline)
+           (0x6063DC17, 121, 7), (0x605F96A5, 117, 5)]
 # Unaligned matches checked by hand (notes/28 "odd"): bytes that only look like pointers into a freed part.
 RECLAIM_ODD_OK = {
     0x607661B2: "code: cd 72 65 a0 48 = call (pc+0x6572),[a0],0x48",

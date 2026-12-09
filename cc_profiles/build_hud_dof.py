@@ -40,6 +40,16 @@ CAVE5_STR, CAVE5_LEN = 0x6062FDED, 132
 CAVE5_KEEP = b"mdet\n\0"
 CAVE5_RO = 0x6062FDF4
 
+# sec2 cave 6: "---rec write commands---" (121 B): log table, small shared records, div64_32 (.rodata4)
+CAVE6_STR, CAVE6_LEN = 0x6063DC17, 121
+CAVE6_KEEP = b"---rec\n\0"
+CAVE6_RO = 0x6063DC20
+
+# sec2 cave 7: "sync upd osdm ..." (117 B): the second decimal point's widget descriptor (.rodata5)
+CAVE7_STR, CAVE7_LEN = 0x605F96A5, 117
+CAVE7_KEEP = b"sync\n\0"
+CAVE7_RO = 0x605F96AC
+
 SITE = 0x60BB43DC
 SITE_STOCK = bytes.fromhex("ddf57d1300b0a8")      # call 0x60cec1d1,[d2,a2,a3],168
 
@@ -55,6 +65,8 @@ def build():
     t2_bin = BUILD / "hud_text2.bin"
     r2_bin = BUILD / "hud_ro2.bin"
     r3_bin = BUILD / "hud_ro3.bin"
+    r4_bin = BUILD / "hud_ro4.bin"
+    r5_bin = BUILD / "hud_ro5.bin"
 
     subprocess.run([str(MN / "mn10300-elf-as.exe"), "-I", str(HERE), str(arch_s), "-o", str(obj)], check=True)
     subprocess.run([
@@ -64,6 +76,8 @@ def build():
         "--section-start", f".text2={CAVE3_TEXT:#x}",
         "--section-start", f".rodata2={CAVE4_RO:#x}",
         "--section-start", f".rodata3={CAVE5_RO:#x}",
+        "--section-start", f".rodata4={CAVE6_RO:#x}",
+        "--section-start", f".rodata5={CAVE7_RO:#x}",
         "-e", "hud_hook",
         "--defsym", "BSS_PACK_PTR=0xa1c18afc",
         "--defsym", "EVENT_FILTER=0x60cec1d1",
@@ -94,12 +108,20 @@ def build():
     subprocess.run([str(MN / "mn10300-elf-objcopy.exe"), "-O", "binary", "-j", ".text2", str(elf), str(t2_bin)], check=True)
     subprocess.run([str(MN / "mn10300-elf-objcopy.exe"), "-O", "binary", "-j", ".rodata2", str(elf), str(r2_bin)], check=True)
     subprocess.run([str(MN / "mn10300-elf-objcopy.exe"), "-O", "binary", "-j", ".rodata3", str(elf), str(r3_bin)], check=True)
+    subprocess.run([str(MN / "mn10300-elf-objcopy.exe"), "-O", "binary", "-j", ".rodata4", str(elf), str(r4_bin)], check=True)
+    subprocess.run([str(MN / "mn10300-elf-objcopy.exe"), "-O", "binary", "-j", ".rodata5", str(elf), str(r5_bin)], check=True)
 
     tb = text_bin.read_bytes()
     rb = ro_bin.read_bytes()
     t2 = t2_bin.read_bytes()
     r2 = r2_bin.read_bytes()
     r3 = r3_bin.read_bytes()
+    r4 = r4_bin.read_bytes()
+    r5 = r5_bin.read_bytes()
+    for name, data, st, ln, ro in ((".rodata4", r4, CAVE6_STR, CAVE6_LEN, CAVE6_RO), (".rodata5", r5, CAVE7_STR, CAVE7_LEN, CAVE7_RO)):
+        room = st + ln - ro
+        print(f"{name}: {len(data):3d} B @ {ro:#x} (room {room} B)")
+        assert len(data) <= room, f"{name} overflow: {len(data)} > {room}"
     room5 = CAVE5_STR + CAVE5_LEN - CAVE5_RO
     print(f".rodata3: {len(r3):3d} B @ {CAVE5_RO:#x} (room {room5} B)")
     assert len(r3) <= room5, f".rodata3 overflow: {len(r3)} > {room5}"
@@ -130,6 +152,10 @@ def build():
     assert stock[o(CAVE4_STR):o(CAVE4_STR)+7] == b"mvr out" and stock.count(CAVE4_STR.to_bytes(4, "little")) == 1
     assert base[o(CAVE5_STR):o(CAVE5_STR)+CAVE5_LEN+1] == stock[o(CAVE5_STR):o(CAVE5_STR)+CAVE5_LEN+1]
     assert stock[o(CAVE5_STR):o(CAVE5_STR)+20] == b"mdet debugging tools" and stock.count(CAVE5_STR.to_bytes(4, "little")) == 1
+    assert base[o(CAVE6_STR):o(CAVE6_STR)+CAVE6_LEN+1] == stock[o(CAVE6_STR):o(CAVE6_STR)+CAVE6_LEN+1]
+    assert stock[o(CAVE6_STR):o(CAVE6_STR)+24] == b"---rec write commands---" and stock.count(CAVE6_STR.to_bytes(4, "little")) == 1
+    assert base[o(CAVE7_STR):o(CAVE7_STR)+CAVE7_LEN+1] == stock[o(CAVE7_STR):o(CAVE7_STR)+CAVE7_LEN+1]
+    assert stock[o(CAVE7_STR):o(CAVE7_STR)+13] == b"sync upd osdm" and stock.count(CAVE7_STR.to_bytes(4, "little")) == 1
     assert base[o(SITE):o(SITE)+7] == SITE_STOCK == stock[o(SITE):o(SITE)+7]
 
     tgt = bytearray(base)
@@ -143,6 +169,10 @@ def build():
     tgt[o(CAVE4_RO):o(CAVE4_RO)+len(r2)] = r2
     tgt[o(CAVE5_STR):o(CAVE5_STR)+len(CAVE5_KEEP)] = CAVE5_KEEP
     tgt[o(CAVE5_RO):o(CAVE5_RO)+len(r3)] = r3
+    tgt[o(CAVE6_STR):o(CAVE6_STR)+len(CAVE6_KEEP)] = CAVE6_KEEP
+    tgt[o(CAVE6_RO):o(CAVE6_RO)+len(r4)] = r4
+    tgt[o(CAVE7_STR):o(CAVE7_STR)+len(CAVE7_KEEP)] = CAVE7_KEEP
+    tgt[o(CAVE7_RO):o(CAVE7_RO)+len(r5)] = r5
     tgt[o(SITE):o(SITE)+7] = bytes([0xDC]) + ((CAVE1_TEXT - SITE) & 0xFFFFFFFF).to_bytes(4, "little") + b"\xcb\xcb"
 
     diff = [i for i in range(len(base)) if base[i] != tgt[i]]
@@ -152,6 +182,8 @@ def build():
         (o(CAVE3_STR), o(CAVE3_STR) + CAVE3_LEN),
         (o(CAVE4_STR), o(CAVE4_STR) + CAVE4_LEN),
         (o(CAVE5_STR), o(CAVE5_STR) + CAVE5_LEN),
+        (o(CAVE6_STR), o(CAVE6_STR) + CAVE6_LEN),
+        (o(CAVE7_STR), o(CAVE7_STR) + CAVE7_LEN),
         (o(SITE), o(SITE) + 7),
     ]
     assert all(any(lo <= i < hi for lo, hi in allowed) for i in diff)

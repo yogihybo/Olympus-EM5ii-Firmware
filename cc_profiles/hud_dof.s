@@ -2,22 +2,24 @@
  * hud_dof.s — Live-view focus distance bar with depth of field (E-M5 II fw 4.1), notes/29 §13.
  * (The earlier text HUD is kept as tag hud-text-build8.)
  *
- *        0.5    1     2   3    5     10          30   ∞        <- labels: factory clock digits, our "." and ∞
- *   [====|=====|=====|===|=====[#####|#####]=====|====|===]    <- bar: one image item, bitmap built here
- *                                   ^ focus (white), [###] depth of field (blue)
+ *        0.5      1        2.5      5       10            30   ∞        <- labels: factory clock digits, our "."
+ *                                                               m        <- and our ∞ over "m" (one image)
+ *   [====|=====|=====[#####|#####]======|=======|===========|====]    <- bar: one image item, bitmap built here
+ *                           ^ focus (white box), [###] depth of field (blue)
  * Scale: x = (32 log2(s mm) - L0) * SPAN / LSPAN (0.25 m .. 30 m), infinity at INF_X (tools/make_hud_bar_data.py).
  * The bar bitmap (fmt 0x03 RLE, 400 x 12, x 160..560) is written into one of two buffers in a scheap_phyalloc
  * block and given to the image item with its SetHandle (0x60bf0827); alternating buffers make every change a new
- * handle. No card file. The ∞ mark and the "." of 0.5 are our own drawings (cc_profiles/hud_bar_data.inc).
+ * handle. No card file. The ∞ over "m" and the two "." are our own drawings (cc_profiles/hud_bar_data.inc).
  *
  * Hook site: 0x60bb43dc (`call 0x60cec1d1,[d2,a2,a3],168`) -> `jmp hud_hook` + 2 nops.
  * Code: sec4 "aud ..." (.text, 0x60d94af0) and sec2 "mvr ctrl ..." (.text2, 0x6064ac20); data: sec4 "movp trace"
- * (.rodata, 0x60dabd78), sec2 "mvr out" (.rodata2, 0x6064af08) and sec2 "mdet ..." (.rodata3, 0x6062fdf4).
+ * (.rodata, 0x60dabd78), sec2 "mvr out" (.rodata2, 0x6064af08), "mdet ..." (.rodata3, 0x6062fdf4),
+ * "---rec write commands---" (.rodata4, 0x6063dc20) and "sync upd osdm ..." (.rodata5, 0x605f96ac).
  *
- * State in P = *(BSS_PACK_PTR) at P + 7360..7479, zeroed once per boot (P is not cleared), marked "HUDB" at +116:
- *   +0 panel, +4 w[11] (bar, ∞, ".", 8 labels), +48 dist, +52 fl2, +56 av, +60 vis, +64 event code (saved before
- *   the filter), +68 dbg[0] (1 reached, 2 panel found, 4 drawn), +72 current panel, +76 its vtable, +80 buffer B,
- *   +84 flip, +88 x focus, +92 x near, +96 x far, +100 RLE writer {+100 lo, ...} (see S_* below)
+ * State in P = *(BSS_PACK_PTR) at P + 7360..7483, zeroed once per boot (P is not cleared), marked "HUDB" at +120:
+ *   +0 panel, +4 w[12] (bar, ∞ over m, two ".", 8 labels), +52 dist, +56 fl2, +60 av, +64 vis, +68 event code
+ *   (saved before the filter), +72 dbg[0] (1 reached, 2 panel found, 4 drawn), +76 current panel, +80 its vtable,
+ *   +84 buffer B, +88 flip, +92 x focus, +96 x near, +100 x far, +104 RLE writer {+104 lo, ...} (see S_* below)
  * Buffer B (8192 B): +0 / +20 records A / B, +40 / +44 handle words, +64 / +2176 bitmaps A / B (2112 B each).
  */
 	.include "hud_bar_data.inc"
@@ -25,32 +27,32 @@
 	.equ	HUD_OFF,        7360
 	.equ	S_PANEL,        0
 	.equ	S_W,            4
-	.equ	S_DIST,         48
-	.equ	S_FL2,          52
-	.equ	S_AV,           56
-	.equ	S_VIS,          60
-	.equ	S_EVT,          64
-	.equ	S_DBG0,         68
-	.equ	S_DBG1,         72
-	.equ	S_DBG2,         76
-	.equ	S_BUF,          80
-	.equ	S_FLIP,         84
-	.equ	S_XF,           88
-	.equ	S_XN,           92
-	.equ	S_XR,           96
-	.equ	S_LO,           100
-	.equ	S_HI,           104
-	.equ	S_K,            108
-	.equ	S_PTR,          112
-	.equ	S_MAGIC,        116
+	.equ	S_DIST,         52
+	.equ	S_FL2,          56
+	.equ	S_AV,           60
+	.equ	S_VIS,          64
+	.equ	S_EVT,          68
+	.equ	S_DBG0,         72
+	.equ	S_DBG1,         76
+	.equ	S_DBG2,         80
+	.equ	S_BUF,          84
+	.equ	S_FLIP,         88
+	.equ	S_XF,           92
+	.equ	S_XN,           96
+	.equ	S_XR,           100
+	.equ	S_LO,           104
+	.equ	S_HI,           108
+	.equ	S_K,            112
+	.equ	S_PTR,          116
+	.equ	S_MAGIC,        120
 	.equ	STATE_MAGIC,    0x42445548           /* "HUDB" */
-	.equ	NW,             11
+	.equ	NW,             12
 	.equ	BAR_H,          12
 	.equ	BAR_HDR,        ((BAR_H - 1) | ((BW - 1) << 12) | (0x03 << 24))  /* GAS: - binds looser than | and << */
 	.equ	BUF_SIZE,       8192
 	.equ	BITS_A,         64
 	.equ	BITS_STRIDE,    2112                 /* >= 4 + 8 * ceil(12 rows * (BW / 4 + 8) / 6) = 2052 */
-	.equ	ID_BAR,         496                  /* our IDs 496..506: stock Panel 10 uses up to 251 */
+	.equ	ID_BAR,         496                  /* our IDs 496..507: stock Panel 10 uses up to 251 */
 	.equ	PANEL10_ID,     10
 	.equ	PANEL10_VTABLE, 0x60eb5ba0
 	.equ	EVT_LV_TICK,    0xf001
@@ -601,8 +603,8 @@ emit:
 	mov	d0,(S_K,a2)
 	retf	[],0
 
-	.section .rodata
-/* div64_32 (code, kept in the data cave: the code caves are full): unsigned (d1:d0) / a1 -> q = d0, r = d1 (needs d1 < a1); clobbers d2, d3 */
+	.section .rodata4, "a"
+/* div64_32 (code, kept in a data cave: the code caves are full): unsigned (d1:d0) / a1 -> q = d0, r = d1 (needs d1 < a1); clobbers d2, d3 */
 div64_32:
 	mov	32,d3
 1:	add	d0,d0
@@ -620,6 +622,11 @@ div64_32:
 inf_handle:	.long	inf_record
 inf_record:	.hword	0x0E, INF_W, INF_H, 8
 	.long	0, INF_SIZE, inf_bits + 0x40000000   /* uncached alias, as the stock records */
+key_zero:	.long	0, 0                        /* one 8-B key record shared by our widgets (stock keys are zeros) */
+extra:		.long	0, 0xffff0000
+list_one:	.hword	0xffff, 0, 7, 0, 7, 0, 1147, 0       /* one entry; our handle replaces the image */
+
+	.section .rodata
 
 /* Layout on Panel 10 (640 x 480): bar at x 160..560, y 398, labels above it (22-px factory digits) */
 	.equ	BAR_X0, 160
@@ -630,12 +637,8 @@ inf_record:	.hword	0x0E, INF_W, INF_H, 8
 	.hword	\x, \y, \w, \h, \x, \y, \w, \h
 	.endm
 rect_bar:	RECT BAR_X0, BAR_Y, BW, BAR_H
-rect_inf:	RECT BAR_X0 + BW - INF_W / 2, LAB_Y + 8, INF_W, INF_H     /* centred over the bar end (x 560) */
-rect_dot:	RECT BAR_X0 + DOT_X, LAB_Y + DOT_Y, DOT_W, DOT_H   /* on the digits' baseline */
-
-key_zero:	.long	0, 0                        /* one 8-B key record shared by our widgets (stock keys are zeros) */
-extra:		.long	0, 0xffff0000
-list_one:	.hword	0xffff, 0, 7, 0, 7, 0, 1147, 0       /* one entry; our handle replaces the image */
+rect_inf:	RECT BAR_X0 + BW - INF_W / 2, LAB_Y + 1, INF_W, INF_H     /* ∞ over "m", centred over the bar end (x 560) */
+rect_dot:	RECT BAR_X0 + DOT0_X, LAB_Y + DOT_Y, DOT_W, DOT_H  /* "0.5", on the digits' baseline */
 
 /* digit widget (24 B), from the stock readouts (shutter id 43; style 0x0e as the clock, id 92): label k at LABk_X */
 	.macro	DIGITS id, x, key
@@ -666,21 +669,27 @@ desc_inf:	IMAGE 497, rect_inf, key_zero
 	.balign	4
 desc_dot:	IMAGE 498, rect_dot, key_zero
 	.balign	4
-desc_l0a:	DIGITS 499, LAB0A_X, key_zero
+desc_l0a:	DIGITS 500, LAB0A_X, key_zero
 	.balign	4
-desc_l0b:	DIGITS 500, LAB0B_X, key_zero
+desc_l0b:	DIGITS 501, LAB0B_X, key_zero
 	.balign	4
-desc_l1:	DIGITS 501, LAB1_X, key_zero
+desc_l1:	DIGITS 502, LAB1_X, key_zero
 	.balign	4
-desc_l2:	DIGITS 502, LAB2_X, key_zero
+desc_l2a:	DIGITS 503, LAB2A_X, key_zero
 	.balign	4
-desc_l3:	DIGITS 503, LAB3_X, key_zero
+desc_l2b:	DIGITS 504, LAB2B_X, key_zero
 	.balign	4
-desc_l4:	DIGITS 504, LAB4_X, key_zero
+desc_l3:	DIGITS 505, LAB3_X, key_zero
 	.balign	4
-desc_l5:	DIGITS 505, LAB5_X, key_zero
+desc_l4:	DIGITS 506, LAB4_X, key_zero
 	.balign	4
-desc_l6:	DIGITS 506, LAB6_X, key_zero
+desc_l5:	DIGITS 507, LAB5_X, key_zero
+
+/* sec2 cave 7 ("sync upd osdm ..."): the decimal point of "2.5" */
+	.section .rodata5, "a"
+	.balign	4
+desc_dot2:	IMAGE 499, rect_dot2, key_zero
+rect_dot2:	RECT BAR_X0 + DOT2_X, LAB_Y + DOT_Y, DOT_W, DOT_H
 
 	.section .rodata2, "a"
 	.balign	4
@@ -689,14 +698,15 @@ hud_items:
 	.long	desc_bar, 0, 0
 	.long	desc_inf, 1, inf_handle
 	.long	desc_dot, 1, dot_handle
+	.long	desc_dot2, 1, dot_handle
 	.long	desc_l0a, 2, t_0
 	.long	desc_l0b, 2, t_5
 	.long	desc_l1, 2, t_1
-	.long	desc_l2, 2, t_2
-	.long	desc_l3, 2, t_3
-	.long	desc_l4, 2, t_5
-	.long	desc_l5, 2, t_10
-	.long	desc_l6, 2, t_30
+	.long	desc_l2a, 2, t_2
+	.long	desc_l2b, 2, t_5
+	.long	desc_l3, 2, t_5
+	.long	desc_l4, 2, t_10
+	.long	desc_l5, 2, t_30
 
 
 /* sec2 cave 5 ("mdet debugging tools"): label texts and the decimal point (dot_bits from hud_bar_data.inc) */
@@ -708,7 +718,6 @@ dot_record:	.hword	0x0E, DOT_W, DOT_H, 8
 t_0:	.hword	0x30, 0
 t_1:	.hword	0x31, 0
 t_2:	.hword	0x32, 0
-t_3:	.hword	0x33, 0
 t_5:	.hword	0x35, 0
 t_10:	.hword	0x31, 0x30, 0
 t_30:	.hword	0x33, 0x30, 0

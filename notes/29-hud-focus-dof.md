@@ -314,3 +314,13 @@ the box reads clearly over the blue span. `SHOT0080` (EVF): "30" and ∞ now end
 **Known issue (flashed L6i, 2026-12-08):** the INFO display-mode toggles do not hide or show the bar; it stays
 visible whenever there is lens data. Fix planned with the plugin work: follow a stock readout's IsVisible
 (vtable +80), see [notes/31](31-plugin-roadmap.md).
+
+**L6i1, labels "J" (2026-12-09).** Mock-ups compared the current scale, a 0.1 m start, Fuji-style equal gaps and
+unit placements; chosen for now (no new code): the same log scale with **2.5 replacing 2 and 3**, and **∞ with "m"
+under it**, centred over the bar end. The firmware has "m" only inside its "mm" image (ID 3525, focal-length
+readout), so the "m" is our own drawing in the same style, combined with our ∞ into one 17 × 21 image. 12 widgets
+(a second decimal point); data only, in two more help texts (`.rodata4` `---rec write commands---`, `.rodata5`
+`sync upd osdm`); state P+7360..7483. Emulator 13/13. RAM test 15 (P = `0xa149ce40`, `SHOT0081` LCD, `SHOT0082`
+EVF): labels and unit as designed, clear of the EVF icons. Flashed 2026-12-09 as ladder step L6i1: PASS (user:
+perfect; with focus peaking it works very well). The equal-gap 1-2-5 design ("G") stays the plan for the plugin
+version (notes/31).

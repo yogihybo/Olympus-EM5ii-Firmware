@@ -105,11 +105,13 @@ No executable code is loaded from the SD card in the flashed build and no instru
 | `sec2` (`file` help text) | `0x6065703f..0x60657404` | `501 / 965 B` | Screenshot menu data: Button Function row value cells copy (41 entries) |
 | `sec1` (`api init prm` text) | `0x603b9ae9..0x603b9b59` | `69 / 112 B` | Screenshot menu data: L-Fn setting value list (31 entries; must load with the setting records) |
 | `sec1` (`api dbglvl func` text) | `0x603b9bf9..0x603b9c68` | `67 / 111 B` | Screenshot menu data: button setting value list (30 entries) |
-| `sec4` (`aud` text, `.text`) | `0x60d94af0..0x60d94ec2` | `978 / 981 B` | Distance bar (L6i): `hud_hook`, `hud_update`, widget creation, buffers, `render` ([Live-View Focus Distance Bar](#live-view-focus-distance-bar-l6i)) |
-| `sec4` (`movp` text, `.rodata`) | `0x60dabd78..0x60dac0e8` | `880 / 910 B` | Distance bar: widget descriptors and rects, ∞ record and bitmap, `log_frac`, `div64_32` |
+| `sec4` (`aud` text, `.text`) | `0x60d94af0..0x60d94ec2` | `978 / 981 B` | Distance bar (L6i, L6i1): `hud_hook`, `hud_update`, widget creation, buffers, `render` ([Live-View Focus Distance Bar](#live-view-focus-distance-bar-l6i1)) |
+| `sec4` (`movp` text, `.rodata`) | `0x60dabd78..0x60dac0f8` | `896 / 910 B` | Distance bar: widget descriptors and rects, the ∞-over-m bitmap |
 | `sec2` (`mvr ctrl` text, `.text2`) | `0x6064ac20..0x6064ad3c` | `292 / 301 B` | Distance bar: `pos_of` (log scale), `colour` (pixel), `emit` (RLE writer) |
-| `sec2` (`mvr out` text, `.rodata2`) | `0x6064af08..0x6064af8c` | `132 / 152 B` | Distance bar: widget table (11 entries) |
-| `sec2` (`mdet` text, `.rodata3`) | `0x6062fdf4..0x6062fe58` | `100 / 125 B` | Distance bar: label texts, decimal-point record and bitmap |
+| `sec2` (`mvr out` text, `.rodata2`) | `0x6064af08..0x6064af98` | `144 / 152 B` | Distance bar: widget table (12 entries) |
+| `sec2` (`mdet` text, `.rodata3`) | `0x6062fdf4..0x6062fe50` | `92 / 125 B` | Distance bar: label texts, decimal-point record and bitmap |
+| `sec2` (`---rec write commands---` text, `.rodata4`) | `0x6063dc20..0x6063dc90` | `112 / 112 B` | Distance bar (L6i1): log table, ∞ record, shared key / list records, `div64_32` |
+| `sec2` (`sync upd osdm` text, `.rodata5`) | `0x605f96ac..0x605f9714` | `104 / 110 B` | Distance bar (L6i1): the second decimal point's widget descriptor |
 
 ### PEN-F Colour Engine Back-port
 
@@ -134,21 +136,21 @@ Control**, which turns 12 per-colour saturation values into TruePic's 12-sector 
 - **Checked:** `verify_om_emu.mjs` runs the PEN-F's own selector in the emulator on the unmodified PEN-F 3.1
   image with the same saturation values, and requires the E-M5 II's 12-sector records to match it byte for byte
   (plus the Caduceus hue/lightness), for v4 and v3 looks.
-- **How it reaches users:** the bytes are never shipped. `patch/L6i.json` holds copy instructions, and
+- **How it reaches users:** the bytes are never shipped. `patch/L6i1.json` holds copy instructions, and
   `em5ii_patch.py` copies them from the user's own official PEN-F file, which is why the install needs it. A
   clean-room replacement would remove that dependency (see Other Planned Work).
 
-### Live-View Focus Distance Bar (L6i)
+### Live-View Focus Distance Bar (L6i1)
 
 A distance scale on the live-view info screen (Panel 10), above the shutter speed and aperture, on the LCD and in
-the EVF: **0.5, 1, 2, 3, 5, 10, 30 m and ∞**, a **white focus box** at the lens's focus distance and a **blue span**
+the EVF: **0.5, 1, 2.5, 5, 10, 30 m and ∞ with "m" under it**, a **white focus box** at the lens's focus distance and a **blue span**
 for the depth of field. It appears on the first live-view tick after `LOOKS.BIN` loads (the first half-press) and
 hides when there is no lens data. Full record: [`notes/29`](../notes/29-hud-focus-dof.md) §12–13.
 
 **Where it runs.** Hook 21: the GUI event filter call at `0x60bb43dc` jumps to `hud_hook` (`0x60d94af0`). It saves
 the event code, runs the stock filter, and only on Panel 10's live-view tick (`0xf001`) with the `LOOKS.BIN` pack
 pointer set calls `hud_update`. Before `LOOKS.BIN` loads every event costs one pointer test. State lives in the
-`LOOKS.BIN` heap block at `P + 7360..7479` (zeroed once per boot, marked `"HUDB"`), never in the firmware image.
+`LOOKS.BIN` heap block at `P + 7360..7483` (zeroed once per boot, marked `"HUDB"`), never in the firmware image.
 
 **Inputs** (read on each tick; the bar is redrawn only when one changes):
 
@@ -170,7 +172,7 @@ of the next 5 bits (`log_frac`); L0 = L(250 mm), LSPAN = L(30 m) − L0; clamped
 [`tools/make_hud_bar_data.py`](../tools/make_hud_bar_data.py) generates the constants, the label positions (with
 the same integer function) and our own ∞ and decimal-point images into `cc_profiles/hud_bar_data.inc`.
 
-**Drawing.** On the first tick `hud_update` adds 11 widgets to Panel 10 (IDs 496–506; stock IDs go up to 251) with
+**Drawing.** On the first tick `hud_update` adds 12 widgets to Panel 10 (IDs 496–507; stock IDs go up to 251) with
 the stock `CreateInstance` / `AddChild` / `OnCreate`:
 
 - **the bar:** one image item (class `0x8003`). Its 400 × 12 bitmap (fmt `0x03` RLE, the factory image format) is
@@ -179,26 +181,29 @@ the stock `CreateInstance` / `AddChild` / `OnCreate`:
   Rows: track (palette 17) with black edges (16), the depth-of-field span in blue (51), and the focus box: 4 px of
   white (4) over rows 3–8 with black sides, closed by the track's edge rows (the style of the firmware's exposure
   pointer box, image 1089);
-- **∞ and the "." of 0.5:** image items with our own static records;
-- **8 labels:** digit widgets (class `0x8013`, style `0x0e`, the clock's digits, which have no "."; 0.5 is "0", the
-  dot image and "5").
+- **∞ with "m" under it, and the two decimal points:** image items with our own static records (one 17 × 21
+  ∞-over-m image; the firmware has "m" only inside its "mm" image, ID 3525);
+- **8 labels:** digit widgets (class `0x8013`, style `0x0e`, the clock's digits, which have no "."; 0.5 and 2.5
+  are each a digit, the dot image and "5"). 2.5 replaced the crowded 2 and 3 in L6i1.
 
 If Panel 10 is rebuilt (menu, playback) the widgets are created again: the check is whether child 496 is still
 ours. **Layout:** bar x 160–560, y 398; labels at y 374. x 160–560 is 120 px in from both edges of the LCD's live
 image (x 40–680); in the EVF the image is full width and the right-hand icons come in to x ≈ 575, which the
 bar's labels and ∞ clear (end at x 569).
 
-**Code space.** Five reclaimed help texts (each keeps its short prefix): sec4 `aud` (`.text`, 978 / 981 B) and
-`movp` (`.rodata`: descriptors, records, `div64_32`; 880 / 910 B), sec2 `mvr ctrl` (`.text2`: scale, pixel colour,
-RLE writer; 292 / 301 B), `mvr out` (`.rodata2`: widget table; 132 / 152 B) and `mdet` (`.rodata3`: label texts,
-decimal point; 100 / 125 B). This is nearly all the space left, which is why the next features move to
+**Code space.** Seven reclaimed help texts (each keeps its short prefix): sec4 `aud` (`.text`, 978 / 981 B) and
+`movp` (`.rodata`: descriptors, the ∞-over-m bitmap; 896 / 910 B), sec2 `mvr ctrl` (`.text2`: scale, pixel colour,
+RLE writer; 292 / 301 B), `mvr out` (`.rodata2`: widget table; 144 / 152 B), `mdet` (`.rodata3`: label texts,
+decimal point; 92 / 125 B), `---rec write commands---` (`.rodata4`: log table, shared records, `div64_32`;
+112 / 112 B) and `sync upd osdm` (`.rodata5`: the second decimal point; 104 / 110 B). This is nearly all the space left, which is why the next features move to
 `PLUGIN.BIN` ([`notes/31`](../notes/31-plugin-roadmap.md)).
 
 **Verified.** [`verify_hud_dof.mjs`](../cc_profiles/verify_hud_dof.mjs) (om-emu, 13/13) runs `hud_hook` on the built
 image with stubbed GUI calls: state and buffer setup, widget creation, labels, no work when nothing changed,
 11 focus / lens / aperture cases with every bar bitmap decoded and compared pixel by pixel with the reference
-scale, no aperture, no lens, panel rebuilds, and P writes only in the state range. Then 14 RAM tests over Wi-Fi
-and flash ladder step L6i (pinned to the image of RAM test 14), flashed 2026-12-08. RAM snapshots reproduce
+scale, no aperture, no lens, panel rebuilds, and P writes only in the state range. Then RAM tests over Wi-Fi
+and flash ladder steps L6i (RAM test 14, flashed 2026-12-08) and L6i1 (new labels, RAM test 15, flashed 2026-12-09),
+each pinned to the image of its RAM test. RAM snapshots reproduce
 exactly from the formulas above.
 
 **Known limits.** The bar ignores the INFO display modes (it should show on the standard screen only: planned with
@@ -215,7 +220,7 @@ The five free tails above are full, and the flash ladder showed two hard rules f
 The firmware packs its functions back to back (36 B of real padding in boot loads 1–3), and its large zero runs are data tables. The usable space is in the **hidden U_SHELL debug-shell help texts**: each long help string is referenced **only at its start**, by `mov <string>,a0; call 0x60023043` (the firmware's print routine, 3,133 call sites), and nothing points into its body. Shortening the string with an early NUL frees the rest; the only visible effect is a shorter help message in a debug shell that ordinary users never see.
 
 - **Found with a full reference map:** every 32-bit value at every byte offset of the image (both the `0x6…` cached and `0xa…` uncached aliases) plus every hex/decimal immediate and branch target in the disassembly. Strings ≥ 60 B referenced only at their start: **≈ 10.4 KB in load 1, ≈ 12.9 KB in load 2, ≈ 14.1 KB in load 3**.
-- **Also in use (L6i, distance bar):** `aud …` and `movp …` in sec4 (hook body and descriptors, `0x60d94af0` / `0x60dabd78`), `mvr ctrl`, `mvr out` and `mdet …` in sec2 (scale, pixel and RLE code, widget table, label texts and the decimal point); [`notes/29`](../notes/29-hud-focus-dof.md) §13.
+- **Also in use (L6i / L6i1, distance bar):** `aud …` and `movp …` in sec4 (hook body, descriptors and the ∞-over-m image, `0x60d94af0` / `0x60dabd78`); `mvr ctrl`, `mvr out`, `mdet …`, `---rec write commands---` and `sync upd osdm …` in sec2 (scale, pixel and RLE code, widget table, label texts, decimal points, log table and shared records); [`notes/29`](../notes/29-hud-focus-dof.md) §13.
 - **Also in use (L6h, screenshot):** six `mvr` / `file` help texts in load 3 (`shot_bmp`, `shot_try`, the img2 overlay code, the label and value-cell copies) and two more `api …` texts in load 2 (`0x603b9ae9`, `0x603b9bf9`) for the setting value lists, which must load with the setting records they serve. The full list is in [`notes/28`](../notes/28-code-caves.md).
 - **In use:** `"avm debug print tools …"` (`0x605f62eb`, 999 B, load 3; printed by `0x60486dbd`) → kept as `"avm\n"`, holds the 7 load-3 stubs. `"api dbghist size <val> …"` (`0x603b9e7c`, 115 B, load 2; printed at `0x602c9edc`) → kept as `"api\n"`, holds the `nr_get` stub (its site is in load 2).
 - **Checked at every build:** `build_and_patch.py` requires the exact stock string bytes and that the print site loads exactly that start; `flash_ladder.py` re-scans the stock image for any pointer into the freed parts (0 found) and that both starts are still referenced.
@@ -247,11 +252,11 @@ Runtime state is strictly **5 bytes** of verified zero-reference uncached `.bss`
 | — | `hls_exit` (`0x603f8158`) | `ap_post`: on the first half-press after `LOOKS.BIN` loads, in Color Creator with the small pool, calls stock `api_rec_Notify_Rec_Mode_Change` once, so the 196 MB pool is in place with no Picture Mode change |
 | 19 | `0x60c198ab` | `fw_val`: the Firmware view's Body value call; appends `" CC"` (`Body 4.1 CC`) |
 | 20 | `hls_exit` (`0x603f8158`) → `0x6064a5d8` | `shot_try` (L6h): a key press on a button set to the new Button Function **Screenshot** (`0x3d1`) writes `SHOTnnnn.BMP` (720 × 480, 24-bit) of the screen: live view (or the menu background), the colour-wheel ring overlay and the three OSD planes, read from the buffers the display driver is showing. Every other event goes on to `ap_post`. Menu entries: the setting value lists, the picker's name/help tables and the 11 button rows point at extended copies ([notes/27](../notes/27-button-function-screenshot.md)) |
-| 21 | `0x60bb43dc` → `0x60d94af0` | `hud_hook` (L6i): the GUI event filter call; after the stock filter, on Panel 10's live-view tick (`0xf001`) and once `LOOKS.BIN` has loaded, draws the focus distance bar: 11 widgets added to Panel 10 (one image item whose 400 × 12 bitmap is built in a `scheap_phyalloc` buffer, the ∞ mark and the decimal point, eight clock-style digit labels), log scale 0.25–30 m, depth of field from focal length and aperture (c = 0.015 mm) ([notes/29](../notes/29-hud-focus-dof.md) §13) |
+| 21 | `0x60bb43dc` → `0x60d94af0` | `hud_hook` (L6i): the GUI event filter call; after the stock filter, on Panel 10's live-view tick (`0xf001`) and once `LOOKS.BIN` has loaded, draws the focus distance bar: 12 widgets added to Panel 10 (one image item whose 400 × 12 bitmap is built in a `scheap_phyalloc` buffer, the ∞-over-m mark and two decimal points, eight clock-style digit labels), log scale 0.25–30 m, depth of field from focal length and aperture (c = 0.015 mm) ([notes/29](../notes/29-hud-focus-dof.md) §13) |
 
 ### Verification Status
 - **Offline real-ISA MN103 emulation ([`cc_profiles/verify_om_emu.mjs`](../cc_profiles/verify_om_emu.mjs)):** **`134/134 PASS`** using `om-emu` with the entire firmware mapped `K_ROM` (read-only) against unmodified official `LOOKS.BIN` v4 (`v0.36.1`) and v3 (`v0.33a`) — covering loader frames & CRC rejections, 12-sector H/S/L, 3×3 matrices, WB shifts, all 7 base curves, split toning, tone curves, Live View idempotence, EXIF, SCP/Menu & Wheel OSD, all 10 B&W linear-RGB mono presets (`R == G == B` bit-exact), hardware grain combiners 35/36, composable Grain+Bloom/Halation/Clarity combiners 11/12, grain-aware Noise Filter, the gated pool hook in both boot and post-half-press states, and SDRAM-pool / Live View fail-safe guards. The 134 cases include the one-shot pool switch and the playback look name (L6g) (`ap_post`). `verify_stubs.mjs` and `verify_pool_hook.mjs` check the entry stubs (3,072 cases each) and the pool hook (133,128 cases per state) against stock; `verify_fwver.mjs` checks the Firmware screen value (7/7); `verify_plugin.mjs` checks the parked plugin layer (24/24).
-- **Flashed on the camera:** every feature group was then flashed one at a time and passed (flash ladder L3–L6i, section 4). The user patch rebuilds the L6i update byte for byte.
+- **Flashed on the camera:** every feature group was then flashed one at a time and passed (flash ladder L3–L6i1, section 4). The user patch rebuilds the L6i1 update byte for byte.
 - **On-device zero-flash RAM verification (real E-M5 II 4.1):** **100% of Tier 0, Tier 1, and Tier 2 verified live on real hardware** (full log and quantitative JPEG analysis in [`notes/19-caduceus-on-device-verification.md`](../notes/19-caduceus-on-device-verification.md)) — including Wheel OSD, EXIF, B&W Mono (`R == G == B`), Grain-aware NR (`0 / -1 / -2`), Hardware Fine/Film Grain, Red Halation (`CineStill800`), Amber Bloom (`Polaroid`), Clarity (`Atrophy`), and clean Live View across all modes.
 
 ---
@@ -284,7 +289,7 @@ bash cc_profiles/build.sh
 # Flash ladder: verify every step (static + the camera's own updater in om-emu).
 python -I cc_profiles/flash_ladder.py
 # Emit one step's update file (only after a RAM test; see notes/23):
-python -I cc_profiles/flash_ladder.py --emit L6i --i-understand-brick-risk
+python -I cc_profiles/flash_ladder.py --emit L6i1 --i-understand-brick-risk
 
 # Distance bar: generate the scale data, build the RAM-test image on top of L6h, run the om-emu checks:
 python -I tools/make_hud_bar_data.py
@@ -292,7 +297,7 @@ python -I cc_profiles/build_hud_dof.py
 node cc_profiles/verify_hud_dof.mjs
 
 # Regenerate the user patch recipe from a camera-tested step (checked byte for byte):
-python -I cc_profiles/make_patch.py --step L6i
+python -I cc_profiles/make_patch.py --step L6i1
 
 # Stage zero-flash RAM-only SD test files (PARAMDT/, E118MOD/LOOKS.BIN, 512-B slices),
 # or only the blocks that differ between two ladder steps:
@@ -300,8 +305,8 @@ python cc_profiles/make_ram_test_files.py --looks caduceus-ep7/releases/v0.36.1/
 python cc_profiles/make_ram_test_files.py --delta-base cc_profiles/build/ladder/L6f/block0.decoded.bin   --delta-target cc_profiles/build/ladder/L6g/block0.decoded.bin --enable-last 0x60BD9C4D --out <dir>
 ```
 
-### The user patch (`em5ii_patch.py`, `patch/L6i.json`)
-The recipe holds only this project's bytes (344 edits, 10,148 B), five copy instructions for the
+### The user patch (`em5ii_patch.py`, `patch/L6i1.json`)
+The recipe holds only this project's bytes (351 edits, 10,385 B), five copy instructions for the
 1,482 B of E-M5 II menu tables the screenshot build extends (picker names and help, row value cells, two
 setting value lists; copied within the user's own E-M5 II file), and two copy instructions for the
 544 B reused from PEN-F 3.1 (the 12-sector table builder, 504 B with one pointer fixed up, and the
@@ -321,7 +326,7 @@ See [`notes/16b-staged-ram-test-plan.md`](../notes/16b-staged-ram-test-plan.md) 
 
 ## 4. Flash Ladder
 
-The features above were first verified in volatile RAM over Wi-Fi `U_SHELL`, then flashed **one feature group at a time**, following upstream Caduceus's incremental rules. L6i is the current complete build. Full record: [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md).
+The features above were first verified in volatile RAM over Wi-Fi `U_SHELL`, then flashed **one feature group at a time**, following upstream Caduceus's incremental rules. L6i1 is the current complete build. Full record: [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md).
 
 ### Flash Ladder (main-only SD update, `DCOLYMP/E1184100.BIN` + `OK + Power`)
 Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profiles/flash_ladder.py) before it goes near the camera: region/stock-site audit, byte equality with the RAM-tested image, container round trip, **restore file == official block 0**, the camera's **own updater validator run in om-emu** (accepts; corrupted copies rejected `0x3211` / `0x3202`), static store audit, **boot load-order audit**, and the freed-string audit. It writes an update file only with `--emit Lk --i-understand-brick-risk`.
@@ -342,6 +347,7 @@ Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profile
 | L6g | playback look name (hooks 9c, 9d) | **PASS** — playback `INFO` shows each photo's own look (colour, B&W, slot 0 → "Color Creator"); SCP and menus still show the live look; Natural and Rec View unchanged. First build patched the wrong table (Rec View's, `0x60f7a57c`); two RAM tests and a probe found the right site |
 | L6h | Screenshot Button Function (hook 20) | **PASS** — RAM test of the exact image, then flashed 2026-12-06: Screenshot in the picker and the button row, BMPs of live view, menus, the Super Control Panel and the colour wheel with its ring |
 | L6i | focus distance bar with depth of field (hook 21) | **PASS** — RAM tests of each build (14 in all, the last of this exact image), then flashed 2026-12-08: bar, labels and depth of field on the LCD and in the EVF, following focus, zoom and aperture |
+| L6i1 | distance bar labels 0.5 1 2.5 5 10 30 and ∞ over "m" (same code and scale; data in two more help texts) | **PASS** — RAM test 15 of the exact image, then flashed 2026-12-09: labels evenly spaced, the unit under ∞, clear of the EVF icons |
 | L7 | plugin layer | parked (no visible feature yet; its code would also need to move out of the unloaded gap) |
 
 The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BIN` loads. Since L6e the first half-press in Color Creator makes the same call stock makes on a Picture Mode change, so grain / bloom get their 196 MB pool with no extra step (notes/24). Powering on in another mode and switching to Color Creator later uses the stock switch. Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).

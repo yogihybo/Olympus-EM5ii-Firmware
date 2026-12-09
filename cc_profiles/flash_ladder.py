@@ -127,6 +127,9 @@ STEPS = [
     ("L6i", "hud", "core,tone,ui,pool,nrreq,jobwl,comb,autopool,fwver,pbname",
      "+ live-view focus distance bar with depth of field (notes/29 §13): hud_hook on the GUI event filter",
      "hud_hook on every GUI event: the stock filter, then a pack-pointer test (0 until LOOKS.BIN loads)"),
+    ("L6i1", "hud", "core,tone,ui,pool,nrreq,jobwl,comb,autopool,fwver,pbname",
+     "distance bar labels J: 0.5 1 2.5 5 10 30, infinity over 'm' (same code and scale as L6i; data in two more help texts)",
+     "as L6i: hud_hook on every GUI event, a pack-pointer test until LOOKS.BIN loads"),
     ("L7", "code", "core,tone,ui,pool,nrreq,jobwl,comb,autopool,fwver,pbname,plug",
      "+ plugin layer [PARKED; also BLOCKED: .plug sits in the gap, which boot never loads (L1b)]",
      "pl_post gate on every HLS event"),
@@ -164,9 +167,15 @@ SHOT_ELFS = [B / "shot/cave.elf", B / "shot/try.elf"]
 
 # L6i: the RAM-tested L6h plus build_hud_dof.py's edits (cc_profiles/hud_dof.s), which must equal the image that
 # ran live in RAM (RAM test 14, 2026-12-08: L6h + the 11 staged blocks, compared byte for byte).
-_HUD_REF = B / "ram_tested/hud_L6i.decoded.bin"
-HUD_RAM_TESTED = _HUD_REF if _HUD_REF.exists() else None
-HUD_RAM_TESTED_SHA = "d85a40c0d48bdea86217935f56518ee81ba834dc737312a7510a70e326e3aafb"  # RAM test 14 PASS 2026-12-08
+# Each HUD step is pinned to the image of its RAM test. Only the newest is rebuilt from cc_profiles/hud_dof.s;
+# older ones (the source has moved on) are checked as their pinned image.
+HUD_REFS = {
+    "L6i": (B / "ram_tested/hud_L6i.decoded.bin",
+            "d85a40c0d48bdea86217935f56518ee81ba834dc737312a7510a70e326e3aafb"),   # RAM test 14 PASS 2026-12-08, flashed
+    "L6i1": (B / "ram_tested/hud_L6i1.decoded.bin",
+             "9d662312c8a82eb60db06975a54c97b47f0d095f7c326cc5e839d817a63bac6d"),  # RAM test 15 PASS 2026-12-09
+}
+HUD_CURRENT = "L6i1"
 HUD_ELF = B / "hud_dof/hud_dof.elf"
 HUD_SITE = 0x60BB43DC               # GUI event filter call -> jmp hud_hook
 HUD_TEXT = 0x60D94AF0               # hud_hook (sec4 "aud" cave)
@@ -182,10 +191,14 @@ def build_shot(sid, groups):
 
 
 def build_hud(sid, groups):
-    """L6h (rebuilt and checked against the RAM-tested shot image) + build_hud_dof.py on top of it."""
+    """L6h (rebuilt and checked against the RAM-tested shot image) + build_hud_dof.py on top of it (the current
+    HUD step), or the step's pinned image (an older HUD step)."""
     base, shot, man = build_shot(sid, groups)
-    run([sys.executable, "-I", str(ROOT / "cc_profiles/build_hud_dof.py")])
-    hud = (B / "hud_dof/hud_dof_L6h.bin").read_bytes()
+    if sid == HUD_CURRENT:
+        run([sys.executable, "-I", str(ROOT / "cc_profiles/build_hud_dof.py")])
+        hud = (B / "hud_dof/hud_dof_L6h.bin").read_bytes()
+    else:
+        hud = HUD_REFS[sid][0].read_bytes()
     (OUT / sid / "block0.decoded.bin").write_bytes(hud)      # the step's image (make_patch.py reads it)
     return shot, hud, man
 
@@ -428,19 +441,21 @@ def main() -> int:
                 (r.stdout.strip().splitlines() or ["no output"])[-1])
         if kind == "hud":
             chk("base is the RAM-tested L6h (shot) image", hashlib.sha256(base).hexdigest() == SHOT_RAM_TESTED_SHA)
-            if HUD_RAM_TESTED is None:
-                chk("every byte equals the live-RAM-tested HUD image", False,
-                    "pin the RAM-tested image as build/ram_tested/hud_L6i.decoded.bin")
+            ref_path, ref_sha = HUD_REFS[sid]
+            if not ref_path.exists():
+                chk("every byte equals the live-RAM-tested HUD image", False, f"pin it as {ref_path.relative_to(B)}")
             else:
-                ref = HUD_RAM_TESTED.read_bytes()
-                chk("every byte equals the live-RAM-tested HUD image (RAM test 14)",
-                    hashlib.sha256(ref).hexdigest() == HUD_RAM_TESTED_SHA and payload == ref)
+                ref = ref_path.read_bytes()
+                chk(f"every byte equals the live-RAM-tested HUD image ({ref_path.name})"
+                    + ("" if sid == HUD_CURRENT else "; pinned, the source has moved on"),
+                    hashlib.sha256(ref).hexdigest() == ref_sha and payload == ref)
             ht = site_target(payload, HUD_SITE)
             chk("boot load order: GUI filter site -> hud_hook loads no later than the site",
                 ht == HUD_TEXT and load_index(ht) <= load_index(HUD_SITE),
                 f"{ht:#x} load {load_index(ht)}, site load {load_index(HUD_SITE)}")
-            r = subprocess.run(["node", str(ROOT / "cc_profiles/verify_hud_dof.mjs")], capture_output=True, text=True)
-            chk("om-emu: distance-bar HUD checks", r.returncode == 0, (r.stdout.strip().splitlines() or ["no output"])[-1])
+            if sid == HUD_CURRENT:
+                r = subprocess.run(["node", str(ROOT / "cc_profiles/verify_hud_dof.mjs")], capture_output=True, text=True)
+                chk("om-emu: distance-bar HUD checks", r.returncode == 0, (r.stdout.strip().splitlines() or ["no output"])[-1])
         if kind in ("code", "shot", "hud"):
             lo_bad = load_order_audit(man["hooks_applied"], payload)
             chk("boot load order: no hook jumps into a later-loaded section (upstream lesson 5)",

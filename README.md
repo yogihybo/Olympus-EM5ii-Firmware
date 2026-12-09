@@ -60,7 +60,7 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
 
   <p align="center">
     <img src="docs/img/distance_bar.webp" width="480"
-         alt="E-M5 Mark II live view at f/11: the distance scale 0.5, 1, 2, 3, 5, 10, 30, infinity above the shutter speed and aperture, with the focus mark near 0.6 m and a short blue depth-of-field span">
+         alt="E-M5 Mark II live view at f/4.5 in manual focus: the distance scale 0.5, 1, 2.5, 5, 10, 30 and infinity with m under it, above the shutter speed and aperture; the focus box at 2.5 m inside a blue depth-of-field span from about 1.6 to 4.2 m">
   </p>
 - **Nothing else changes:** all stock Picture Modes and Art Filters are untouched. *Setup › Firmware* shows
   **Body 4.1 CC** so you can tell the camera runs this firmware.

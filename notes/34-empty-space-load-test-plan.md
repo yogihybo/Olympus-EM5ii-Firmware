@@ -303,3 +303,27 @@ C1 readback: `python -I cc_profiles/marker_check.py` (one U_SHELL session, dumps
 M0–M7 to the card as `U1`–`U8`), then `python -I cc_profiles/marker_check.py --read <card or copy>`.
 Expected for C1: M0 present (the loaded control), M1–M7 absent (H0); any of M1–M7 present → stop
 (decision matrix, §4).
+
+## 11. C1 result (2026-12-10): H0 reconfirmed with the full probe set
+
+Flashed `L6i1-V0-main.BIN` (`a68fc5b4…`, L6i1 + markers M0–M7) over L6i1: normal boot (Body 4.1
+CC, distance bar, photo). Readback (`marker_check.py`, one U_SHELL session, `firmware/c1_20261210/`):
+
+| M | region | readback |
+|---|---|---|
+| M0 | sec3 tail `0x6068F7B0` (control) | **present**, all 32 B correct |
+| M1 | gap 2 `0x603F9800` | absent, 32 × 0xFF |
+| M2 | gap 4 `0x60A60800` | absent, 32 × 0xFF |
+| M3 | gap 5 `0x61023800` | absent, 32 × 0xFF |
+| M4 | gap 6 `0x61124000` | absent, 32 × 0xFF |
+| M5 | sec7/8 slot `0x61132000` | absent, 32 × 0xFF |
+| M6 | tail start `0x61136000` | absent, 32 × 0xFF |
+| M7 | tail +24 KiB `0x6113C000` | absent, 32 × 0xFF |
+
+So the flash → repack → boot → readback pipeline works (M0), and with the stock window
+`[section start, 0x61136000)` nothing outside the sections loads: not the gaps, not the sec7/8 slot,
+not even M4–M6, which lie inside the window. The window consumer applies its own per-section limits
+(H0 / H3-flavoured); H1 (contiguous window copy) is ruled out on all probed regions. The absent
+locations read clean 0xFF here (L1b's 1 KiB showed a few decayed bits).
+
+The camera now runs L6i1-V0 (L6i1 + inert markers). C2a/C2b remain a separate go/no-go under §10.

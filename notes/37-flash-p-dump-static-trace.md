@@ -100,3 +100,32 @@ above the image range, and the only side effects are controller registers plus c
 the two open branches in §5.1. **No built-in bounds** — any allowlist must enforce the boot-area limit
 itself. Nothing here authorizes camera use; note 36's rules still stand (read-only, stop at `0x40060000`,
 never dump calibration, dumps stay local in gitignored `firmware/`).
+
+## 6. Emulator dry run (om-emu core, scratch/dryrun.mjs) — VERIFIED
+
+Image loaded from `00_0100_40300020.decoded.bin` at base **0x60021020** (size 0x145FFC0, spans the BSS gap; verified against known bytes). Trampoline `call`s synthesized as 0xdd (PC-relative imm32) with matching ret frames.
+
+### 6.1 sub_60022217 — full semantics (closes §5.1)
+- `(addr & 0x40000000) == 0x40000000` (bit 30, any 0x4/0x5/0x6/0x7 window!): if `(addr & 0x7FF) == 0` → return `addr - 0x40000000` (11 insns). Else fall through.
+- else bit 31 (`0x8xxxxxxx`): if `(addr & 0x7FF) == 0` → return `addr - 0x80000000` (16 insns). Else fall through.
+- else: puts `"[FLASH]ROM PAGE Align error"` (0x600a030f) and return `addr & 0x0FFF0001` (24/32 insns).
+- `btst 2047,d2` = test low 11 bits (mask 0x7FF), Z set when page-aligned.
+- **Consequence: <addr> MUST be 0x800-aligned.** Misaligned input returns masked garbage; caller `>>11` then programs an arbitrary page. The ushell allowlist must enforce `addr % 0x800 == 0` itself (the handler has no bounds checks).
+- Verified empirically: pages 0..0x200 clean; 0x40000001/0x400007ff/0x40000fff/0x40060801 → error-mask values (0x1, 0x1, 0x1, 0x60001 — all consistent with & 0x0FFF0001); 0x80000000/0x80000800 → clean 0x8-window.
+
+### 6.2 sub_600219cf — controller protocol confirmed live (MMIO log)
+Sequence for one page read (buf=0xa1c5cb40, size=2048, addr=0x4xxxxxxx):
+1. `rd 0x98800128`; `wr 0x98800128 |= 0x80` (enable)
+2. `wr 0x98d011c0 = 1` (start)
+3. **`wr 0x98d01800 = 0x08000000 + page`** — page = (addr − 0x40000000) >> 11. Verified for pages 0, 1, 0xC0 → 0x08000000, 0x08000001, 0x080000C0. **Register unit = 2 KiB page index, not bytes.**
+4. `wr 0x98d01804 = 0x01402001` (command)
+5. `wr 0x98d01804 = 0x01C5CB40` (DMA dest — buffer normalized 0xa1c5cb40 → physical via sub_60022174 ✓ uncached-alias rule confirmed)
+6. `wr 0x98d01804 = 0` (length), `rd 0x98d01194 & 0xF`, wait `sub_6002212e(0x9004)`
+7. teardown: `wr 0x98d011c0 = 0`; `wr 0x98800128 &= ~0x80`; `call sub_600220e6(224)` (post-op).
+Emu TIMEOUT after step 7 is expected (stub status reads pin ready; real wait loop spins on later status).
+
+### 6.3 Bad-block remap (sub_600218b7) — semantics
+`f(page) = remapped_block*64 + (page & 63)` where entries are 32-bit at **0xA1151FC0, 8-byte stride**; `table[block] == block` → identity (beq exit). Otherwise chained: next = table[block], loop while table[next] != next; block > 1024 → error print. Lookup runs only when the "first page" flag is set or `(page & 63) == 0`. In the decoded block the table region is 0xFF (erased) — the real table is boot-initialized; seeding identity reproduces the clean `0x08000000 + page` writes.
+
+### 6.4 Buffer provider chain (sub_60023526) — partial
+Chain: sub_60023526 → sub_60023596 → `0x60089f70(1, ptr)` guard → dispatcher(0x8050) → sub_60023b21(desc@0xa1c15c2c). `0x60089f70` checks chip magic `*(0x8FF003FC) == 0x77777777`, then guard `sub_60039214`: reads per-mode struct table `*(0x8FF00004 + mode*4)` → `ptr[0x1C]` byte (OS boot state). NULL in bare emulation → Fault @0x60039220 (addr 0x1c) for all modes 0/1/2. Buffer pointer itself is already real-hw-confirmed (note 36 fmem trace: 0xa1c5cb40/0xa1c5bb40). Remaining: seed the 0x8FF00004 struct table (or stub guards) and finish the sub_60023b21 lease trace — next session.

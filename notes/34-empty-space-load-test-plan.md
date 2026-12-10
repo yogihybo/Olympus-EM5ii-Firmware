@@ -171,8 +171,9 @@ Span verification (changed regions must equal exactly {markers} ∪ {P1} [∪ {P
 | V3 | V2 + P2 `e3.w2 +0x1000` (C2c) | 10 | 259 B | PASS |
 
 P1 shifts only 2 bytes (60→80, 13→14); P2 shifts 1 byte (60→70) — consistent with the
-endian-immediate analysis. Outputs in `build/empty-space/` (git-ignored): patched
-payloads, `-main.BIN` / `-full.BIN` updates, per-variant repack logs, `REPORT.md`.
+endian-immediate analysis. Outputs in `build/empty-space-STOCK-do-not-flash/`
+(renamed 2026-12-10 from `build/empty-space/`; git-ignored): patched payloads,
+`-main.BIN` / `-full.BIN` updates, per-variant repack logs, `REPORT.md`.
 
 **V3 is a CONDITIONAL probe**: it moves section 4's copy destination +0x1000, which
 overwrites the first 4 KiB of section 5's RAM window. Do not flash without explicit
@@ -204,7 +205,7 @@ validator's DeSecramble converts in place, and `sum32` covers header +
 unscrambled payload + trailer. First-run failures were two wrong assumptions
 here (raw-slot identity, raw sum32) — corrected, not waived.
 
-Report: `build/empty-space/REPORT-item4.md`. With §7+§8 green, Phase A is
+Report: `build/empty-space-STOCK-do-not-flash/REPORT-item4.md`. With §7+§8 green, Phase A is
 complete; the load question (H1/H2 behavior on real silicon) is answered only
 by the C0–C2c camera ladder (item 5).
 
@@ -240,8 +241,10 @@ span verification PASS (8/1/9/10 regions, 256/2/258/259 B — same signature as
 om-emu + 0x3211/0x3202 negative controls). C-step mapping unchanged:
 C1=`L6i1-V0`, C2a=`L6i1-V1`, C2b=`L6i1-V2`, C2c=`L6i1-V3` (conditional, do not
 flash without risk approval). The stock-based §7 set remains in
-`build/empty-space/` for reference only — **do not flash it on a camera
-running L6i1**.
+`build/empty-space-STOCK-do-not-flash/` for reference only — **do not flash it
+on a camera running L6i1** (the directory rename + `DO-NOT-FLASH.txt` inside
+it are the guard; `build/empty-space-l6i1/FLASH-THIS-SET.txt` marks the set
+to actually use).
 
 **Scripts generalized:** `build_variants.py --base/--image/--prefix/--m0`,
 `verify_variants.py --prefix/--baseline`.

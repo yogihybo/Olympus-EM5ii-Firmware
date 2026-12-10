@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build the PIC test plugin and package it into PLUGIN.BIN. Run from repo root.
+# Build the "hello v2" test plugin and package it into PLUGIN.BIN
+# (ABI v2, notes/35 §4). Run from repo root.
 set -euo pipefail
 MN=/c/msys64/opt/mn10300/bin
 export PATH="/c/msys64/usr/bin:$MN:$PATH"
@@ -19,4 +20,13 @@ if mn10300-elf-readelf.exe -r "$OUT/plugin.elf" 2>/dev/null | grep -qE 'R_MN1030
 fi
 
 echo "code: $(stat -c %s "$OUT/plugin.code.bin") bytes"
-python plugin/pack.py --code "$OUT/plugin.code.bin" --out "$OUT/PLUGIN.BIN"
+
+# ABI v2: the code is linked at 0x40 so each label equals its file offset;
+# extract init / plug_table / plug_table_end and hand them to pack.py.
+sym() { mn10300-elf-readelf.exe -sW "$OUT/plugin.elf" | awk -v s="$1" '$8 == s { print $2; exit }'; }
+INIT=$(sym init); PTAB=$(sym plug_table); PTAB_END=$(sym plug_table_end)
+[ -n "$INIT" ] && [ -n "$PTAB" ] && [ -n "$PTAB_END" ] || { echo "ERROR: missing plugin symbols"; exit 1; }
+INIT=$((16#$INIT)); PTAB=$((16#$PTAB)); PTAB_END=$((16#$PTAB_END))
+COUNT=$(( (PTAB_END - PTAB) / 12 ))
+python plugin/pack.py --code "$OUT/plugin.code.bin" --out "$OUT/PLUGIN.BIN" \
+  --init "$INIT" --count "$COUNT" --table-off "$PTAB"

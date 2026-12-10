@@ -274,7 +274,7 @@ def main() -> int:
                  "gr_wl_hook", "gr_wl2_hook", "gr_sel_hook", "gr_comb_hook",
                  "job_init_hook", "req_mode_hook", "pool_mode_hook", "nr_get_hook", "bw_expand", "tier2_end",
                  "builder", "gain_ptrs", "gain_data", "blob_end", "penf_end",
-                 "pl_post", "pl_api", "api_prop_get", "plug_end", "hls_exit", "pool_gate_hook", "pool_end",
+                 "pl_post", "pl_load_plugin", "pl_dispatch", "pl_api", "api_prop_get", "api_alloc", "plug_end", "hls_exit", "pool_gate_hook", "pool_end",
                  "nr_get_stub", "req_mode_stub", "job_init_stub", "gr_alloc_stub", "gr_wl_stub",
                  "gr_wl2_stub", "gr_sel_stub", "gr_comb_stub", "stub2_end", "stub3_end",
                  "ap_post", "ap_exit", "ap_end", "fw_val", "fw_val_end", "pb_name_hook", "pbn_end"):
@@ -539,7 +539,7 @@ def main() -> int:
             "gr_wl_hook", "gr_wl2_hook", "gr_sel_hook", "gr_comb_hook",
             "job_init_hook", "req_mode_hook", "pool_mode_hook", "nr_get_hook", "bw_expand", "tier2_end",
             "builder", "gain_ptrs", "gain_data", "blob_end",
-            "pl_post", "pl_load_plugin", "pl_api", "api_prop_get", "plug_end", "hls_exit", "pool_gate_hook",
+            "pl_post", "pl_load_plugin", "pl_dispatch", "pl_api", "api_prop_get", "api_alloc", "plug_end", "hls_exit", "pool_gate_hook",
             "nr_get_stub", "req_mode_stub", "job_init_stub", "gr_alloc_stub", "gr_wl_stub", "gr_wl2_stub", "gr_sel_stub", "gr_comb_stub",
             "ap_post", "ap_exit", "fw_val", "pb_name_hook",
         )},

@@ -2597,14 +2597,28 @@ tier2b_end:
  *             half-press with a published LOOKS pack P and no attempt yet:
  *             scheap_phyalloc(8192) = B, read C:\E118MOD\PLUGIN.BIN, check
  *             size / magic / ABI+flags / fw id / size field / CRC-32, then
- *             init(a0 = pl_api, d0 = B) through the CACHED alias
- *             B - 0x40000000 + 32. d0 == 0 accepts. From the init call on, B
- *             is never freed (it has been code). Any earlier failure frees B.
- *             Then resumes stock at HLS_RESUME with d0 = event.
+ *             (ABI v2, notes/35 §4) the handler table: init offset in
+ *             [64, size), count <= 16, table inside [64, size), every entry
+ *             fn inside [64, size). Then init(a0 = pl_api, d0 = B) through
+ *             the CACHED alias B - 0x40000000 + init_off. d0 == 0 accepts.
+ *             From the init call on, B is never freed (it has been code).
+ *             Any earlier failure frees B. Then resumes stock at HLS_RESUME
+ *             with d0 = event.
  *
- * PLUGIN.BIN (LE): +0 "E118" +4 crc32(zlib) of [8..size) +8 u16 abi=1
- *   +10 u16 flags=0 +12 fwid 0x11800401 +16 u32 size +20 8 B reserved
- *   +28 hook word (0; reserved for later ABIs) +32 init.
+ * pl_dispatch <- dispatcher stubs (L6j: the GUI filter site; entered with
+ *             `call`, ret PC at (sp)). In: d0 = event, d1 = P. Reads B from
+ *             P+8164, walks the v2 handler table (first event match wins)
+ *             and calls fn(a0 = pl_api, d0 = event, d1 = P) through the
+ *             cached alias. Preserves d2, d3, a2, a3 and SP; returns with
+ *             d0 = event. No plugin block, no match: silent return. New
+ *             events = new table entries in PLUGIN.BIN, no firmware edit.
+ *
+ * PLUGIN.BIN (LE, ABI v2 — notes/35 §4): +0 "E118" +4 crc32(zlib) of
+ *   [8..size) +8 u16 abi=2 +10 u16 flags=0 +12 fwid 0x11800401 +16 u32 size
+ *   +20 u32 code_offset (first plugin code; 0 = file start + 64)
+ *   +24 u32 handler_count (<= 16) +28 u32 handler_table_off (12-B entries
+ *   {u32 event, u32 fn, u32 flags}; fn = file offset) +32 u32 init (file
+ *   offset of init).
  * ========================================================================== */
 	.equ	PL_TRY_OFF,      8160
 	.equ	PL_B_OFF,        8164
@@ -2612,14 +2626,16 @@ tier2b_end:
 	.equ	PL_TRY_MAGIC,    0x54313145  /* "E11T" */
 	.equ	PL_READY_MAGIC,  0x4b313145  /* "E11K" */
 	.equ	PLUGIN_MAGIC,    0x38313145  /* "E118" */
-	.equ	PLUGIN_ABI_FLAGS, 0x00000001 /* u16 abi 1, u16 flags 0 */
+	.equ	PLUGIN_ABI_FLAGS, 0x00000002 /* u16 abi 2, u16 flags 0 */
 	.equ	PLUGIN_FWID,     0x11800401
 	.equ	PLUGIN_MIN_SZ,   34
 	.equ	PLUGIN_BUF_SZ,   8192        /* the phyalloc size LOOKS uses live */
-	.equ	PLUGIN_ENTRY,    0xc0000020  /* + B: cached alias, past header */
+	.equ	PLUGIN_CACHED,   0xc0000000  /* + B: uncached -> cached alias */
+	.equ	PLUGIN_MIN_CODE, 64          /* v2: header is 64 B; code/table >= 64 */
+	.equ	PL_MAX_HANDLERS, 16          /* v2 table cap (notes/35 §8: decided) */
 
 	.section .plug,"ax"
-	.global	pl_post, pl_load_plugin, pl_api, api_prop_get, plug_end
+	.global	pl_post, pl_load_plugin, pl_dispatch, pl_api, api_prop_get, api_alloc, plug_end
 pl_post:
 	cmp	EVENT_HALFPRESS,d0
 	bne	.Lpp_out
@@ -2711,8 +2727,53 @@ pl_load_plugin:
 	cmp	d1,d0
 	bne	.Lpl_free
 
+	/* ABI v2 (notes/35 §4): init offset, handler table bounds. All offsets
+	   are file offsets and must land in [64, size); fail-closed like above. */
+	mov	(32,a2),d1                   /* init */
+	cmp	PLUGIN_MIN_CODE,d1
+	bcs	.Lpl_free
+	mov	d2,d3
+	add	-1,d3
+	cmp	d3,d1
+	bhi	.Lpl_free                    /* init >= size */
+	mov	(24,a2),d1                   /* handler count */
+	cmp	PL_MAX_HANDLERS,d1
+	bhi	.Lpl_free
+	mov	(28,a2),d3                   /* table offset */
+	cmp	PLUGIN_MIN_CODE,d3
+	bcs	.Lpl_free
+	mov	d3,d0                         /* end = table_off + 12*count */
+.Lpl_tb:
+	cmp	0,d1
+	beq	.Lpl_tbd
+	add	12,d0
+	add	-1,d1
+	bra	.Lpl_tb
+.Lpl_tbd:
+	cmp	d2,d0
+	bhi	.Lpl_free                    /* table runs past EOF */
+	mov	(28,a2),a1
+	add	a2,a1                        /* a1 = B + table_off */
+	mov	(24,a2),d1
+.Lpl_el:
+	cmp	0,d1
+	beq	.Lpl_ec
+	mov	(4,a1),d0                   /* entry fn */
+	cmp	PLUGIN_MIN_CODE,d0
+	bcs	.Lpl_free
+	mov	d2,d3
+	add	-1,d3
+	cmp	d3,d0
+	bhi	.Lpl_free                    /* fn >= size */
+	add	12,a1
+	add	-1,d1
+	bra	.Lpl_el
+.Lpl_ec:
+
 	mov	a2,d0
-	add	PLUGIN_ENTRY,d0              /* B - 0x40000000 + 32 */
+	add	PLUGIN_CACHED,d0             /* B - 0x40000000 */
+	mov	(32,a2),d1
+	add	d1,d0                        /* + init offset */
 	mov	d0,a1
 	mov	pl_api,a0
 	mov	a2,d0
@@ -2737,6 +2798,66 @@ pl_load_plugin:
 /* API thunks: entered by the plugin with a bare `calls`; each reserves the
  * slots a firmware `call` writes (its ret PC at (sp)) so the plugin's own
  * return address at the thunk's entry (sp) survives for `rets`. */
+/* pl_dispatch — fan-out to plugin handlers (notes/35 §3.2). Entered with
+ * `call` (ret PC at (sp)); in: d0 = event, d1 = P. First match wins; the
+ * handler runs fn(a0 = pl_api, d0 = event, d1 = P) through the cached alias
+ * and must keep d2, d3, a2, a3 (author rule) — they are restored here
+ * defensively anyway. Returns with d0 = event; no block / no match: silent.
+ * Frame 0x24: (32)d2 (28)d3 (24)a2 (20)a3 (16)P (12)event (8)B (4)- (0)ret */
+pl_dispatch:
+	add	-36,sp
+	mov	d2,(32,sp)
+	mov	d3,(28,sp)
+	mov	a2,(24,sp)
+	mov	a3,(20,sp)
+	mov	d1,(16,sp)              /* P */
+	mov	d0,(12,sp)              /* event */
+	mov	d1,a1
+	mov	(PL_B_OFF,a1),a1         /* B (uncached) or 0 */
+	cmp	0,a1
+	beq	.Lpd_out                /* no plugin block: nothing to do */
+	mov	a1,(8,sp)
+	mov	(24,a1),d3              /* count (loader-validated; re-check) */
+	cmp	PL_MAX_HANDLERS,d3
+	bhi	.Lpd_out
+	cmp	0,d3
+	beq	.Lpd_out
+	mov	(28,a1),d0
+	add	d0,a1                  /* a1 = table (uncached) */
+	mov	(12,sp),d1              /* target event */
+	clr	d2                      /* i */
+.Lpd_loop:
+	cmp	d3,d2
+	bcs	.Lpd_next
+	bra	.Lpd_out                /* walked the table: no match */
+.Lpd_next:
+	mov	(a1),d0
+	cmp	d1,d0
+	bne	.Lpd_step
+	/* match: call the handler through the cached alias */
+	mov	(8,sp),d0
+	add	PLUGIN_CACHED,d0
+	mov	(4,a1),d1
+	add	d0,d1
+	mov	d1,a1
+	mov	pl_api,a0
+	mov	(12,sp),d0             /* event */
+	mov	(16,sp),d1             /* P */
+	calls	(a1)
+	bra	.Lpd_out
+.Lpd_step:
+	add	12,a1
+	add	1,d2
+	bra	.Lpd_loop
+.Lpd_out:
+	mov	(32,sp),d2
+	mov	(28,sp),d3
+	mov	(24,sp),a2
+	mov	(20,sp),a3
+	mov	(12,sp),d0
+	add	36,sp
+	rets
+
 api_prop_get:                                /* d0 = key, d1 = index -> d0 */
 	add	-8,sp
 	mov	0,a0
@@ -2744,13 +2865,27 @@ api_prop_get:                                /* d0 = key, d1 = index -> d0 */
 	add	8,sp
 	rets
 
+api_alloc:                                  /* d0 = size -> d0 = block, 0 fail */
+	add	-8,sp
+	cmp	16384,d0
+	bhi	.Laa_zero
+	call	SCHEAP_PHYALLOC,[],4
+	mov	a0,d0
+	add	8,sp
+	rets
+.Laa_zero:
+	clr	d0
+	add	8,sp
+	rets
+
 	.balign	4
-pl_api:                                      /* ABI v1 (read-only) */
-	.hword	1, 2                         /* abi version, words that follow */
+pl_api:                                      /* ABI v2 (read-only) */
+	.hword	2, 3                         /* abi version, words that follow */
 	.long	pl_ver                       /* +4 ASCII build tag */
 	.long	api_prop_get                 /* +8 prop_get(d0 key, d1 index) */
+	.long	api_alloc                    /* +12 alloc(d0 size) -> d0 block */
 pl_ver:
-	.asciz	"E-M5II CC plug 1"
+	.asciz	"E-M5II CC plug 2"
 plugin_path:
 	.asciz	"C:\\E118MOD\\PLUGIN.BIN"
 	.balign	4

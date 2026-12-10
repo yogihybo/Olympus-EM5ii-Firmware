@@ -60,10 +60,10 @@ match every known tail end: sec0 tail 0x601d6c54+940 = 0x601d7000, sec1 tail 0x6
 ## Loader plumbing (who reads these tables)
 
 - `sub_60042276` (called once from `c_start`/`sub_60041acf` at 0x60041b04): builds a stack
-  argument block, converts **end(sec 8) = 0x61136000** and **flash start(sec 1) = 0x4040f000**
-  through `sub_60080917` (address→sector conversion — the "sector codes"), then calls
-  `sub_6008233a` / `sub_60081e59` (0x38 stack). This registers the whole block-0 span
-  [0x4040f000..0x41415000) → [0x60130000..0x61136000); it is *not* itself the per-section copy.
+  argument block, normalizes **end(sec 8) = 0x61136000** and **flash start(sec 1) = 0x4040f000**
+  through `sub_60080917` (an alias normalizer, *not* a sector calculator — see the mailbox trace
+  below), then calls `sub_6008233a` / `sub_60081e59` (0x38 stack). This arms the whole block-0
+  span; it is *not* itself the per-section copy.
 - `sub_6004210f`: per-section load wait/step. Callers: `sub_60041d86` (inside c_start),
   `sub_60196f22`, and `sub_6019749a` ×5 — these wrap the user-start-sequence sites from
   notes/23 (0x60196f43, 0x60197146, 0x60197d4c, 0x60197d76, 0x60197dfb, 0x60197e0b), which all
@@ -72,6 +72,54 @@ match every known tail end: sec0 tail 0x601d6c54+940 = 0x601d7000, sec1 tail 0x6
 - notes/05's "one contiguous DMA 0x60130000→0x61136000" is **superseded by notes/23 L1b**
   (camera-tested): the inter-section gap is *not* present in RAM after boot while every section
   tail is — the copy is per-section, not one bulk DMA.
+
+## Mailbox trace: where the start/end codes actually live (2026-12-10)
+
+The copy window is programmed into a **hardware mailbox at `0x997000xx`** by `sub_60081e59`
+(called only from `sub_6004210f`, `sub_60042276`, and the uncalled debug wrapper
+`sub_60082915`). `sub_60080917` is just an alias normalizer: identity below `0x80000000`;
+`[0x80000000,0x81000000)` → `0x40000000|(a&0x3FFFFFFF)` (flash alias pair);
+`[0x81000000,0xA0000000)` identity; `[0xA0000000,0xC0000000)` → `a−0x40000000` (the uncached
+`0xa…` ↔ cached `0x6…` pair used project-wide); identity at/above `0xC0000000`.
+
+`sub_6008233a` resets the mailbox (`0x99700000 &= −4`, `0x99700004 = 0`). Request block layout
+(at `a0`; `inc4` = +4): `req[2]` selects a register pair, `req[3]/req[4]` set control bits,
+`req[0x10]` applies a bit mask to `0x99700004` (`req[0] << req[2]`, set if 1 / clear if 0),
+`req[1]` touches the trigger regs (0 → clear low 5 bits of `0x99700010/14/18/1c`; 1 → set
+bit 0 of `0x99700010`+`0x99700014`); bad values set error bits and land in the DbgSup
+error printer at `0x60082187`.
+
+| cmd `req[2]` | registers written | used by |
+|---|---|---|
+| 1 | `0x99700040 ← req[0xc]`, `0x99700044 ← req[8]` | — |
+| 2 | `0x99700048 ← req[0xc]`, `0x9970004c ← req[8]` | — |
+| 4 | `0x99700050 ← req[0xc]`, `0x99700054 ← req[8]` | — |
+| **8** | **`0x99700058 ← req[0xc]`, `0x9970005c ← req[8]`** | both boot callers |
+
+Control: `0x99700010 = (0x99700010 & 0xfffcffff) | (req[4]<<17) | (req[3]<<16)` — both boot
+requests carry `req[3]=req[4]=1`, i.e. **bits 16+17 of `0x99700010`** accompany every window
+write. `0x99700000` is read/masked (`& −4`) at entry — ownership/lock against the other side
+of the mailbox (`OlyEvWtCpu` = wait-for-CPU-event, `0x60069138`). The consumer of the window
+registers lives outside block 0 (boot stage / system controller), which is why the per-section
+copy itself is nowhere in the image.
+
+**The two window issuers (the start/end codes):**
+
+- `sub_60042276` — once, from `c_start` (0x60041b04): cmd 8 with `0x99700058 = 0x4040f000`
+  (**sec-1 flash start**, descriptor word 1) and `0x9970005c = 0x61136000` (**sec-8 RAM end**,
+  end table). Arms the full block span.
+- `sub_6004210f` — per section: waits `OlyEvWtCpu` for the section index (`extbu d2`);
+  index < 7 → cmd 8 with `0x99700058 = *(descriptor+12+8)` (descriptor entry 1, third word =
+  `0x60218000`, sec-2 RAM start — read **at runtime from the table**, constant offset as
+  assembled) and `0x9970005c = 0x61136000`; index ≥ 7 → `sub_60082352` instead. On completion:
+  `sub_6006da6c` (index ≤ 5), then the load bit `0xa1c18af8 |= 1 << (counter−1)` — the bits
+  that read `0x7f` after boot (notes/23).
+
+So the window bounds are **data-driven from the descriptor table and end table at boot** — the
+cleanest patch points for the empty-space idea are the tables themselves (RAM-resident head
+region), not code. What the controller does with `{0x58, 0x5c}` (linear copy? skip-FF? per
+section handshake via `OlyEvWtCpu`?) can only be settled on the other side of the mailbox or
+on-camera; L1b already bounds the answer: tails load, gaps do not.
 
 ## Empty-space inventory (payload offsets, 21,364,672 B total)
 

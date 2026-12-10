@@ -9,6 +9,12 @@ E-M5 II 4.1 WIFI WSHELL facts (disasm 0x60ade33c / 0x60ade61b):
 
 Refuses dangerous commands (`flash`, `format`, `rm`, `rmdir`, `umount`, `mem_put*`) and memory reads
 of the display controller's registers (0x9c000000.., 0xdc000000..).
+
+Flash allowlist (notes/37 §7): exactly two forms are permitted:
+  - `flash addr`            — prints partition base constants (read-only, harmless)
+  - `flash p dump <hex>`    — raw NAND page read; <hex> must be 0x800-aligned and in
+                               [0x40000000, 0x4005F800] (boot area, 192 pages × 2 KiB)
+All other `flash*` commands (including `oly fmem`, `flash p write`, `flash p erase`) are refused.
 """
 import argparse
 import re
@@ -21,9 +27,43 @@ BLOCKED = re.compile(
     r"^\s*(flash|format|formatex|rm|rmdir|umount|mem_put\w*|file\s+(format|formatex|rm|rmdir|umount))\b",
     re.IGNORECASE,
 )
+# 'oly fmem' writes/erases into image RAM (0xA1000000) — never permit (notes/36, notes/37 §7).
+OLY_BLOCKED = re.compile(r"^\s*oly\s+fmem\b", re.IGNORECASE)
 # Memory reads by address (system shell mdump*/mem_get*, file memdump): never the display
 # controller's registers (0x9c000000.., uncached alias 0xdc000000..); reading MMIO may have effects.
 MEM_READ = re.compile(r"^\s*(mdump\w*|mem_get\w*)\s+([0-9a-f]+)|^\s*file\s+memdump\s+\S+\s+([0-9a-f]+)", re.IGNORECASE)
+
+# --- Flash allowlist (notes/37 §7, notes/36 plan step 2) ---
+FLASH_ADDR_RE = re.compile(r"^\s*flash\s+addr\s*$", re.IGNORECASE)
+FLASH_PDUMP_RE = re.compile(r"^\s*flash\s+p\s+dump\s+([0-9a-fA-F]+)\s*$")
+BOOT_LO = 0x40000000
+BOOT_HI = 0x4005F800  # last valid page-aligned address (0x40060000 - 0x800)
+PAGE_MASK = 0x7FF     # 2 KiB alignment: addr & 0x7FF must be 0
+
+
+def flash_allowed(cmd: str) -> bool:
+    """Return True if cmd is one of the two allowlisted flash forms with a valid address.
+
+    Raises SystemExit with a descriptive message if the command *looks* like a flash
+    command but fails validation (so the user gets feedback instead of a generic REFUSED).
+    """
+    if FLASH_ADDR_RE.match(cmd):
+        return True
+    m = FLASH_PDUMP_RE.match(cmd)
+    if m:
+        addr = int(m.group(1), 16)
+        if addr & PAGE_MASK:
+            raise SystemExit(
+                f"REFUSED: flash p dump address 0x{addr:08X} is not 2 KiB-aligned "
+                f"(low bits 0x{addr & PAGE_MASK:03X} != 0). Firmware will read garbage."
+            )
+        if not (BOOT_LO <= addr <= BOOT_HI):
+            raise SystemExit(
+                f"REFUSED: flash p dump address 0x{addr:08X} outside boot area "
+                f"[0x40000000..0x4005F800]. Calibration/serial area or beyond."
+            )
+        return True
+    return False
 
 
 def mmio_address(cmd: str) -> bool:
@@ -76,8 +116,12 @@ def recv_idle(sock: socket.socket, first_wait: float, idle_wait: float, max_wait
 
 
 def send_cmd(sock: socket.socket, cmd: str, wait: float, idle: float) -> str:
-    if BLOCKED.search(cmd) or mmio_address(cmd):
+    if OLY_BLOCKED.search(cmd):
+        raise SystemExit(f"REFUSED: 'oly fmem' writes/erases image RAM — never permitted: {cmd!r}")
+    if BLOCKED.search(cmd) and not flash_allowed(cmd):
         raise SystemExit(f"REFUSED: dangerous command blocked by ushell.py: {cmd!r}")
+    if mmio_address(cmd):
+        raise SystemExit(f"REFUSED: MMIO address read blocked by ushell.py: {cmd!r}")
     if len(cmd) > 30:
         raise SystemExit(f"REFUSED: command >30 chars ({len(cmd)} B) exceeds WIFI WSHELL 32-byte rxd.block_size: {cmd!r}")
     print(f">>> {cmd}", flush=True)
@@ -116,8 +160,12 @@ def main() -> int:
     a = ap.parse_args()
 
     for cmd in a.commands:
-        if BLOCKED.search(cmd) or mmio_address(cmd):
+        if OLY_BLOCKED.search(cmd):
+            sys.exit(f"REFUSED: 'oly fmem' writes/erases image RAM — never permitted: {cmd!r}")
+        if BLOCKED.search(cmd) and not flash_allowed(cmd):
             sys.exit(f"REFUSED: dangerous command blocked by ushell.py: {cmd!r}")
+        if mmio_address(cmd):
+            sys.exit(f"REFUSED: MMIO address read blocked by ushell.py: {cmd!r}")
 
     print(f"Connecting to {a.host}:{a.port} ...", flush=True)
     with socket.create_connection((a.host, a.port), timeout=a.timeout) as s:

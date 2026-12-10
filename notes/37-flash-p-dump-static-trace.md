@@ -129,3 +129,26 @@ Emu TIMEOUT after step 7 is expected (stub status reads pin ready; real wait loo
 
 ### 6.4 Buffer provider chain (sub_60023526) — partial
 Chain: sub_60023526 → sub_60023596 → `0x60089f70(1, ptr)` guard → dispatcher(0x8050) → sub_60023b21(desc@0xa1c15c2c). `0x60089f70` checks chip magic `*(0x8FF003FC) == 0x77777777`, then guard `sub_60039214`: reads per-mode struct table `*(0x8FF00004 + mode*4)` → `ptr[0x1C]` byte (OS boot state). NULL in bare emulation → Fault @0x60039220 (addr 0x1c) for all modes 0/1/2. Buffer pointer itself is already real-hw-confirmed (note 36 fmem trace: 0xa1c5cb40/0xa1c5bb40). Remaining: seed the 0x8FF00004 struct table (or stub guards) and finish the sub_60023b21 lease trace — next session.
+
+## 7. Address correction: 0x600740bb ≠ `flash p dump` (2026-12-11)
+
+The other agent's note directed tracing "the `flash p dump` handler (0x600740bb region, the read path)."
+**0x600740bb is `oly fmem`, not `flash p dump`.** Evidence:
+
+| Address | strcmp targets | Buffer default | Danger |
+|---------|---------------|----------------|--------|
+| `0x600740bb` | `"oly"` (0x600a09c5) + `"fmem"` (0x600a09c9) | `0xA1000000` (image RAM) | **WRITE/ERASE by mode** (note 36 §"oly fmem unsafe") |
+| `0x600746d8` | `"dump"` (0x600a0c4e) | `sub_60023526()` → `0xa1c5cb40` (system RAM above image) | **READ-ONLY** (verified §6) |
+
+The `oly fmem` handler at `0x600740bb`:
+- Sets global buffer `0x6115119c = 0xA1000000` (image RAM, writable).
+- Calls `sub_60073bd2` which performs mode-dependent write/erase into that buffer region.
+- This is the command note 36 explicitly flags as unsafe and the allowlist must refuse.
+
+The correct `flash p dump` handler (`0x600746d8`) was already fully traced and dry-run verified (§6 above, commit 7b08d57). No further offline tracing is needed for the dump path. The only remaining open item is the buffer-lease internals (§6.4), which does not affect safety or the dump plan.
+
+**Action:** the ushell.py allowlist must permit exactly:
+1. `flash addr` — informational, read-only.
+2. `flash p dump <hex>` — where `<hex>` is 0x800-aligned and in `[0x40000000, 0x4005F800]` (boot area, 192 pages × 2 KiB = 384 KiB).
+
+All other `flash*` forms (including `oly fmem`, `flash p write`, bare `flash`) remain refused.

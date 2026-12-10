@@ -341,9 +341,19 @@ software from a table with an end field, so extending that field loads the paddi
   offset) finds the RAM ends only as the `sub_600420ad` immediates (used by the boot steps for
   `end(8)` only, and by the flash-read-error retry path), and no size or flash-end table at all
   (three size matches are unaligned bytes inside unrelated code). The per-section limits therefore
-  live with the copy hardware / bootloader, outside the update file. Caveat: C1 and L1b show the gap
-  markers absent from RAM, not whether the updater wrote them to flash; either way nothing in block 0
-  can make the gaps load.
+  live with the copy hardware / bootloader, outside the update file.
+- **The gaps are written to flash** (settled 2026-12-10, `cc_profiles/verify_updater_write.mjs`, no
+  camera): the update task's `TYPE_FIRMUP_USR` state (`0x60b5ea78`) runs the validator in **mode 0**
+  (the harness's mode 2 is the dry check); run that way on `L6i1-V0-main.BIN`, it reaches
+  `[firmup]TYPE_FIRMUP_WRITE_USR` and issues one write request `0x60b5fa98(source = container start,
+  flash 0x80300000, length 21,364,736 = 32-B header + block + 32-B trailer)`; the bytes it would write
+  from offset 32 equal the C1 payload exactly. So the C1 markers were in flash (M4 at logical
+  `0x41403000`, M5 `0x41411000` = sec7's flash start, M6 `0x41415000` = sec8's) and **boot did not copy
+  them**: C1 reading (a). Residue: the request was not run into the NAND layer (`0x6011dad3`), a generic
+  block writer shared by every component.
+- Side fact for later: gap flash holds whatever an update file puts there, but it never reaches RAM
+  and is not CPU-addressable (NAND behind a logical-to-physical map, notes/11), so it cannot serve as
+  readable data storage either.
 
 **Head-region 0xFF runs are not free.** The head (`0x60021020–0x60130000`) is loaded by the boot stage
 and has six 0xFF runs ≥ 4 KiB (≈ 155 KB: `0x60027ac1`, `0x6005b8c0` (fenykl's 18,240 B), `0x60060010`,

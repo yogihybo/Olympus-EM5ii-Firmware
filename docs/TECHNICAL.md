@@ -267,9 +267,18 @@ Runtime state is strictly **5 bytes** of verified zero-reference uncached `.bss`
 Only needed to change the firmware; to install it, use the [README](../README.md). Everything below is
 gitignored and stays local.
 1. The official files in `firmware/`: `OLY_E_118_4100_0000_0000.BIN` (E-M5 II 4.1, SHA-256 `c03050db…`) and
-   `OLY_E_122_3101_0000_0000.BIN` (PEN-F 3.1, `77398610…`).
-2. Their decoded blocks, made with [fishcu/oly_fw_analysis](https://github.com/fishcu/oly_fw_analysis)
-   `tools/oly_container.py --code-base 0x60021020` ([`notes/01`](../notes/01-decode-and-first-scan.md)):
+   `OLY_E_122_3101_0000_0000.BIN` (PEN-F 3.1, `77398610…`). [`tools/om_firmware_catalog.py`](../tools/om_firmware_catalog.py)
+   queries OM System's firmware catalog (it sends a zeroed MAC address and serial number) and can download the
+   offered file; [`tools/download_fw.py`](../tools/download_fw.py) downloads one and checks it against these
+   SHA-256 values ([`notes/32`](../notes/32-msys2-toolchain-rebuild.md)).
+2. Their decoded blocks, made in-repo with [`encode/extract.py`](../encode/extract.py), which de-scrambles each
+   block, verifies its checksum and requires the container to round-trip byte for byte
+   ([`notes/32`](../notes/32-msys2-toolchain-rebuild.md); same output as fishcu/oly_fw_analysis
+   `oly_container.py`, [`notes/01`](../notes/01-decode-and-first-scan.md)):
+   ```bash
+   python -I encode/extract.py --image firmware/OLY_E_118_4100_0000_0000.BIN --out em5ii_4.1
+   python -I encode/extract.py --image firmware/OLY_E_122_3101_0000_0000.BIN --out penf_3.1
+   ```
    - `em5ii_4.1/00_0100_40300020.decoded.bin` (SHA-256 prefix `ecd9603c`, base `0x60021020`)
    - `penf_3.1/00_0100_403a0020.decoded.bin` (SHA-256 prefix `a2eb1d1f`, base `0x60021020`)
 3. Checkouts next to the sources: `om-emu/` from [flatpanda/om-emu](https://github.com/flatpanda/om-emu) (MIT; the
@@ -277,7 +286,9 @@ gitignored and stays local.
    (the test `LOOKS.BIN` files).
 4. For `flash_ladder.py`: the live-RAM-tested reference image `cc_profiles/build/ram_tested/00_0100_40300020.cc.patched.bin`,
    rebuilt from commit `a5dac41`.
-5. `mn10300-elf-as` / `mn10300-elf-ld` toolchain, Python 3.10+, and Node.js 20+.
+5. `mn10300-elf-as` / `mn10300-elf-ld` toolchain (GNU binutils 2.45 for `mn10300-elf` in
+   `C:\msys64\opt\mn10300\bin`, the path `cc_profiles/build.sh` expects; build recipe, pitfalls and smoke test in
+   [`notes/32`](../notes/32-msys2-toolchain-rebuild.md)), Python 3.10+, and Node.js 20+.
 
 ### Assemble, Patch & Verify Offline
 ```bash

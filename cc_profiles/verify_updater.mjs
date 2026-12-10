@@ -74,9 +74,25 @@ export function runValidator(container, { mode = 2, maxSteps = 2e9 } = {}) {
 }
 
 if (process.argv[1] && process.argv[1].endsWith('verify_updater.mjs')) {
-  const input = fs.readFileSync(0);
+  // args: [container] [expect-payload-file] [--trace]; container defaults to stdin
+  const pos = process.argv.slice(2).filter((a) => !a.startsWith('--'));
+  const input = pos[0] ? fs.readFileSync(pos[0]) : fs.readFileSync(0);
   const r = runValidator(input);
-  console.log(JSON.stringify({ ret: '0x' + r.ret.toString(16).padStart(4, '0'), done: r.done, fault: r.fault, steps: r.steps, logs: r.logs.slice(0, 20) }));
+  // Post-run buffer identity: the validator unscrambles in place, so the OE
+  // payload slot (container offset 32) must equal the expected decoded file
+  // bit-for-bit. This is the notes/20 §3 "unscrambled bytes match" check.
+  let bufMatch = null;
+  const expect = pos[1] ?? null;
+  if (expect) {
+    const exp = fs.readFileSync(expect);
+    const pOff = M.DRAM_OFF + (BUF_C - 0x60000000) + 32;
+    let same = exp.length + 32 <= BUF_SIZE;
+    for (let i = 0; same && i < exp.length; i++) {
+      if (M.U8[pOff + i] !== exp[i]) same = false;
+    }
+    bufMatch = same;
+  }
+  console.log(JSON.stringify({ ret: '0x' + r.ret.toString(16).padStart(4, '0'), done: r.done, fault: r.fault, steps: r.steps, logs: r.logs.slice(0, 20), bufMatch }));
   if (TRACE) console.log('last pcs:', r.last.map((a) => a.toString(16)).join(' '));
   if (TRACE) console.log([...r.calls].sort((a, b) => b[1] - a[1]).slice(0, 40).map(([a, n]) => `${a.toString(16)}:${n}`).join(' '));
 }

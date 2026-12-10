@@ -58,7 +58,8 @@ Readback via debug-shell `CG` at the uncached aliases above (`CG` convention: no
    {markers} ∪ {P1} per variant (repack recomputes container checksums automatically).
    Variants: `V0` stock+markers (C1), `V1` P1 only (C2a), `V2` P1+markers (C2b),
    `V3` P2 variant (C2c, only if Phase A suggests a descriptor mechanism).
-4. om-emu: image maps + install-safety suite (27/27) green on V0–V3. **Limitation:** the
+4. om-emu: image maps + install-safety suite green on V0–V3 (**67/67, DONE — §8**).
+   **Limitation:** the
    0x997 mailbox is boot-stage hardware the emulator does not model — the load question is
    answered by camera readback only; emulator covers image integrity/install safety.
 
@@ -147,9 +148,8 @@ Proven:
    byte immediate) — the descriptor-scaling wildcard from notes/33 is resolved.
    No cmd 1/2/4 issuer exists in block 0 (those mailbox windows are monitor-side).
 
-Remaining Phase A: item 4's install-safety suite (om-emu image map / write-target
-checks against the variant images); item 5 is the camera ladder (hardware).
-Item 3 is DONE — see §7 below.
+Phase A items 1–4 are DONE (§7 build, §8 install safety); item 5 — the camera
+ladder — is the only remaining step (hardware).
 
 ## 7. Phase A item 3 — DONE (2026-12-10)
 
@@ -175,3 +175,33 @@ payloads, `-main.BIN` / `-full.BIN` updates, per-variant repack logs, `REPORT.md
 **V3 is a CONDITIONAL probe**: it moves section 4's copy destination +0x1000, which
 overwrites the first 4 KiB of section 5's RAM window. Do not flash without explicit
 risk approval; relevant only if C2b is negative-but-H2-plausible.
+
+## 8. Phase A item 4 — DONE (2026-12-10): install-safety suite, 67/67 PASS
+
+`encode/verify_variants.py` runs two layers over Vbase (stock block-0 repack,
+accepted-as-baseline), V0–V3, plus two negative controls on V2:
+
+1. **Structural** (repack.py, no emulator): OE parse, single block 0, kind
+   `0x0100`, address `0x40300000` (usr partition only — bootloader/calibration/
+   settings/OSD never touched, notes/20 §2), body ID `0x1180`, additive
+   `sum32 == 0` over the **unscrambled view**, round-trip identical, payload
+   slot @32 `== encode(patched file)`.
+2. **Real-ISA om-emu**: the camera's own validator `sub_60b5eea6` dry-check
+   mode 2 (via `cc_profiles/verify_updater.mjs`, extended with an optional
+   expect-payload arg) ACCEPTS every variant: `ret 0x0000`, no fault, ~132.2M
+   steps, logs `DeSecramble` → `USR Gets`, and the **in-place unscrambled
+   buffer payload matches the built patched file bit-for-bit**.
+
+Negative controls: 1-bit payload flip → **`0x3211`** (checksum reject); header
+byte flip → **`0x3202`** (header/trailer reject) — both refused before any
+flash write, proving the checksums genuinely cover the patched bytes.
+
+Format finding: the OE container stores the block payload **scrambled**
+(`repack.encode` = DECODE_ORDER byte permutation + INVERT substitution); the
+validator's DeSecramble converts in place, and `sum32` covers header +
+unscrambled payload + trailer. First-run failures were two wrong assumptions
+here (raw-slot identity, raw sum32) — corrected, not waived.
+
+Report: `build/empty-space/REPORT-item4.md`. With §7+§8 green, Phase A is
+complete; the load question (H1/H2 behavior on real silicon) is answered only
+by the C0–C2c camera ladder (item 5).

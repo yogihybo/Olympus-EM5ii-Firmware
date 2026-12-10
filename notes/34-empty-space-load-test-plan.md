@@ -277,3 +277,29 @@ Main-only update files (`DCOLYMP/E1184100.BIN` when flashed), SHA-256:
 | C2a | `L6i1-V1-main.BIN` | `f031cae650c5d0a3379ac75c46a6d96681d5424b90ab522475ca95f612f54f8d` |
 | C2b | `L6i1-V2-main.BIN` | `8af6e62114664b670fef0d4c07b9fc36a1483e8ab358dcd4f7dc2b2dd7f7025c` |
 | C2c | `L6i1-V3-main.BIN` (conditional) | `56e834aaaa356fa4b3ef9215dd2f1a955f952533df0e6df0181c71071b3985b0` |
+
+## 10. Recovery caveat for C2a / C2b / C2c (2026-12-10)
+
+The ladder rails above count on the "L2-proven restore" (flash stock or the previous step from
+`DCOLYMP`). That restore only exists **if the main firmware boots**: the SD update is a µITRON task
+inside block 0 (task 95, `sub_60b5e53d`, in load 5; notes/09), not a bootloader feature, and no
+bootloader-level recovery is established (notes/09, "Bootloader recovery"). L2 and the L6 recovery
+both ran on cameras whose main firmware still came up.
+
+- **C1 (markers only)** changes no boot data: the same class of flash as L1b, which booted. Safe on
+  the usual rails.
+- **C2a/C2b (`end(8)`)** change the bound of the boot copy window for **every** section load. If the
+  window consumer (outside block 0) rejected or misused a larger end, section loading could fail and
+  take the updater with it: **potentially unrecoverable by SD card**. In its favour: L1b shows the
+  stock window `[sec start, 0x61136000)` already spans the gaps without their being copied, so the
+  consumer applies its own per-section limits and a larger `end(8)` may change nothing. **C2c**
+  (descriptor move) carries the same risk plus overwriting section 5's first 4 KiB.
+- **Decision rule:** C2a is a separate go/no-go after C1, with the residual risk stated and accepted by
+  the owner; look for any reader or sanity check of the window end first. A RAM test cannot reduce this
+  risk: `end(8)` is read only while sections load at boot (afterwards only by the flash-read-error
+  retry path), and markers memloaded into RAM prove nothing about what boot copies.
+
+C1 readback: `python -I cc_profiles/marker_check.py` (one U_SHELL session, dumps the 32 B at each of
+M0–M7 to the card as `U1`–`U8`), then `python -I cc_profiles/marker_check.py --read <card or copy>`.
+Expected for C1: M0 present (the loaded control), M1–M7 absent (H0); any of M1–M7 present → stop
+(decision matrix, §4).

@@ -37,3 +37,6 @@ cc_profiles/build/
 
 # Personal Claude Code settings
 .claude/
+
+# Local build scratch (variant images, repack logs); REPORT.md stays tracked
+build/

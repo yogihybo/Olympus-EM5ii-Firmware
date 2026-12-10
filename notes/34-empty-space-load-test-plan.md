@@ -148,8 +148,10 @@ Proven:
    byte immediate) — the descriptor-scaling wildcard from notes/33 is resolved.
    No cmd 1/2/4 issuer exists in block 0 (those mailbox windows are monitor-side).
 
-Phase A items 1–4 are DONE (§7 build, §8 install safety); item 5 — the camera
-ladder — is the only remaining step (hardware).
+Phase A items 1–4 are DONE (§7 build, §8 install safety); the ladder images
+were subsequently **rebuilt on L6i1** (§9) — flash the §9 set, not the
+stock-based §7 one; item 5 — the camera ladder — is the only remaining step
+(hardware).
 
 ## 7. Phase A item 3 — DONE (2026-12-10)
 
@@ -205,3 +207,45 @@ here (raw-slot identity, raw sum32) — corrected, not waived.
 Report: `build/empty-space/REPORT-item4.md`. With §7+§8 green, Phase A is
 complete; the load question (H1/H2 behavior on real silicon) is answered only
 by the C0–C2c camera ladder (item 5).
+
+## 9. L6i1-based rebuild of the ladder images (2026-12-10, supersedes §7 for flashing)
+
+**Why:** the §7 set was built from **stock** — flashing it would roll back the
+running L6i1 build (looks, screenshots, distance bar) and stack the marker/end8
+changes on top of that rollback. Review (other agent): each ladder flash must
+differ from the firmware already running by exactly one change — so V0–V3 were
+rebuilt **on top of L6i1** (`cc_profiles/build/hud_dof/hud_dof_L6h.bin`).
+
+**L6i1 regeneration (its `build/` artifacts had been removed in scratch
+cleanup):** rebuilt from committed sources through the full chain —
+`cc_stub.s` assemble → `build_and_patch.py` (groups `core,tone,ui,pool,nrreq,
+jobwl,comb,autopool,fwver,pbname`) → `make_shot_ram_test.py` →
+`build_hud_dof.py` — and verified byte-for-byte against all three SHA pins:
+`L6G_SHA` e2e38107…, shot pin 21608f0d…, L6i1 pin 9d662312…. The pinned
+references were restored to `cc_profiles/build/ram_tested/` (git-ignored) so
+`flash_ladder.py` runs again.
+
+**Collision found and fixed:** L6i1's gated pool hook (hook 18 v2, claim
+`0x6068F790..0x6068F800`) writes 32 B at payload `0x66E770..0x66E78F` —
+covering the first 16 B of the M0 slot (`0x66E780`). **M0 moves to payload
+`0x66E790` (RAM `0x6068F7B0`)**: ≥368 B contiguous 0xFF there, same sec3-tail
+run (keeps the ctrl "must load" property), inside the hook's reserved claim.
+The other 7 marker slots and the P1/P2 anchors are untouched in L6i1
+(verified 0xFF / exact-match at build time).
+
+**New artifacts — `build/empty-space-l6i1/` (git-ignored):**
+`L6i1-base-*` (unmodified L6i1 repack) and `L6i1-V{0..3}-*`. Both suites green:
+span verification PASS (8/1/9/10 regions, 256/2/258/259 B — same signature as
+§7), install-safety **67/67** (structural + real `sub_60b5eea6` dry-check on
+om-emu + 0x3211/0x3202 negative controls). C-step mapping unchanged:
+C1=`L6i1-V0`, C2a=`L6i1-V1`, C2b=`L6i1-V2`, C2c=`L6i1-V3` (conditional, do not
+flash without risk approval). The stock-based §7 set remains in
+`build/empty-space/` for reference only — **do not flash it on a camera
+running L6i1**.
+
+**Scripts generalized:** `build_variants.py --base/--image/--prefix/--m0`,
+`verify_variants.py --prefix/--baseline`.
+
+**C3 follow-up (before putting code in whatever region C2b shows loads):** run
+`gap_check.py` (kept uncommitted on the reviewing agent's side) aimed at that
+one region — before/after-use check that nothing at runtime writes into it.

@@ -106,26 +106,28 @@ def emulator(tag, container, expect=None, want_ret="0x0000"):
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default=None, type=Path)
+    ap.add_argument("--prefix", default="V", help="variant filename prefix (default V)")
+    ap.add_argument("--baseline", default=None, type=Path,
+                    help="baseline decoded block-0 payload (default: stock decoded)")
     a = ap.parse_args()
     out = a.out or ROOT / "build" / "empty-space"
+    pfx, bl = a.prefix, a.baseline or ROOT / "em5ii_4.1" / "00_0100_40300020.decoded.bin"
 
-    # baseline: repack the stock block-0 payload unchanged -> Vbase-main.BIN
-    vbase = out / "Vbase-main.BIN"
+    # baseline: repack the baseline payload unchanged -> {pfx}base-main.BIN
+    vbase = out / f"{pfx}base-main.BIN"
     if not vbase.exists():
         img = ROOT / "firmware" / "OLY_E_118_4100_0000_0000.BIN"
-        stock = (ROOT / "em5ii_4.1" / "00_0100_40300020.decoded.bin").read_bytes()
         r = subprocess.run([sys.executable, str(ROOT / "encode" / "repack.py"),
-                            "--image", str(img), "--patched", str(ROOT / "em5ii_4.1"
-                            / "00_0100_40300020.decoded.bin"), "--block", "0",
+                            "--image", str(img), "--patched", str(bl), "--block", "0",
                             "--out-main", str(vbase), "--i-understand-brick-risk"],
                            capture_output=True, text=True)
         if r.returncode != 0:
-            raise SystemExit(f"Vbase repack failed:\n{r.stdout}\n{r.stderr}")
-        (out / "Vbase-repack.log").write_text(r.stdout + r.stderr)
+            raise SystemExit(f"baseline repack failed:\n{r.stdout}\n{r.stderr}")
+        (out / f"{pfx}base-repack.log").write_text(r.stdout + r.stderr)
 
-    cases = [("Vbase", vbase, ROOT / "em5ii_4.1" / "00_0100_40300020.decoded.bin")]
+    cases = [(pfx + "base", vbase, bl)]
     for v in ("V0", "V1", "V2", "V3"):
-        cases.append((v, out / f"{v}-main.BIN", out / f"{v}-block0-patched.bin"))
+        cases.append((pfx + v, out / f"{pfx}{v}-main.BIN", out / f"{pfx}{v}-block0-patched.bin"))
 
     for tag, cont, patched_f in cases:
         print(f"\n== {tag}")
@@ -135,14 +137,14 @@ def main() -> int:
         emulator(tag, cont, expect=patched_f)
 
     # negative controls on V2 — checksums must reject corrupted variants
-    print("\n== neg-checksum (V2, 1-bit payload flip @ +0x10000)")
-    v2 = bytearray((out / "V2-main.BIN").read_bytes())
+    print(f"\n== neg-checksum ({pfx}V2, 1-bit payload flip @ +0x10000)")
+    v2 = bytearray((out / f"{pfx}V2-main.BIN").read_bytes())
     v2[32 + 0x10000] ^= 0x01
     nf = out / "neg-checksum.BIN"; nf.write_bytes(bytes(v2))
     emulator("neg-checksum", nf, want_ret="0x3211")
 
-    print("\n== neg-header (V2, header byte 8 flip -> trailer mismatch)")
-    v2h = bytearray((out / "V2-main.BIN").read_bytes())
+    print(f"\n== neg-header ({pfx}V2, header byte 8 flip -> trailer mismatch)")
+    v2h = bytearray((out / f"{pfx}V2-main.BIN").read_bytes())
     v2h[8] ^= 0x01
     hf = out / "neg-header.BIN"; hf.write_bytes(bytes(v2h))
     emulator("neg-header", hf, want_ret="0x3202")
@@ -150,8 +152,8 @@ def main() -> int:
     npass = sum(1 for _, ok in CHECKS if ok)
     print(f"\n== install-safety suite: {npass}/{len(CHECKS)} PASS")
     lines = ["# notes/34 item 4 — install-safety suite report", "",
-             f"**{npass}/{len(CHECKS)} checks PASS.** Containers: Vbase (stock repack), "
-             "V0–V3; negative controls on V2 (payload flip -> 0x3211, header flip -> "
+             f"**{npass}/{len(CHECKS)} checks PASS.** Containers: {pfx}base (baseline repack), "
+             f"{pfx}V0–{pfx}V3; negative controls on {pfx}V2 (payload flip -> 0x3211, header flip -> "
              "0x3202). Validator: real `sub_60b5eea6` dry-check mode 2 on om-emu "
              "(`cc_profiles/verify_updater.mjs`).", "",
              "| check | result |", "|---|---|"]
@@ -161,7 +163,7 @@ def main() -> int:
               "camera ladder (C0–C2c). This suite covers image integrity and "
               "install safety only.", ""]
     (out / "REPORT-item4.md").write_text("\n".join(lines))
-    print(f"report: {(out / 'REPORT-item4.md').relative_to(ROOT)}")
+    print(f"report: {out / 'REPORT-item4.md'}")
     return 0 if npass == len(CHECKS) else 1
 
 

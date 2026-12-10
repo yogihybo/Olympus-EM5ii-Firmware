@@ -87,15 +87,25 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--repo", default=".", type=Path)
     ap.add_argument("--out", default=None, type=Path)
+    ap.add_argument("--base", default=None, type=Path,
+                    help="base decoded block-0 payload (default: stock decoded file)")
+    ap.add_argument("--image", default=None, type=Path,
+                    help="OLY container (default: auto-pick by block-0 payload match)")
+    ap.add_argument("--prefix", default="V", help="output name prefix (default V)")
+    ap.add_argument("--m0", type=lambda x: int(x, 0), default=0x66E780,
+                    help="M0 marker payload offset (default 0x66E780; move off the "
+                         "pool-hook claim on patched bases, e.g. 0x66E790 on L6i1)")
     a = ap.parse_args()
     repo = a.repo.resolve()
     out = a.out or repo / "build" / "empty-space"
     out.mkdir(parents=True, exist_ok=True)
+    MARKERS["M0"] = a.m0
 
-    decoded = repo / "em5ii_4.1" / "00_0100_40300020.decoded.bin"
+    decoded = a.base or repo / "em5ii_4.1" / "00_0100_40300020.decoded.bin"
     base = decoded.read_bytes()
-    img = find_image(repo, base)
-    print(f"image   : {img.relative_to(repo)} ({img.stat().st_size:,} B)")
+    img = a.image or find_image(repo, base)
+    print(f"image   : {img.relative_to(repo) if img.is_relative_to(repo) else img} "
+          f"({img.stat().st_size:,} B)")
     print(f"payload : {decoded.name} ({len(base):,} B)")
 
     # ---- pre-patch assertions (notes/34 Phase A item 1) ----
@@ -122,14 +132,14 @@ def main():
             p[P2_OFF:P2_OFF+4] = P2_NEW
             exp.append((P2_OFF, P2_OFF+4, "P2"))
         patched = bytes(p)
-        pf = out / f"{variant}-block0-patched.bin"
+        pf = out / f"{a.prefix}{variant}-block0-patched.bin"
         pf.write_bytes(patched)
 
-        log = out / f"{variant}-repack.log"
+        log = out / f"{a.prefix}{variant}-repack.log"
         r = subprocess.run([sys.executable, str(repo / "encode" / "repack.py"),
                             "--image", str(img), "--patched", str(pf), "--block", "0",
-                            "--out-main", str(out / f"{variant}-main.BIN"),
-                            "--out-full", str(out / f"{variant}-full.BIN"),
+                            "--out-main", str(out / f"{a.prefix}{variant}-main.BIN"),
+                            "--out-full", str(out / f"{a.prefix}{variant}-full.BIN"),
                             "--i-understand-brick-risk"],
                            capture_output=True, text=True)
         log.write_text(r.stdout + r.stderr)
@@ -152,7 +162,7 @@ def main():
         ok = ok and not stray
         total = sum(y - x for x, y in acts)
         sizes = {f: (out / f).stat().st_size for f in
-                 (f"{variant}-main.BIN", f"{variant}-full.BIN") if (out / f).exists()}
+                 (f"{a.prefix}{variant}-main.BIN", f"{a.prefix}{variant}-full.BIN") if (out / f).exists()}
         return {"variant": variant, "ok": ok, "spans": len(acts), "changed": total,
                 "lines": lines, "sizes": sizes, "p1": p1, "markers": markers, "p2": p2}
 
@@ -163,7 +173,7 @@ def main():
 
     # ---- report ----
     rep = ["# Empty-space variant build report", "",
-           f"Image: `{img.relative_to(repo)}`  Payload: `{decoded.name}`", "",
+           f"Image: `{img}`  Payload: `{decoded}`", "",
            "Patches: P1 `0x210E9: 00601361 -> 00801461` (end8 0x61136000 -> 0x61148000); "
            "P2 `0x5D30: desc e3.w2 606c6000 -> 606c7000` (+0x1000).", "",
            "Markers: 32 B, tag `GPM`+('0'+i)+`0000`, ramp `(0xC0+i+j)&0xFF`, j=0..23.", "",
@@ -174,7 +184,7 @@ def main():
     allok = True
     for r in results:
         sz = ", ".join(f"{Path(k).name} {v:,} B" for k, v in r["sizes"].items())
-        rep += [f"## {r['variant']}  (P1={r['p1']}, markers={r['markers']}, P2={r['p2']})  "
+        rep += [f"## {a.prefix}{r['variant']}  (P1={r['p1']}, markers={r['markers']}, P2={r['p2']})  "
                 f"{'PASS' if r['ok'] else 'FAIL'}", "",
                 f"changed regions: {r['spans']}, total {r['changed']:,} B; outputs: {sz}", "",
                 "```", *r["lines"], "```", ""]
@@ -183,7 +193,7 @@ def main():
     (out / "REPORT.md").write_text("\n".join(rep))
     print("\n".join(f"{r['variant']}: {'PASS' if r['ok'] else 'FAIL'} "
                    f"({r['spans']} regions, {r['changed']:,} B)" for r in results))
-    print(f"report: {(out / 'REPORT.md').relative_to(repo)}")
+    print(f"report: {out / 'REPORT.md'}")
     return 0 if allok else 1
 
 

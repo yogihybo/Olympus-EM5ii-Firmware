@@ -60,7 +60,7 @@ match every known tail end: sec0 tail 0x601d6c54+940 = 0x601d7000, sec1 tail 0x6
 ## Loader plumbing (who reads these tables)
 
 - `sub_60042276` (called once from `c_start`/`sub_60041acf` at 0x60041b04): builds a stack
-  argument block, normalizes **end(sec 8) = 0x61136000** and **flash start(sec 1) = 0x4040f000**
+  argument block, normalizes **end(sec 8) = 0x61136000** and **sec-1 RAM start = 0x60130000** (descriptor e0 word 2 @ `0x60026d2c` — *not* the sec-1 flash start `0x4040f000`; emulator-verified, see notes/34 Phase A)
   through `sub_60080917` (an alias normalizer, *not* a sector calculator — see the mailbox trace
   below), then calls `sub_6008233a` / `sub_60081e59` (0x38 stack). This arms the whole block-0
   span; it is *not* itself the per-section copy.
@@ -159,3 +159,13 @@ end-table RAM ends + `sub_60080917` sector conversion. To park plugin code in em
 Open questions for a later pass: the exact sector-code format produced by `sub_60080917`; which
 stage performs the per-section copies (boot monitor vs. payload code); what the head region's
 zero half and gap 1's 24 KiB run actually are (possible compressed metadata).
+
+---
+
+## Correction (2026-12-10, emulator-verified)
+
+`sub_60042276` arms `0x99700058` with descriptor **e0 word 2 = `0x60130000`** (the
+sec-1 **RAM** start read from `0x60026D2C`), not the sec-1 flash start `0x4040f000`
+(= e0 word 1, which no block-0 code path reads). `0x9970005C` gets end(sec 8) =
+`0x61136000`. Verified by driving the real code on the om-emu core in
+`cc_profiles/verify_bootloader.mjs` (107/107 checks, see notes/34 Phase A results).

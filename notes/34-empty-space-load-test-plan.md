@@ -112,3 +112,41 @@ notes/23 L6 lesson).
 
 - `patch/emptyprobe_*.json` (repack specs), ladder steps appended to notes/23's table or a
   new notes/34 §7 results table, raw `CG` dumps kept under `notes/data/`.
+
+---
+
+## Phase A emulator results (2026-12-10, `cc_profiles/verify_bootloader.mjs`, 107/107 PASS)
+
+The real bootloader code paths were driven on the om-emu MN1030 core against the decoded
+block-0 image (K_ROM), with only four kernel children stubbed (wait `0x60069138`,
+`0x6006da6c`, and the teardown trio `0x60092ce3`/`0x60081dbf`/`0x6008235a` — masks/frames
+exactly as the call sites encode them). Everything else runs as real image code:
+end-switch `0x600420ad`, alias normalizer `0x60080917`, prep `0x6008233a`, driver
+`0x60081e59`, teardown chain `0x60082352 -> 0x60081d80`.
+
+Proven:
+
+1. **Static patch surface (items 1-2):** end8 immediate = `0x61136000` at payload
+   `0x210E9`; `0x61136000` occurs exactly 3x (`e7.w0`, `e7.w2`, the immediate); all 8
+   marker locations are 0xFF (32 B each) in the stock image.
+2. **Protocol shape per index:** ARM arms `{58: e0.w2, 5c: end8}`; each STEP idx writes
+   `{58: e[idx].w2, 5c: end8}`, trigger `0x99700004 = 8`, ctrl bits 16/17 of
+   `0x99700010`, load bit `1<<idx` into `0xA1C18AF8`, counter `0xA1C18AF0` cleared.
+   Wait is hit once per stage; sec-post (`0x6006da6c`) hit for idx<=5 only.
+3. **Teardown (idx>=7):** `0x60082352 -> 0x60081d80` clears `0x99700000/04/10/14/18/1c`
+   and leaves `58/5c` untouched (observed).
+4. **Busy guard:** `0xA1C18AF9 != 0` -> STEP returns in 5 steps, zero mailbox/word writes.
+5. **Writer-side H2 (the point of the exercise):** byte-patching the end8 immediate
+   (v1) changes ONLY `0x9970005c` in everything that reaches the window registers;
+   patching descriptor e3.w2 (v2, payload `0x5D30`) changes ONLY idx3's `0x99700058`.
+   The patched image bytes are the only change — the driver never recomputes them.
+6. **Corrections:** the arm value to `0x99700058` is **e0.w2 = `0x60130000`** (sec-1
+   RAM start), not `0x4040f000` (sec-1 flash start = e0.w1, never read on this path) —
+   notes/33 corrected. The descriptor's third word equals word 0 in **all 8** entries
+   (was "7/8"). `udfu01 12,d2` at `0x6004217B` = `d2 *= 12` (op 0xF9 nn=1/tt=1, signed
+   byte immediate) — the descriptor-scaling wildcard from notes/33 is resolved.
+   No cmd 1/2/4 issuer exists in block 0 (those mailbox windows are monitor-side).
+
+Remaining Phase A: item 3 (build V0-V3 with `encode/repack.py`, span report =
+markers U {P1,P2}) and item 4's install-safety suite (om-emu image map / write-target
+checks against the variant images); item 5 is the camera ladder (hardware).

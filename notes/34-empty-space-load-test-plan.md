@@ -1,6 +1,16 @@
 # 34 — Empty-space load test plan (start/end window codes → gap RAM)
 
-Date: 2026-12-10 · Status: **plan — nothing flashed** · Follows notes/33 (sector-code trace)
+Date: 2026-12-10 · Status: **C1 flashed and read back; route closed (§11–12); C2 parked (§10)** · Follows notes/33 (sector-code trace)
+
+> **Outcome (2026-12-10): the empty-space route is closed.** Flash test C1 (L6i1 + markers, §11): the
+> control marker in a section tail loaded; all seven markers in gaps, the sec7/8 slot and the tail did
+> not, although the updater writes the whole container to flash, gaps included (mode-0 emulator trace,
+> §12). The boot copy follows per-section limits held outside block 0, and nothing in block 0 (no copy
+> loop, no length table, §12) controls them, so em10-fw's `load-padding` has no counterpart here. The
+> 0xFF runs in the boot-loaded head are addressed by the firmware (in use, §12). C2a–C2c are parked
+> (§10: a boot-critical change with brick risk and, after C1, no plausible gain). **Next steps:** more
+> code space comes from `PLUGIN.BIN` (notes/31). The camera runs **L6i1-V0** (L6i1 + inert markers)
+> until the next feature flash. C3 (and the §9 `gap_check.py` follow-up) no longer applies.
 Scope: test whether the boot copy's start/end bounds are consumed from the block-0 tables
 and whether extending them pulls gap/tail content into RAM. **No plugin work** (deferred).
 

@@ -18,6 +18,10 @@ the loaded firmware image we can use without risking boot.
   and pack label texts into a fifth area.
 - **Load order limits it further.** A hook may only jump into a section loaded no later than its own
   (the L6 boot hang, notes/23), so a fragment is only usable by hooks in the same or a later section.
+- **No other free space can be made loadable** (notes/34 §11–12, 2026-12-10): the ≈ 4.4 MB of 0xFF
+  between sections and in the tail never reaches RAM (flash test C1: written to flash, not copied at
+  boot; the limits sit outside block 0, so em10-fw's `load-padding` has no counterpart), and the 0xFF
+  runs in the boot-loaded head are in use. `PLUGIN.BIN` is therefore the route to more code space.
 - **Every change is a reflash.** Even a one-pixel tweak to the bar went through a RAM test, the flash
   ladder and a flash.
 

@@ -66,6 +66,11 @@ For the E-M5 II loader stub, therefore, choose one:
 - (b) hook into **dead-but-loaded** code (EP7's approach: dead sdk/debug-shell handlers).
 Also re-confirmed: MN103 **faults on unaligned 32-bit loads** — `.balign` every word table.
 
+> **Final (2026-12-10, notes/34 §11–12):** `load-padding` has no counterpart on the E-M5 II. Block 0
+> only hands `{section start, end(8)}` to copy hardware with its own per-section limits; no copy loop or
+> length table exists in block 0, and flash test C1 showed gaps, slot and tail never load (although the
+> updater writes them).
+>
 > **Correction (2026-12-04, notes/23 L1b, camera):** section *tails* are loaded, but the *gaps
 > between* sections are NOT — a flashed marker in the sec1→sec2 gap never reached RAM.
 >

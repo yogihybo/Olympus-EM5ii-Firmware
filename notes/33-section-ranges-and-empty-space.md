@@ -4,6 +4,11 @@ Companion to notes/05 (loader), notes/07 (disasm DB), notes/23 (flash ladder, lo
 notes/31 (plugin roadmap). Question asked: *can code live in the empty space between sections?*
 This note maps every section span, every gap, and the tables/code that address them.
 
+> **Answer (2026-12-10, notes/34 §11–12): no.** Boot never copies the gaps, the sec7/8 slot or the tail
+> (flash test C1), although the updater writes them to flash; the copy's per-section limits live
+> outside block 0, so the table edits sketched below cannot change what loads. Head-region 0xFF runs
+> are in use. More space comes from `PLUGIN.BIN` (notes/31).
+
 Everything below was derived on this machine from `em5ii_4.1/00_0100_40300020.decoded.bin`
 (notes/32 decode step) plus a freshly built disassembly DB — no camera time involved.
 
@@ -140,6 +145,9 @@ of section content. RAM gaps mirror the flash gaps 1:1 (same sizes), and L1b pro
 not loaded at boot — so today that space exists in flash but never reaches RAM.
 
 ## What "extending the start/end sector codes" would take
+
+> **Superseded by notes/34 §11–12:** the copy hardware ignores the written window end (C1) and keeps
+> its own per-section limits; the plan below was tested and does not work on this body.
 
 The copy ranges are fully data-driven: descriptor table `(ram_start, flash_start)` pairs +
 end-table RAM ends + `sub_60080917` sector conversion. To park plugin code in empty space:

@@ -1,6 +1,6 @@
 # 34 — Empty-space load test plan (start/end window codes → gap RAM)
 
-Date: 2026-12-10 · Status: **C1 flashed and read back; route closed (§11–12); C2 parked (§10)** · Follows notes/33 (sector-code trace)
+Date: 2026-12-10 · Status: **C1 flashed and read back; route closed (§11–12); C2 parked (§10); final review §13** · Follows notes/33 (sector-code trace)
 
 > **Outcome (2026-12-10): the empty-space route is closed.** Flash test C1 (L6i1 + markers, §11): the
 > control marker in a section tail loaded; all seven markers in gaps, the sec7/8 slot and the tail did
@@ -8,7 +8,9 @@ Date: 2026-12-10 · Status: **C1 flashed and read back; route closed (§11–12)
 > §12). The boot copy follows per-section limits held outside block 0, and nothing in block 0 (no copy
 > loop, no length table, §12) controls them, so em10-fw's `load-padding` has no counterpart here. The
 > 0xFF runs in the boot-loaded head are addressed by the firmware (in use, §12). C2a–C2c are parked
-> (§10: a boot-critical change with brick risk and, after C1, no plausible gain). **Next steps:** more
+> (§10: a boot-critical change with brick risk and, after C1, no plausible gain). Final review (§13):
+> what C1 proved vs. what it only parked — H2 is parked-not-disproven but mechanistically near-dead —
+> is recorded there; the verdict is unchanged. **Next steps:** more
 > code space comes from `PLUGIN.BIN` (notes/31). The camera runs **L6i1-V0** (L6i1 + inert markers)
 > until the next feature flash. C3 (and the §9 `gap_check.py` follow-up) no longer applies.
 Scope: test whether the boot copy's start/end bounds are consumed from the block-0 tables
@@ -376,3 +378,49 @@ misread. Not pursued.
 **Status:** C2a–C2c parked (§10: risk without a plausible gain after C1). The empty-space route is
 closed; more code space comes from `PLUGIN.BIN` (notes/31). The camera runs L6i1-V0 (L6i1 + inert
 markers); the next feature flash returns it to the normal line.
+
+## 13. Final review (2026-12-10): what C1 proved, what it only parked, and why the route stays closed
+
+Re-reading §11–12 against §0 to separate *proven* from *presumed*, so the closure is airtight in the
+record rather than one caveat short.
+
+**Proven by C1 (tight):**
+
+- **H1 dead.** M4–M6 sat *inside* the stock window `[0x4040f000, 0x61136000)` and did not load, so the
+  window regs `{0x99700058, 0x9970005c}` do not drive a contiguous flash→RAM copy.
+- **The mailbox end (`0x9970005c`) is not a copy bound.** Extending a field that provably does not bound
+  the copy cannot load anything new — this is what parks C2a/C2b, and the reasoning is sound.
+
+**Not formally refuted by C1 — the one honest gap:**
+
+- **H2** ("per-section copy is driven by block-0's descriptor/end tables; patching an entry changes what
+  loads") predicts C1's exact result too: the stock tables say sections end at section boundaries, so
+  gaps wouldn't load *even under H2*. C1 ran with stock tables, so it cannot separate H2 from H3. The
+  decisive test was C2b/C2c; they are **parked, not disproven** (§10 risk: a mis-consumed `end(8)` could
+  break section loading, and SD restore needs main firmware to boot — no bootloader recovery is
+  established).
+
+**Why H2 is nevertheless mechanistically near-dead (three independent arguments):**
+
+1. **No size/end data table exists.** §12's image-wide 32-bit search found the RAM ends only as code
+   immediates in `sub_600420ad` and *no* size or flash-end table at all. A controller outside block 0
+   cannot derive copy **sizes** from data that is not in the image; the descriptor carries starts only.
+   For H2 to hold the controller would need a size source that §12 could not find anywhere.
+2. **Fixed 7-section world.** The controller orchestrates the index sequence itself (`OlyEvWtCpu` hands
+   the index to the CPU), the boot code tears down at index ≥ 7 (`sub_60082352` clears the mailbox), and
+   the load bits freeze at `0x7f`. "Give sec 7 a real span" has no consumer — the CPU-side loop would not
+   even request it, and V3's descriptor move (§7) only relocates a destination, it does not extend reach.
+3. **The copier and its map live in the bootloader partition**, which update files never touch (notes/20
+   §2 — usr partition only), and there is no bootloader dump in the repo. So there is no zero-risk static
+   path to settle H2/H3 either; only the parked on-camera C2b/C2c could, at §10 risk.
+
+**The reframe that dissolves the frustration.** The empty space (~4.4 MB: ~1.07 MB between sections +
+~3.3 MB tail) is real flash that gets written and is then **inert forever** — NAND behind the L2P map
+means it is not CPU-addressable, not executable, and not even readable at runtime (§12 killed the
+inert-data-storage bonus too). Its only possible consumer was the boot copier, and that copier's map is
+outside our reach. The plugin route (notes/35) loads its own code from the card at runtime and needs none
+of it — the empty space was never the plugin's bottleneck.
+
+**Verdict.** Route stays closed. C2b remains the single untested stone; staying parked is correct, since
+the upside even on a positive (≤ 72 KiB into the tail) does not justify the unrecoverable-boot risk. No
+further empty-space work; code space comes from `PLUGIN.BIN`.

@@ -327,3 +327,32 @@ not even M4–M6, which lie inside the window. The window consumer applies its o
 locations read clean 0xFF here (L1b's 1 KiB showed a few decayed bits).
 
 The camera now runs L6i1-V0 (L6i1 + inert markers). C2a/C2b remain a separate go/no-go under §10.
+
+## 12. Conclusion: no load-padding equivalent; head-region 0xFF is in use (2026-12-10)
+
+**load-padding (em10-fw) does not transfer.** On the E-M10, block 0's `c_start` copies the sections in
+software from a table with an end field, so extending that field loads the padding. On the E-M5 II:
+
+- the boot steps only write `{section start, end(8)}` to the copy hardware (emulator, §Phase A);
+  no copy loop exists in block 0;
+- C1 (§11): data inside that window but outside the sections does not load, so the written end does
+  not bound the copy;
+- an image-wide search for every section's RAM end, size and flash end (as 32-bit values at any byte
+  offset) finds the RAM ends only as the `sub_600420ad` immediates (used by the boot steps for
+  `end(8)` only, and by the flash-read-error retry path), and no size or flash-end table at all
+  (three size matches are unaligned bytes inside unrelated code). The per-section limits therefore
+  live with the copy hardware / bootloader, outside the update file. Caveat: C1 and L1b show the gap
+  markers absent from RAM, not whether the updater wrote them to flash; either way nothing in block 0
+  can make the gaps load.
+
+**Head-region 0xFF runs are not free.** The head (`0x60021020–0x60130000`) is loaded by the boot stage
+and has six 0xFF runs ≥ 4 KiB (≈ 155 KB: `0x60027ac1`, `0x6005b8c0` (fenykl's 18,240 B), `0x60060010`,
+`0x6011de35`, `0x60120010`, `0x6012806a`). A scan of the stock image finds hundreds of values pointing
+into them, many 4-aligned, including exact boundaries (`0x60120000` from `0x60054d58`, `0x6002f020`
+from `0x60021134`, `0x60130000` from the section table). They are addressed by the firmware (runtime
+buffers / tables whose flash image happens to be 0xFF); code placed there would be overwritten or
+misread. Not pursued.
+
+**Status:** C2a–C2c parked (§10: risk without a plausible gain after C1). The empty-space route is
+closed; more code space comes from `PLUGIN.BIN` (notes/31). The camera runs L6i1-V0 (L6i1 + inert
+markers); the next feature flash returns it to the normal line.

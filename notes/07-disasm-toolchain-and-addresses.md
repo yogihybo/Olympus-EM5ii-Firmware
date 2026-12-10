@@ -4,6 +4,11 @@ The disassembly wall (notes 02/04/05 "needs objdump") is gone. We now have a ful
 `mn10300-elf` objdump on Windows and an E-M5 II function database, both built natively —
 **no Linux/WSL**.
 
+> **Superseded (2026-12-10):** the winget-based install recipe below was replaced by a
+> fully reproducible native rebuild on a real MSYS2 base tarball — see
+> `notes/32-msys2-toolchain-rebuild.md`. Same versions, smoke-tested against
+> `cc_profiles/em5ii_cc.ld`.
+
 ## Toolchain (native Windows, reproducible)
 
 - **MSYS2** installed (winget `MSYS2.MSYS2`), gcc 16.2.0 / make 4.4.1.

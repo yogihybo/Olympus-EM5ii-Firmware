@@ -169,3 +169,22 @@ sec-1 **RAM** start read from `0x60026D2C`), not the sec-1 flash start `0x4040f0
 (= e0 word 1, which no block-0 code path reads). `0x9970005C` gets end(sec 8) =
 `0x61136000`. Verified by driving the real code on the om-emu core in
 `cc_profiles/verify_bootloader.mjs` (107/107 checks, see notes/34 Phase A results).
+
+Further corrections from the same emulator session (full detail in notes/34,
+"Phase A emulator results"):
+
+- **Descriptor third word:** equals word 0 (`ram_start`) in **all 8** entries, not
+  7/8 as first tabulated. With `udfu01` resolved below, the stride arithmetic in the
+  "Loader plumbing" section stands, but no block-0 reader distinguishes the third word.
+- **`udfu01 12,d2` at `0x6004217B`** = `d2 *= 12` (op `0xF9`, nn=1/tt=1, signed byte
+  immediate) — the descriptor-scaling wildcard is resolved: `d2` walks the 12-byte
+  (3-word) descriptor entries, matching the `(ram, flash, ram)` layout above.
+- **Mailbox cmd 1/2/4 (`0x99700040/44`, `48/4c`, `50/54`) have no issuer in block 0.**
+  A full sweep of the decoded image finds no writer; those windows belong to the
+  monitor side. Block-0 code only uses cmd 8 (per-section load) and the cmd-0 handshake
+  registers exercised by the harness.
+- **Window registers are write-through, not recomputed:** byte-patching the end8
+  immediate changes only `0x9970005C`; patching descriptor e3.w2 (payload `0x5D30`)
+  changes only idx3's `0x99700058`. The driver never derives them from other image
+  data — the patched bytes are the only thing that reaches the hardware (H2 writer
+  side; the boot-time copy itself still contradicts H1 — see notes/34 §0).

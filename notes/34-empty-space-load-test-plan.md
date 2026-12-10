@@ -147,11 +147,11 @@ Proven:
    byte immediate) — the descriptor-scaling wildcard from notes/33 is resolved.
    No cmd 1/2/4 issuer exists in block 0 (those mailbox windows are monitor-side).
 
-Remaining Phase A: item 3 (build V0-V3 with `encode/repack.py`, span report =
-markers U {P1,P2}) and item 4's install-safety suite (om-emu image map / write-target
+Remaining Phase A: item 4's install-safety suite (om-emu image map / write-target
 checks against the variant images); item 5 is the camera ladder (hardware).
+Item 3 is DONE — see §7 below.
 
-## 5. Phase A item 3 — DONE (2026-12-10)
+## 7. Phase A item 3 — DONE (2026-12-10)
 
 `encode/build_variants.py` builds V0–V3 from `firmware/OLY_E_118_4100_0000_0000.BIN`
 (block-0 payload verified == `00_0100_40300020.decoded.bin`), runs `repack.py`

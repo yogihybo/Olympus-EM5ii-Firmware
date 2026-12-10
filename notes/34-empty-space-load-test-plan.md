@@ -150,3 +150,28 @@ Proven:
 Remaining Phase A: item 3 (build V0-V3 with `encode/repack.py`, span report =
 markers U {P1,P2}) and item 4's install-safety suite (om-emu image map / write-target
 checks against the variant images); item 5 is the camera ladder (hardware).
+
+## 5. Phase A item 3 — DONE (2026-12-10)
+
+`encode/build_variants.py` builds V0–V3 from `firmware/OLY_E_118_4100_0000_0000.BIN`
+(block-0 payload verified == `00_0100_40300020.decoded.bin`), runs `repack.py`
+(--block 0, main+full), and span-verifies each patched payload. Pre-patch asserts all
+pass: P1 anchor `0x210E9 == 00 60 13 61`, 3× end8 imm, P2 anchor `e3.w2 == 0x606C6000`,
+all 8 marker slots 0xFF. Markers: tag `GPM`+('0'+i)+`0000`, ramp `(0xC0+i+j)&0xFF`.
+
+Span verification (changed regions must equal exactly {markers} ∪ {P1} [∪ {P2}]):
+
+| Variant | recipe | regions | changed | verdict |
+|---------|--------|---------|---------|---------|
+| V0 | markers only (C1) | 8 | 256 B | PASS |
+| V1 | P1 only (C2a) | 1 | 2 B (0x210EA–EC) | PASS |
+| V2 | P1 + markers (C2b) | 9 | 258 B | PASS |
+| V3 | V2 + P2 `e3.w2 +0x1000` (C2c) | 10 | 259 B | PASS |
+
+P1 shifts only 2 bytes (60→80, 13→14); P2 shifts 1 byte (60→70) — consistent with the
+endian-immediate analysis. Outputs in `build/empty-space/` (git-ignored): patched
+payloads, `-main.BIN` / `-full.BIN` updates, per-variant repack logs, `REPORT.md`.
+
+**V3 is a CONDITIONAL probe**: it moves section 4's copy destination +0x1000, which
+overwrites the first 4 KiB of section 5's RAM window. Do not flash without explicit
+risk approval; relevant only if C2b is negative-but-H2-plausible.

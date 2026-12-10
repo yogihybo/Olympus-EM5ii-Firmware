@@ -252,3 +252,28 @@ to actually use).
 **C3 follow-up (before putting code in whatever region C2b shows loads):** run
 `gap_check.py` (kept uncommitted on the reviewing agent's side) aimed at that
 one region — before/after-use check that nothing at runtime writes into it.
+
+**Independent cross-check (2026-12-10, second checkout).** The L6i1 set was rebuilt from
+`cc_profiles/build/hud_dof/hud_dof_L6h.bin` (= the L6i1 pin `9d662312…`) with
+`python -I encode/build_variants.py --base cc_profiles/build/hud_dof/hud_dof_L6h.bin --image
+firmware/OLY_E_118_4100_0000_0000.BIN --prefix L6i1- --m0 0x66E790 --out build/empty-space-l6i1`
+(`--m0` must be given: the default is still the old, colliding `0x66E780`; `--image` too, since a
+non-stock base matches no official container). Checks:
+
+- the four patched payloads equal a second construction written from this note's spec (not from
+  `build_variants.py`): markers M0 (at `0x66E790`)–M7, P1, P2;
+- each `-main.BIN` from `repack.py` equals `flash_ladder.container_for()` of the same payload (the
+  encoder that produced the flashed L6i1 file), and the unmodified base gives exactly that flashed
+  file (`b99806f7af2ab290…`);
+- the M0 collision is real: L6i1's pool-gate hook occupies `0x6068F790–0x6068F7AE`, and
+  `0x6068F7B0` starts a 0xFF run in the loaded sec3 tail;
+- `verify_variants.py --prefix L6i1- --baseline cc_profiles/build/hud_dof/hud_dof_L6h.bin`: 67/67.
+
+Main-only update files (`DCOLYMP/E1184100.BIN` when flashed), SHA-256:
+
+| step | file | SHA-256 |
+|---|---|---|
+| C1 | `L6i1-V0-main.BIN` | `a68fc5b4c3030a93b1765f07ae273b21518bc2da6600b192ea80bc93ab379f34` |
+| C2a | `L6i1-V1-main.BIN` | `f031cae650c5d0a3379ac75c46a6d96681d5424b90ab522475ca95f612f54f8d` |
+| C2b | `L6i1-V2-main.BIN` | `8af6e62114664b670fef0d4c07b9fc36a1483e8ab358dcd4f7dc2b2dd7f7025c` |
+| C2c | `L6i1-V3-main.BIN` (conditional) | `56e834aaaa356fa4b3ef9215dd2f1a955f952533df0e6df0181c71071b3985b0` |

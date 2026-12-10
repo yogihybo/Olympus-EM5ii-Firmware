@@ -108,13 +108,18 @@ runs without error on the same build.
   exists, and `plugin/build.sh`'s extra `/c/msys64/usr/bin` PATH entry is real
   now.
 
-## Cleanup candidates (not done)
+## Cleanup (done 2026-12-10)
 
-- `C:\msys64\tmp`: `mingw.7z` (107.9 MB), `msys2-base.tar.xz` (42.5 MB),
-  `binutils-2.45.tar.xz` (27.9 MB), the build logs (`configure*.log`, `make*.log`,
-  `install.log`, `pacman-*.log`) and the stale `binutils-2.45/build/` dir — all
-  droppable once the install is trusted.
-- Repo-root scratch scripts from the firmware download (probe_net.py,
-  download_fw.py, dl_mingw.py, om_firmware_catalog.py, query_catalog.py,
-  catalog_*.xml, firmware_page.html, pip/, __pycache__/) — untracked, delete or
-  gitignore.
+- `C:\msys64\tmp`: archives (`mingw.7z` 107.9 MB, `msys2-base.tar.xz` 42.5 MB,
+  `binutils-2.45.tar.xz` 27.9 MB), all build/pacman logs, the stale
+  `binutils-2.45/build/` dir and the smoke-test artifacts (`smoke.*`, `t.c`,
+  `t.exe`) removed. Kept: the `binutils-2.45` source tree with `build-msys2/`
+  (so a rebuild stays one `make && make install` away).
+- Repo-root download scratch removed: probe_net.py, dl_mingw.py, query_catalog.py,
+  catalog_*.xml (stale signed URLs), firmware_page.html, the `pip/` cache dir
+  and `__pycache__/`.
+- Kept and committed under `tools/`: `om_firmware_catalog.py` (catalog query,
+  optional `--download` with sha256 digest; `--out <dir>` saves `request.xml` +
+  `response.xml`) and `download_fw.py` (`python tools/download_fw.py <model_id>
+  [catalog.xml]` — sha256-checked against the README inventory; catalog arg
+  defaults to `catalog_<model_id>.xml` in the CWD).

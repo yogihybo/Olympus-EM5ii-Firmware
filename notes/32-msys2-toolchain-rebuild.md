@@ -108,6 +108,67 @@ runs without error on the same build.
   exists, and `plugin/build.sh`'s extra `/c/msys64/usr/bin` PATH entry is real
   now.
 
+## Firmware decode (2026-12-10)
+
+Both stock images were decoded into per-model block directories with a new
+self-contained extractor, **`encode/extract.py`**, which drives the project's
+own `repack.parse()` (de-scramble + per-block `sum32` verify) and requires the
+total container to round-trip through `reconstruct()` byte-identically before
+writing anything:
+
+```
+python -I encode/extract.py --image firmware/OLY_E_118_4100_0000_0000.BIN --out em5ii_4.1
+python -I encode/extract.py --image firmware/OLY_E_122_3101_0000_0000.BIN --out penf_3.1
+```
+
+**File naming** (the notes/01 convention, established empirically — the first
+guess from raw header bytes was wrong): `NN_KKKK_AAAAAAAA.decoded.bin` where
+`NN` = block index, `KKKK` = the kind **value** (`%04x` of u16le at header+20,
+e.g. `0x0100` → `0100`), and `AAAAAAAA` = the **payload address** (u32le at
+header+8 plus the 32-byte header, e.g. `0x40300000`+`0x20` → `40300020`).
+All five previously-known names reproduce exactly (four in the notes/01 table,
+plus the PEN-F path `cc_profiles/flash_ladder.py` expects).
+
+### E-M5 II 4.1 → `em5ii_4.1/` (gitignored)
+
+| file | size | kind | block addr | sha256 |
+|---|---:|---|---|---|
+| `00_0100_40300020.decoded.bin` | 21,364,672 | 0x0100 | 0x40300000 | `ecd9603c4a264a358d91ef110a05f9236055e6369399f7c7de5985b21a2fd96a` |
+| `01_0101_41760020.decoded.bin` | 27,262,912 | 0x0101 | 0x41760000 | `9fd354fbf4421883eb8728169874ada1ed0952de5ad64260d8b6258f30dd8f8a` |
+| `02_0106_43160020.decoded.bin` | 20,971,456 | 0x0106 | 0x43160000 | `cc8bbf146d3095328e985ddbc36ddb768d6f814c2d2f2185747c9d15cf2f1825` |
+| `03_0102_46260020.decoded.bin` | 19,922,880 | 0x0102 | 0x46260000 | `47e6c64079ff2d543e30fe05fe302757e02a91986ac82c4c1ccff4dab7e403a3` |
+
+All four names and sizes match the notes/01 table, and block 0's sha256 equals
+the `ecd9603c…` recorded there — the decode is byte-identical to the original
+`oly_container.py` extraction (which additionally emitted
+strings/leads/manifest JSON; our extractor is payload-only, which is all
+`flash_ladder.py`, `build.sh` and the objdump pipeline consume).
+
+### PEN-F 3.1 → `penf_3.1/` (gitignored)
+
+| file | size | kind | block addr | sha256 |
+|---|---:|---|---|---|
+| `00_0100_403a0020.decoded.bin` | 21,364,672 | 0x0100 | 0x403a0000 | `a2eb1d1f1afe47cce148e9aae0a04dfb82547d9de9437d342e012341140913f4` |
+| `01_0101_41800020.decoded.bin` | 23,068,608 | 0x0101 | 0x41800000 | `e06330df45867f192e708254c996f93f622793583dd52a938ac7414e8cbc076e` |
+| `02_0106_42e00020.decoded.bin` | 21,626,816 | 0x0106 | 0x42e00000 | `be3c04d34297eeeb1ad84d8e186d8549e131080a65889e9ebbade77b6fcc078d` |
+| `03_0201_46160020.decoded.bin` | 20,971,456 | 0x0201 | 0x46160000 | `a48ee600f668055249bca1967483b35bb14a20e6f1b79b46425001b4469b021b` |
+
+### Verification
+
+- Every block: `sum32` checksum valid; container round-trip identical.
+- **Re-encode proof**: feeding each extracted block 0 back through the repack
+  CLI as `--patched` gives `differs in 0 bytes (unchanged=True)`, unchanged
+  checksums, and a reconstructed full image whose sha256 equals the original
+  download (`c03050db…` / `77398610…`, both matching the README inventory):
+  `python -I encode/repack.py --image firmware/OLY_E_118_4100_0000_0000.BIN \
+  --patched em5ii_4.1/00_0100_40300020.decoded.bin --block 0`
+- **Disassembly sanity**: the first 256 bytes of E-M5 II block 0 at
+  `--adjust-vma=0x60021020` decode as mn10300 (psw-mask entry, `add -4,sp` /
+  `call` prologues) — ready for the notes/07 objdump→DB pipeline.
+- Bug found & fixed on the way: the repack CLI crashed on a byte-identical
+  `--patched` (empty change-span list formatted as hex → `NoneType` TypeError);
+  now prints an explicit "no changed spans" branch.
+
 ## Cleanup (done 2026-12-10)
 
 - `C:\msys64\tmp`: archives (`mingw.7z` 107.9 MB, `msys2-base.tar.xz` 42.5 MB,

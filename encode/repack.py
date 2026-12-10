@@ -172,13 +172,17 @@ def main():
     assert parse(full)[a.block].payload == patched, "full re-parse mismatch"
     assert parse(main_only)[0].payload == patched, "main-only re-parse mismatch"
     enc_spans = diff_spans(full, data)
-    lo = min(s for s, _ in enc_spans) if enc_spans else None
-    hi = max(e for _, e in enc_spans) if enc_spans else None
     blk_start, blk_end = tgt.offset, tgt.offset + 32 + len(tgt.payload) + 32
     localized = all(blk_start <= s and e <= blk_end for s, e in enc_spans)
-    print(f"full vs original: {len(enc_spans)} changed spans, encoded range "
-          f"[{lo:#x}..{hi:#x}]; localized to block {a.block} "
-          f"[{blk_start:#x}..{blk_end:#x}]: {localized}")
+    if enc_spans:
+        lo = min(s for s, _ in enc_spans)
+        hi = max(e for _, e in enc_spans)
+        print(f"full vs original: {len(enc_spans)} changed spans, encoded range "
+              f"[{lo:#x}..{hi:#x}]; localized to block {a.block} "
+              f"[{blk_start:#x}..{blk_end:#x}]: {localized}")
+    else:
+        print("full vs original: no changed spans (patched payload identical to "
+              "the original; trivially localized)")
     print(f"  checksum {tgt.trailer[-4:].hex()} -> {new.trailer[-4:].hex()}")
     assert localized, "changes escaped the target block!"
 

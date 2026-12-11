@@ -38,6 +38,9 @@ cc_profiles/build/
 # Personal Claude Code settings
 .claude/
 
+# Local tool state (gh device-id, etc.)
+GitHub CLI/
+
 # Local scratch (pip cache, ad-hoc analysis artifacts) — keep out of git
 pip/
 scratch/

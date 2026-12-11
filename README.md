@@ -198,6 +198,10 @@ tested in the camera's memory over Wi-Fi first, then flashed one group at a time
 - **[docs/TECHNICAL.md](docs/TECHNICAL.md):** architecture, hook map, memory use, verification, building from
   source, and the flash ladder with every camera test.
 - **[notes/](notes/):** the full reverse-engineering and test record.
+- **[tools/download_fw.py](tools/download_fw.py):** optional one-command helper that fetches an official firmware
+  file from OM's public catalog into `firmware/` and verifies its SHA-256 — `python tools/download_fw.py 1180`
+  for the E-M5 II, `1220` for the PEN-F. It's just the automated form of install step 2 (nothing is installed,
+  no camera is touched); the manual download works equally well.
 
 ## Credits & License
 

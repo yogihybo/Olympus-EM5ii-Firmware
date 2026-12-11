@@ -290,6 +290,12 @@ gitignored and stays local.
    `C:\msys64\opt\mn10300\bin`, the path `cc_profiles/build.sh` expects; build recipe, pitfalls and smoke test in
    [`notes/32`](../notes/32-msys2-toolchain-rebuild.md)), Python 3.10+, and Node.js 20+.
 
+> **Stale build directories.** All build output (`build/`, `plugin/build/`, `encode/build/`,
+> `cc_profiles/build/`) is gitignored and never switched by `git checkout`. If outputs in a
+> working copy were produced by different branch work (or an older tree), delete the relevant
+> directory and rebuild from scratch — the scripts patch/assemble incrementally and will happily
+> reuse stale artifacts otherwise. A fresh clone is unaffected.
+
 ### Assemble, Patch & Verify Offline
 ```bash
 # Assemble cc_stub.s, splice the PEN-F builder + hook sites into a local copy of the

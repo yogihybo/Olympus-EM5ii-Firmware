@@ -38,5 +38,9 @@ cc_profiles/build/
 # Personal Claude Code settings
 .claude/
 
+# Local scratch (pip cache, ad-hoc analysis artifacts) — keep out of git
+pip/
+scratch/
+
 # Local build scratch (variant images, repack logs); REPORT.md stays tracked
 build/

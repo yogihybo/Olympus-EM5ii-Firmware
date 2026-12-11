@@ -30,6 +30,13 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
   checked with real photos: looks, grain, bloom and halation, the B&W stocks, on-screen names, EXIF, and the way
   back to stock. Each feature was added and camera-tested on its own before the next was added. The builder only
   produces that exact tested firmware, byte for byte.
+
+  <p align="center">
+    <img src="docs/img/firmware_body_cc.webp" width="480"
+         alt="E-M5 Mark II Setup menu Firmware screen showing Body 4.1 CC and Lens 1.1">
+    <br>
+    <sub>On the camera itself: <em>Setup › Firmware</em> reads <b>Body 4.1 CC</b>, confirming this firmware is installed and running.</sub>
+  </p>
 - **Picked with Color Creator:** the E-M5 Mark II has no PEN-F-style colour profile slots, so the looks use
   Color Creator, the camera's own colour control. Its colour dial already has 30 positions, an on-screen
   wheel and a live preview, so no new menus are needed and every other mode is left alone

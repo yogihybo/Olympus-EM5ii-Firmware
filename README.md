@@ -50,9 +50,26 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
 - **Look names on screen and in the photo:** the Color Creator wheel shows "01: Velvia"; the Super Control Panel and
   the Picture Mode menu show the look; JPEGs record it in EXIF, and the playback INFO screen shows each photo's own
   look.
+
+  <p align="center">
+    <img src="docs/img/look_name_super_control_panel.webp" width="360"
+         alt="E-M5 Mark II Super Control Panel with the Picture Mode slot reading Velvia above the colour, white-balance, drive and metering settings">
+    &nbsp;
+    <img src="docs/img/look_name_playback.webp" width="360"
+         alt="E-M5 Mark II playback INFO screen: a photo with RGB histograms and full shooting data, the look recorded as Velvia next to the ISO, white balance and file number">
+    <br>
+    <sub>The chosen look named in the Super Control Panel (left) and shown for each photo on the playback INFO screen (right).</sub>
+  </p>
 - **Screenshot button:** set any button to **Screenshot** (*Custom Menu B › Button Function*) and a press saves
   what is on the screen as `SHOT0000.BMP`, `SHOT0001.BMP` … in the top folder of the card, in about a second: live view
   with the shooting info, menus, the Color Creator wheel and playback, exactly as shown (720 × 480).
+
+  <p align="center">
+    <img src="docs/img/screenshot_button.webp" width="480"
+         alt="E-M5 Mark II Button Function menu with Screenshot highlighted and the caption Save image of current screen">
+    <br>
+    <sub>Assigning a button to <b>Screenshot</b> in Button Function — this screen was itself captured with it.</sub>
+  </p>
 - **Focus distance bar with depth of field:** live view shows a distance scale from 0.5 m to ∞ above the exposure
   readouts, with a white mark at the focus distance and a blue span for the depth of field, which follows the focus
   ring, the zoom and the aperture. It uses the camera's own digits and appears after the first half-press, on the

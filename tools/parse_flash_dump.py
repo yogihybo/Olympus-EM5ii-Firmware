@@ -4,7 +4,12 @@
 
 Usage:
     python tools/parse_flash_dump.py dump_log.txt -o firmware/em5ii_bootloader.bin
+    python tools/parse_flash_dump.py main_log.txt redump_log.txt -o out.bin
     type dump_log.txt | python tools/parse_flash_dump.py - -o firmware/em5ii_bootloader.bin
+
+Multiple input files are concatenated in order; if the same page address
+appears more than once, the LAST occurrence wins — so a manual redump log
+can be appended to override garbled or missing pages from the main run.
 
 Expected input format (one or more pages concatenated):
     >>> flash p dump 40000000
@@ -21,6 +26,7 @@ The parser:
   - Extracts main-area lines (8 words = 16 bytes each, 128 lines = 2048 bytes/page).
   - Extracts spare-area lines (6 words = 12 bytes) separately.
   - Validates page contiguity and alignment.
+  - Dedupes pages by address (last occurrence wins), output sorted by address.
   - Writes main-area pages to the output binary; spare bytes to a sidecar .spare file.
 
 Rules (notes/36): output goes to gitignored firmware/ — never commit.
@@ -91,7 +97,11 @@ def parse_log(text: str):
         if m and not in_spare:
             addr = int(m.group(1), 16)
             words = [int(m.group(j), 16) for j in range(2, 10)]
-            raw = struct.pack(">8H", *words)
+            # The firmware prints 16-bit words via "%04X"; the flash byte order is
+            # the LOW byte first (little-endian words). Packing big-endian here
+            # yields a within-word byte-swapped image (strings gibberish, e.g.
+            # "OBTO" for "BOOT"). Verified empirically against the live dump.
+            raw = struct.pack("<8H", *words)
             if current_page is None:
                 current_page = {"addr": addr, "data": bytearray(), "spare": bytearray()}
             if current_page["addr"] is None:
@@ -102,7 +112,7 @@ def parse_log(text: str):
         m = SPARE_LINE.match(line)
         if m and in_spare:
             words = [int(m.group(j), 16) for j in range(2, 8)]
-            raw = struct.pack(">6H", *words)
+            raw = struct.pack("<6H", *words)
             if current_page is not None:
                 current_page["spare"] += raw
             continue
@@ -112,24 +122,37 @@ def parse_log(text: str):
     if current_page is not None:
         pages.append(current_page)
 
-    return pages
+    # Dedupe by address: last occurrence wins (manual redumps override the
+    # main run's garbled/missing pages). Output sorted by address.
+    by_addr = {}
+    orphan = []
+    for pg in pages:
+        if pg["addr"] is None:
+            orphan.append(pg)
+        else:
+            by_addr[pg["addr"]] = pg
+    return [by_addr[a] for a in sorted(by_addr)] + orphan
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("input", help="log file with flash p dump output, or '-' for stdin")
+    ap.add_argument("input", nargs="+",
+                    help="log file(s) with flash p dump output (later files override "
+                         "earlier pages at the same address), or '-' for stdin")
     ap.add_argument("-o", "--output", required=True, help="output binary file (main area)")
     ap.add_argument("--spare", help="output file for spare bytes (optional)")
     ap.add_argument("--validate", action="store_true", default=True,
                     help="validate page contiguity and alignment (default)")
     args = ap.parse_args()
 
-    if args.input == "-":
-        text = sys.stdin.read()
-    else:
-        with open(args.input, "r", encoding="latin1") as f:
-            text = f.read()
+    text = ""
+    for inp in args.input:
+        if inp == "-":
+            text += sys.stdin.read()
+        else:
+            with open(inp, "r", encoding="latin1") as f:
+                text += f.read()
 
     pages = parse_log(text)
     if not pages:

@@ -47,6 +47,13 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
   Pan F 50, T-Max 100, SFX 200, Delta 3200, Red Contrast, Sepia Print and Cyanotype.
 - **Real in-camera rendering:** per-colour hue/saturation/lightness, white balance shift, colour matrix, tone curve,
   split toning, film grain, bloom, halation and clarity, all done by the camera's own image processor in the JPEG.
+
+  <p align="center">
+    <img src="docs/img/look_name_playback.webp" width="480"
+         alt="E-M5 Mark II playback INFO screen: a finished JPEG with RGB histograms and full shooting data, the look recorded as Velvia next to the ISO, white balance and file number">
+    <br>
+    <sub>A finished JPEG on the playback INFO screen with its RGB histograms — rendered in-camera, with the look (Velvia) recorded alongside it.</sub>
+  </p>
 - **A PEN-F colour engine back-ported to the E-M5 Mark II:** the PEN-F's Color Profile Control sets saturation
   separately for 12 colour ranges. The E-M5 Mark II has the same colour hardware, but Olympus left out the code
   that builds those per-colour settings. This firmware adds it back: the PEN-F 3.1 colour-table builder (504 bytes)
@@ -59,13 +66,10 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
   look.
 
   <p align="center">
-    <img src="docs/img/look_name_super_control_panel.webp" width="360"
+    <img src="docs/img/look_name_super_control_panel.webp" width="480"
          alt="E-M5 Mark II Super Control Panel with the Picture Mode slot reading Velvia above the colour, white-balance, drive and metering settings">
-    &nbsp;
-    <img src="docs/img/look_name_playback.webp" width="360"
-         alt="E-M5 Mark II playback INFO screen: a photo with RGB histograms and full shooting data, the look recorded as Velvia next to the ISO, white balance and file number">
     <br>
-    <sub>The chosen look named in the Super Control Panel (left) and shown for each photo on the playback INFO screen (right).</sub>
+    <sub>The chosen look named in the Super Control Panel.</sub>
   </p>
 - **Screenshot button:** set any button to **Screenshot** (*Custom Menu B › Button Function*) and a press saves
   what is on the screen as `SHOT0000.BMP`, `SHOT0001.BMP` … in the top folder of the card, in about a second: live view

@@ -34,6 +34,13 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
   Color Creator, the camera's own colour control. Its colour dial already has 30 positions, an on-screen
   wheel and a live preview, so no new menus are needed and every other mode is left alone
   ([why](docs/TECHNICAL.md#why-color-creator-is-the-look-selector)).
+
+  <p align="center">
+    <img src="docs/img/look_name_color_creator.webp" width="480"
+         alt="E-M5 Mark II Color Creator wheel in live view with the selected look named 01: Velvia at the bottom-left">
+    <br>
+    <sub>Looks are chosen on the Color Creator wheel, over a live preview — here 01: Velvia.</sub>
+  </p>
 - **Color Creator slots 1–29 are film looks:** Velvia, Astia, Classic Chrome, Classic Neg, Portra 400,
   CineStill 800, Polaroid and more (the 29 colour looks in Caduceus Standard 1.3). Slot 0 stays stock Color Creator.
 - **10 B&W film stocks:** turn Vivid all the way down (−4) and slots 1–10 become Acros, Tri-X 400, HP5 Plus,
@@ -52,16 +59,13 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
   look.
 
   <p align="center">
-    <img src="docs/img/look_name_color_creator.webp" width="236"
-         alt="E-M5 Mark II Color Creator wheel in live view with the selected look named 01: Velvia at the bottom-left">
-    &nbsp;
-    <img src="docs/img/look_name_super_control_panel.webp" width="236"
+    <img src="docs/img/look_name_super_control_panel.webp" width="360"
          alt="E-M5 Mark II Super Control Panel with the Picture Mode slot reading Velvia above the colour, white-balance, drive and metering settings">
     &nbsp;
-    <img src="docs/img/look_name_playback.webp" width="236"
+    <img src="docs/img/look_name_playback.webp" width="360"
          alt="E-M5 Mark II playback INFO screen: a photo with RGB histograms and full shooting data, the look recorded as Velvia next to the ISO, white balance and file number">
     <br>
-    <sub>The chosen look named on the Color Creator wheel (left), in the Super Control Panel (centre), and on each photo's playback INFO screen (right).</sub>
+    <sub>The chosen look named in the Super Control Panel (left) and shown for each photo on the playback INFO screen (right).</sub>
   </p>
 - **Screenshot button:** set any button to **Screenshot** (*Custom Menu B › Button Function*) and a press saves
   what is on the screen as `SHOT0000.BMP`, `SHOT0001.BMP` … in the top folder of the card, in about a second: live view

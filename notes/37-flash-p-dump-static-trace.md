@@ -152,3 +152,24 @@ The correct `flash p dump` handler (`0x600746d8`) was already fully traced and d
 2. `flash p dump <hex>` — where `<hex>` is 0x800-aligned and in `[0x40000000, 0x4005F800]` (boot area, 192 pages × 2 KiB = 384 KiB).
 
 All other `flash*` forms (including `oly fmem`, `flash p write`, bare `flash`) remain refused.
+
+## 8. Bootloader dump — COMPLETE (2026-12-11, live camera)
+
+Single-session dump via `tools/bootloader_dump.py` (page-0 gate passed: 673 unique words in 1024).
+6 pages dropped by telnet buffering on first pass; re-dumped manually in one shell session;
+merged address-mapped. Final file:
+
+- **Path:** `firmware/em5ii_bootloader.bin` (gitignored — Olympus code, never commit/publish)
+- **Size:** 393,216 bytes = 384 KiB (pages 0..191, logical `0x40000000..0x4005FFFF`)
+- **SHA256:** `b0eb013174406967289dab3daedf2251a5963073f4dbf6313322c246154b5676`
+- **Spare/ECC:** `firmware/em5ii_bootloader.spare` (12 KiB, 64 B/page padded)
+- **Coverage:** 116/192 pages have data; 76 erased (all-FF) in two contiguous blocks
+  (pages 11–63, pages 168–190) — normal NAND reserve, not data loss.
+- **Dead reads:** 0 (no all-zero pages).
+- **Page 0:** structured Thumb code patterns (195 unique bytes; first word `0xDCFC1010` LE = `dc fc 10 10`).
+- **Method:** `flash p dump <hex>` per page, 128-line hex console output, `tools/parse_flash_dump.py`
+  + address-mapped splice. Allowlist enforced throughout (notes/37 §7). Read-only; no write/erase.
+- **Camera session consumed** (one per power-on). Re-dump requires power cycle.
+
+Next: offline analysis of the dump (entry point, header structure, version strings, cross-ref
+with E-M10 RECOVERY.md boot-chain reference from note 36).

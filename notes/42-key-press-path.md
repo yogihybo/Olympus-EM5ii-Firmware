@@ -280,6 +280,33 @@ Checks (2026-12-13): `em5ii_patch.py` with the L6k recipe rebuilds the same upda
 (`0x3211`) and a header mismatch (`0x3202`); the new jumps go to section 3, loaded before the sites
 (section 5); the built image in om-emu shows "Color Creator ▲", "Pop Art" plain, and UP reaches `0x0202`.
 
+### The UP arrow above the icon (L6l)
+
+Stock bars mark keys with yellow-green arrows (the ◀ ▶ at the strip's ends), not with font icons: the
+font's glyphs are 2-bit ink coloured by the label, and none of the `@Axxx@` tokens 0x00–0x117 is
+coloured. So L6l draws the firmware's own ▲ (image 747, 24 × 10, palette (229,255,0)) as image
+widgets in the strip panel, just under the bar's top line (y 412..421) and above the icons (y 422).
+
+- **GUI tree in the bar (state `0x0407`):** current panel (GScreen+412, id 175) → container 3842 →
+  strip panel 178; its slots are ids 3999, 4001 … 4011 (64 × 48 at x = 127 + 67k, y 422). The
+  highlighted Color Creator icon is image 3440; the strip sets each slot's image through the helper
+  `0x60cd8fca` → `call 0x60bf082c` (SetHandle's body), which stores the image record word
+  (table `*(0x615f553c)` + 4·id) at slot+172.
+- **Why two hooks:** the strip sets its slot images after the GUI event filter, so a sync in the event
+  hook alone lags one step (the arrow showed over the icon next to Color Creator). `arrow_post` (end of
+  hud_hook, `0x60d94b37`) only creates the seven arrows, once per strip panel; `sh_hook` (the call at
+  `0x60cd8fe9`) decides each arrow as its slot's image is set. `want` is the one test both use.
+- **Camera-only failure, first RAM test:** the white ▲ was gone (the GetString write took), the dumps
+  matched the build, but no arrow showed. A debug build creating the arrows visible showed all seven at
+  bar open, then only Color Creator's after one scroll: creation and `sh_hook` both work, and an image
+  widget created hidden never draws on the camera (om-emu draws it). Fix: create visible, then
+  `arrow_post` syncs all seven from slot+172 at once, which also covers opening the bar on Color Creator
+  (the slots are set before the arrows exist).
+- **Second RAM test, 2026-12-13: PASS** — arrow above Color Creator only, UP opens the wheel
+  (camera screenshot SHOT0094: "Velvia" with the ▲ above the highlighted icon). Arrow
+  block sha256 `5158de8de248a2b9…` (pinned in `make_l6l.py`); update `05581be65eb6c52f…`, accepted by
+  the camera's updater in om-emu (`0x0000`; 1-bit flip `0x3211`).
+
 ## 7. Reproducing
 
 Tools in `build/traces/` (gitignored, along with the traces):

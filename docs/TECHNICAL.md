@@ -244,6 +244,13 @@ In stock firmware the Color Creator wheel opens only from a button whose Multifu
 - **The change:** `up_gui` ([`cc_profiles/l6k_up.S`](../cc_profiles/l6k_up.S), 85 B at `0x60644880`) is installed as UP's GUI handler and does Fn2's GUI half when the bar is Picture Mode's and Color Creator is chosen; the bar's `0x9713` slot points at the live view's handler. `hint_hook` ([`cc_profiles/l6k_hint.S`](../cc_profiles/l6k_hint.S), 228 B at `0x60644900`) appends the inline icon token `@A067@` to string 1270 in that bar. Both stubs sit in the `imgbuff` debug-shell help text, ended early with a NUL. Stores go only to the LOOKS heap (`P+7072`).
 - **Verified:** om-emu (the full dispatch sequence, the label), then a RAM test of the four sectors on the camera (wheel opens, both dials work, label shows ▲), then the built image in om-emu, then flashed 2026-12-13: PASS. Full trace: [`notes/42`](../notes/42-key-press-path.md).
 
+### The UP hint as an arrow above the icon (L6l)
+L6l replaces L6k's text hint with the firmware's own yellow-green ▲ (image 747, 24 × 10, the colour of the bar's ◀ ▶ end arrows), drawn just under the bar's top line, directly above the highlighted Color Creator icon wherever the strip has scrolled it. The label goes back to plain "Color Creator" (or the look name).
+
+- **The change:** [`cc_profiles/l6l_arrow.S`](../cc_profiles/l6l_arrow.S) (1,156 B at `0x60644a00`, in the same `imgbuff` help text, past L6k's hint) with two entries. `arrow_post` (hud_hook's exit `jmp` at `0x60d94b37`, after the GUI event filter) creates seven image widgets in the strip panel (id 178, ids `0x7a00+k`) once per panel, from seven copies of the stock descriptor `0x60e39d90`, then shows or hides each from its slot's current image. `sh_hook` (the set-image helper's `call 0x60bf082c` at `0x60cd8fe9`) shows arrow k when strip slot k gets image 3440 (the highlighted Color Creator icon) in the Picture Mode bar (state `0x0407`, setting 262 = `0x6f`) and hides it otherwise, so the arrow follows the highlight with no lag. L6k's GetString jump goes back to L6g's `0x605f6440`, and its 228-B hint returns to the stock help text.
+- **Camera lesson:** an image widget created hidden never draws on the camera, even when shown later (om-emu draws it). The arrows are created visible and hidden at once; a debug build that left them visible showed creation and the show/hide hook both work on the camera.
+- **Verified:** om-emu (the built image: arrow on Color Creator only, at bar open and after scrolling, none on other bars), the camera's updater in om-emu (`0x0000`, a 1-bit flip `0x3211`), then a RAM test of the seven sectors on the camera 2026-12-13: PASS. Full trace: [`notes/42`](../notes/42-key-press-path.md).
+
 ### Freed Code Space: Debug-Shell Help Strings
 
 The five free tails above are full, and the flash ladder showed two hard rules for anything flashed (see [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md)):
@@ -298,8 +305,10 @@ A button press passes through five table-driven stages in three tasks before a s
 | 19 | `0x60c198ab` | `fw_val`: the Firmware view's Body value call; appends `" CC"` (`Body 4.1 CC`) |
 | 20 | `hls_exit` (`0x603f8158`) → `0x6064a5d8` | `shot_try` (L6h): a key press on a button set to the new Button Function **Screenshot** (`0x3d1`) writes `SHOTnnnn.BMP` (720 × 480, 24-bit) of the screen: live view (or the menu background), the colour-wheel ring overlay and the three OSD planes, read from the buffers the display driver is showing. Every other event goes on to `ap_post`. Menu entries: the setting value lists, the picker's name/help tables and the 11 button rows point at extended copies ([notes/27](../notes/27-button-function-screenshot.md)) |
 | 21 | `0x60bb43dc` → `0x60d94af0` | `hud_hook` (L6i): the GUI event filter call; after the stock filter, on Panel 10's live-view tick (`0xf001`) and once `LOOKS.BIN` has loaded, draws the focus distance bar: 12 widgets added to Panel 10 (one image item whose 400 × 12 bitmap is built in a `scheap_phyalloc` buffer, the ∞-over-m mark and two decimal points, eight clock-style digit labels), log scale 0.25–30 m, depth of field from focal length and aperture (c = 0.015 mm) ([notes/29](../notes/29-hud-focus-dof.md) §13) |
-| 22 | `0x60bc57e0` → `0x60644900` | `hint_hook` (L6k): in front of 9c; string 1270 in the Picture Mode bar (state `0x0407`) gets `" @A067@"` (the UP-key icon) appended; everything else goes on to `0x605f6440` |
+| 22 | `0x60bc57e0` → `0x60644900` | `hint_hook` (L6k; removed in L6l): in front of 9c; string 1270 in the Picture Mode bar (state `0x0407`) gets `" @A067@"` (the UP-key icon) appended; everything else goes on to `0x605f6440` |
 | 23 | GUI key table word `0x60dcd018` → `0x60644880` | `up_gui` (L6k): UP in the Picture Mode bar with Color Creator chosen does Fn2's GUI half (direct-select request + `0x9713`); with the bar's `0x9713` menu slot `0x60f80760` → `0x60c60b4a` this opens the wheel |
+| 24 | `0x60d94b37` (hud_hook's exit `jmp`) → `0x60644a00` | `arrow_post` (L6l): in a bar state, creates the seven UP-arrow widgets in the strip panel once and syncs them to the slots; then `jmp 0x60bb43e3` as before |
+| 25 | `call 0x60bf082c` at `0x60cd8fe9` → `0x60644af9` | `sh_hook` (L6l): on each strip slot's image change, shows its arrow only for the highlighted Color Creator icon in the Picture Mode bar; then goes on into `0x60bf082c` |
 
 Not a hook: **L6j** changes data only, the group count of three setting-restriction records (`0x60372e8c`, `0x60372ec8`, `0x60372edc`: WB, A-B, G-M in Color Creator), read by the stock rule engine `0x602a2a77`.
 
@@ -371,6 +380,11 @@ node cc_profiles/verify_wb_cc_rule.mjs
 # and optionally the image, the update file and the four sector slices (UPU/TBU/MSU/GSU.BIN):
 python -I cc_profiles/make_l6k.py --build build/L6k --ram-slices
 
+# L6l (the UP hint as the firmware's arrow above the icon) on top of the L6k recipe: assembles
+# cc_profiles/l6l_arrow.S (checked against the RAM-tested bytes), writes patch/L6l.json, and
+# optionally the image, the update file and the seven sector slices (load GS first, HX last):
+python -I cc_profiles/make_l6l.py --build build/L6l --ram-slices
+
 # Stage zero-flash RAM-only SD test files (PARAMDT/, E118MOD/LOOKS.BIN, 512-B slices),
 # or only the blocks that differ between two ladder steps:
 python cc_profiles/make_ram_test_files.py --looks caduceus-ep7/releases/v0.36.1/card/EP7MOD/LOOKS.BIN
@@ -441,6 +455,7 @@ Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profile
 | L6i1 | distance bar labels 0.5 1 2.5 5 10 30 and ∞ over "m" (same code and scale; data in two more help texts) | **PASS** — RAM test 15 of the exact image, then flashed 2026-12-09: labels evenly spaced, the unit under ∞, clear of the EVF icons |
 | L6j | white balance unlocked in Color Creator: three setting-restriction records, data only (no code) | **PASS** — emulator (the camera's own rule engine, stock vs patched), RAM test of the sector, then flashed 2026-12-12: WB presets, A-B / G-M fine-tune and the chosen WB in photos, in Color Creator with looks |
 | L6k | UP on the Picture Mode bar opens the Color Creator wheel; the label shows the UP icon (hooks 22, 23) | **PASS** — om-emu, RAM test of the four sectors, then flashed 2026-12-13: UP on Color Creator opens the wheel, both dials work, the label shows the look name with ▲ |
+| L6l | the UP hint as the firmware's yellow-green ▲ above the highlighted Color Creator icon (hooks 24, 25; hook 22 removed) | RAM test **PASS** 2026-12-13 (arrow on Color Creator only, UP opens the wheel); flash pending |
 | L7 | plugin layer | parked (no visible feature yet; its code would also need to move out of the unloaded gap) |
 
 The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BIN` loads. Since L6e the first half-press in Color Creator makes the same call stock makes on a Picture Mode change, so grain / bloom get their 196 MB pool with no extra step (notes/24). Powering on in another mode and switching to Color Creator later uses the stock switch. Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).

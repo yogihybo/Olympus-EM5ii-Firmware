@@ -377,6 +377,10 @@ OM_EMU_CARD=../build/card-E118.omsd node emu/bin/play.mjs --model E118 --main ..
 ```
 It prints `http://127.0.0.1:PORT/?t=TOKEN` (this computer only). The E-M5 II port keeps no settings between starts (`--nvram off` is required), and `--debug-api` adds a memory-read route (`POST /api/debug`, op `read`).
 
+- **Line endings:** keep the om-emu clone byte-identical to upstream: `git -C om-emu config core.autocrlf false`, then check it out again. With CRLF files, `emu/bin/test-pure.mjs` stops at `test_site.mjs`, and any PR diff would be noisy.
+- **Version in use (2026-12-12):** upstream `88e6502` plus two local commits on `om-emu` `main`: `0ce5bb8` (E-M5 II Fn1–Fn4 button names and the hold-latch: Shift+click or right-click a button to hold it, e.g. hold Fn2 and turn the main dial to choose its function) and `9a38399` (the page no longer stops at E118's four raw keys without a UI_IN entry). `om-emu/` is gitignored here, so these live only in that clone until they go upstream.
+- **Tests on Windows:** `node emu/bin/test-pure.mjs` (with the shim) passes everything except 4 checks that unmodified upstream also fails on Windows (Windows paths in the patch-overlay and S-NVRAM file names, and a read-only folder `card.mjs` can still write to).
+
 ---
 
 ## 4. Flash Ladder

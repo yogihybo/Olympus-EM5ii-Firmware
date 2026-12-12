@@ -118,9 +118,26 @@ def main() -> int:
     for cmd in a.commands:
         if BLOCKED.search(cmd) or mmio_address(cmd):
             sys.exit(f"REFUSED: dangerous command blocked by ushell.py: {cmd!r}")
+        # Check the length here, before connecting: the camera accepts one TCP connection per
+        # power-on, so a command refused after connecting costs a power cycle.
+        if len(cmd) > 30:
+            sys.exit(f"REFUSED: command >30 chars ({len(cmd)} B) exceeds WIFI WSHELL 32-byte rxd.block_size: {cmd!r}")
 
     print(f"Connecting to {a.host}:{a.port} ...", flush=True)
-    with socket.create_connection((a.host, a.port), timeout=a.timeout) as s:
+    # The shell starts listening a while after the camera's Wi-Fi comes up. A connect that
+    # fails (timeout / refused) does not use the camera's one session, so retry that for a
+    # minute. Never probe port 23 with anything else: any accepted connection uses it up.
+    deadline = time.time() + 60
+    while True:
+        try:
+            s = socket.create_connection((a.host, a.port), timeout=a.timeout)
+            break
+        except (TimeoutError, ConnectionRefusedError, OSError) as e:
+            if time.time() > deadline:
+                raise SystemExit(f"could not connect to {a.host}:{a.port}: {e}")
+            print(f"[not listening yet: {e.__class__.__name__}; retrying]", flush=True)
+            time.sleep(3)
+    with s:
         s.setblocking(False)
         banner = recv_idle(s, first_wait=2.0, idle_wait=0.5, max_wait=4.0)
         if banner:

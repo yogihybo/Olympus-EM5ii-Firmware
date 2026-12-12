@@ -186,13 +186,13 @@ misbehaves. Pure data edit, no code: same risk class as the recipe's other
 table edits. Ladder: recipe entry → emulator re-verify of the full image →
 flash-ladder rung. No flashing until then.
 
-## L6i2: recipe + emulator run (2026-12-12)
-`patch/L6i2.json` = L6i1 + the three nGroups edits (`0x60372e8c` WB, `0x60372ec8`
+## L6j: recipe + emulator run (2026-12-12)
+`patch/L6j.json` = L6i1 + the three nGroups edits (`0x60372e8c` WB, `0x60372ec8`
 A-B, `0x60372edc` G-M; each `0001 → 0000`). Exactly 3 bytes differ from L6i1;
 patched main sha256 `28a332035008783b…`, update `726799030b78fd64…`. Emulator
 test only; L6i1 stays the flashed build and the patcher's default.
 
-Ran in om-emu's player (`--model E118 --main build/L6i2/main.decoded.bin`,
+Ran in om-emu's player (`--model E118 --main build/L6j/main.decoded.bin`,
 `--nvram off` because E118's port has no NVRAM sites, `OM_EMU_CARD` = a firmware-formatted
 card with Caduceus v0.36.1 `LOOKS.BIN`). On Windows om-emu needs the preload shim
 `build/emu-shim/winpath.mjs` (its `new URL(...).pathname` idiom breaks on paths
@@ -200,3 +200,31 @@ with spaces). **Result, user-driven: in Color Creator the SCP WB cell now opens
 and presets are selectable** (stock refuses OK). Not yet checked: A-B / G-M
 fine-tune in CC, WB kept across leaving and re-entering CC. Hardware still has to
 show the chosen preset's colour in the image.
+
+## RAM test on the camera: PASS (2026-12-12)
+**Live layout check first (om-emu, flashed L6i1 image booted natively):** after
+boot the rule hash's nodes point straight at the ROM records in image RAM: bucket 9
+→ node `0x618643b4` → `0x60372e84` (WB); bucket 27 → `0x60372ec0` (A-B); bucket 5 →
+`0x60372ed4` (G-M). No boot-time copy, so a post-boot `memload` takes effect live.
+
+**Slices (dev card root, 512 B, sector `0x60372e00`):** `WBU.BIN` (unlock: the
+three nGroups bytes 0, sha256 `89a38012adf36b8f…`) and `WBS.BIN` (the running
+sector, sha256 `78c572860839ca37…`). Sector is identical in L6i1 and L6i1-V0 (the
+running build; its markers are nowhere near `0x6037xxxx`).
+
+**Shell batch (one connection per power-on; every command ≤ 30 chars):**
+```
+file memdump W0 a0372e00 512
+file memload WBU.BIN a0372e00
+file memdump W1 a0372e00 512
+```
+All `status = 0x0000`. Dumps read back on the PC: `W0` (before) == `WBS.BIN` and `W1` (after) == `WBU.BIN`, byte for byte, so the camera held exactly the expected sector and took exactly the unlock. **Result (user): working perfectly**: in Color Creator
+with a look active, the SCP WB cell opens, presets are selectable, A-B/G-M
+fine-tune adjust, and the chosen WB shows in photos.
+
+Lessons: `ushell.py` now refuses over-long commands *before* connecting and
+retries only the connect (a refused/timed-out connect doesn't use the session).
+Never probe port 23 with anything else (`Test-NetConnection` used up a session).
+
+## Step name: L6j (2026-12-12)
+First built as "L6i2"; renamed **L6j**, the next shipped step after L6i1. L6j/L6k had been pencilled in by notes/31 for the plugin work, which is the plugin layer **L7** everywhere else, so notes/31 now uses L7 / L7a. Recipe `patch/L6j.json`; build outputs in `build/L6j/` (gitignored).

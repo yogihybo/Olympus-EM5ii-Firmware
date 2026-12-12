@@ -1,6 +1,10 @@
-# 31 — Roadmap: feature code from `PLUGIN.BIN` (L6j, L6k)
+# 31 — Roadmap: feature code from `PLUGIN.BIN` (L7, L7a)
 
 Status: **planned, not started** (2026-12-08). The current flashed build is L6i (notes/23).
+
+Numbering (2026-12-12): these steps were first named L6j / L6k; they are the **plugin layer, L7** in
+notes/23 and docs/TECHNICAL.md, so they are now **L7** and **L7a**. L6j is the Color Creator WB unlock
+(notes/39). The parked L7 build in `flash_ladder.py` (`.plug` in the unloaded gap) is superseded by this plan.
 
 ## Why: the firmware is out of room
 
@@ -59,7 +63,7 @@ the gap between firmware sections, which boot never loads (flash-ladder canary L
 
 ## Steps
 
-### L6j — loader and dispatcher in, the distance bar out to the plugin
+### L7 — loader and dispatcher in, the distance bar out to the plugin
 
 1. Move the loader (`pl_post`, `pl_load_plugin`, `pl_api`, 388 B) from the section gap into the bar's
    current areas (`aud` alone is 989 B), keeping the hook on the half-press path.
@@ -70,9 +74,9 @@ the gap between firmware sections, which boot never loads (flash-ladder canary L
 4. RAM test over Wi-Fi (memload the blocks, `PLUGIN.BIN` on the card): watch the first half-press
    and the card write that follows, then the LCD, the EVF and menu round trips; then a run with no
    `PLUGIN.BIN` (must behave as L6h).
-5. Ladder step L6j (all usual checks) → flash.
+5. Ladder step L7 (all usual checks) → flash.
 
-### L6k — the screenshot code out to the plugin
+### L7a — the screenshot code out to the plugin
 
 - **Moves**: `shot_bmp`, the colour-wheel overlay code and the body of `shot_try` (≈ 2 KB); `hls_exit`
   gets a dispatcher stub.
@@ -81,7 +85,7 @@ the gap between firmware sections, which boot never loads (flash-ladder canary L
   it must load with them.
 - **Behaviour change**: a Screenshot button works from the first half-press (as the looks); without
   `PLUGIN.BIN` the menu still shows Screenshot but the button does nothing.
-- RAM test, ladder step L6k, flash.
+- RAM test, ladder step L7a, flash.
 
 ### Known issue to fix with the plugin work: INFO display modes
 

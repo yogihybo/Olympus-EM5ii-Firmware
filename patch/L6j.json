@@ -1,7 +1,7 @@
 {
  "format": 1,
  "title": "Caduceus film looks for the Olympus OM-D E-M5 Mark II (firmware 4.1)",
- "step": "L6i2",
+ "step": "L6j",
  "firmware_screen": "Body 4.1 CC",
  "inputs": {
   "em5ii": {
@@ -1485,5 +1485,5 @@
    "new": "0000"
   }
  ],
- "notes": "L6i2 = L6i1 + 3 ROM data edits lifting the stock Color Creator lock on WB, A-B and G-M (restriction-rule nGroups 1->0; notes/39). EMULATOR TEST ONLY, not flashed."
+ "notes": "L6j = L6i1 + 3 ROM data edits lifting the stock Color Creator lock on WB, A-B and G-M (restriction-rule nGroups 1->0; notes/39). RAM-tested PASS 2026-12-12; not flashed."
 }

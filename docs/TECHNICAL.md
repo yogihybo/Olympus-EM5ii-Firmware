@@ -11,6 +11,8 @@ card; only the 10 B&W stocks are built in.
 The look hooks pass straight through to the stock code until `LOOKS.BIN` has loaded, and in modes other
 than Color Creator; only the `4.1 CC` Firmware screen marker is always on. Nothing on the card is ever run
 as code.
+One step adds no code at all: L6j edits three records of the camera's own setting-restriction table so that
+white balance works in Color Creator ([White balance in Color Creator](#white-balance-in-color-creator-l6j)).
 
 <a href="img/structure.png"><img src="img/structure.png" width="240" alt="Stock firmware steps in time order, each with the hook into the added code: half-press to loader, memory pool to pool gate, image pipeline (15 hooks) to look engine, screens and EXIF (4 hooks) to name display"></a>
 
@@ -262,9 +264,12 @@ Runtime state is strictly **5 bytes** of verified zero-reference uncached `.bss`
 | 20 | `hls_exit` (`0x603f8158`) → `0x6064a5d8` | `shot_try` (L6h): a key press on a button set to the new Button Function **Screenshot** (`0x3d1`) writes `SHOTnnnn.BMP` (720 × 480, 24-bit) of the screen: live view (or the menu background), the colour-wheel ring overlay and the three OSD planes, read from the buffers the display driver is showing. Every other event goes on to `ap_post`. Menu entries: the setting value lists, the picker's name/help tables and the 11 button rows point at extended copies ([notes/27](../notes/27-button-function-screenshot.md)) |
 | 21 | `0x60bb43dc` → `0x60d94af0` | `hud_hook` (L6i): the GUI event filter call; after the stock filter, on Panel 10's live-view tick (`0xf001`) and once `LOOKS.BIN` has loaded, draws the focus distance bar: 12 widgets added to Panel 10 (one image item whose 400 × 12 bitmap is built in a `scheap_phyalloc` buffer, the ∞-over-m mark and two decimal points, eight clock-style digit labels), log scale 0.25–30 m, depth of field from focal length and aperture (c = 0.015 mm) ([notes/29](../notes/29-hud-focus-dof.md) §13) |
 
+Not a hook: **L6j** changes data only, the group count of three setting-restriction records (`0x60372e8c`, `0x60372ec8`, `0x60372edc`: WB, A-B, G-M in Color Creator), read by the stock rule engine `0x602a2a77`.
+
 ### Verification Status
 - **Offline real-ISA MN103 emulation ([`cc_profiles/verify_om_emu.mjs`](../cc_profiles/verify_om_emu.mjs)):** **`134/134 PASS`** using `om-emu` with the entire firmware mapped `K_ROM` (read-only) against unmodified official `LOOKS.BIN` v4 (`v0.36.1`) and v3 (`v0.33a`) — covering loader frames & CRC rejections, 12-sector H/S/L, 3×3 matrices, WB shifts, all 7 base curves, split toning, tone curves, Live View idempotence, EXIF, SCP/Menu & Wheel OSD, all 10 B&W linear-RGB mono presets (`R == G == B` bit-exact), hardware grain combiners 35/36, composable Grain+Bloom/Halation/Clarity combiners 11/12, grain-aware Noise Filter, the gated pool hook in both boot and post-half-press states, and SDRAM-pool / Live View fail-safe guards. The 134 cases include the one-shot pool switch and the playback look name (L6g) (`ap_post`). `verify_stubs.mjs` and `verify_pool_hook.mjs` check the entry stubs (3,072 cases each) and the pool hook (133,128 cases per state) against stock; `verify_fwver.mjs` checks the Firmware screen value (7/7); `verify_plugin.mjs` checks the parked plugin layer (24/24).
 - **Flashed on the camera:** every feature group was then flashed one at a time and passed (flash ladder L3–L6j, section 4). The user patch rebuilds the L6j update byte for byte.
+- **L6j (data only):** [`cc_profiles/verify_wb_cc_rule.mjs`](../cc_profiles/verify_wb_cc_rule.mjs) runs the camera's own restriction engine (`0x602a2a77`) in `om-emu` on the firmware bytes: stock refuses a non-Auto WB in Color Creator only, the patched image allows it (`PASS`, 8/8 cases). Then om-emu's player (WB cell opens in Color Creator), a RAM test of the 512-B sector with before/after dumps, and the flash.
 - **On-device zero-flash RAM verification (real E-M5 II 4.1):** **100% of Tier 0, Tier 1, and Tier 2 verified live on real hardware** (full log and quantitative JPEG analysis in [`notes/19-caduceus-on-device-verification.md`](../notes/19-caduceus-on-device-verification.md)) — including Wheel OSD, EXIF, B&W Mono (`R == G == B`), Grain-aware NR (`0 / -1 / -2`), Hardware Fine/Film Grain, Red Halation (`CineStill800`), Amber Bloom (`Polaroid`), Clarity (`Atrophy`), and clean Live View across all modes.
 
 ---
@@ -318,6 +323,12 @@ node cc_profiles/verify_hud_dof.mjs
 # Regenerate the user patch recipe from a camera-tested step (checked byte for byte):
 python -I cc_profiles/make_patch.py --step L6i1
 
+# L6j is data on top of the L6i1 recipe (no code, not a flash_ladder.py step): write patch/L6j.json,
+# and optionally the image, the update file and the RAM-test slices WBU.BIN / WBS.BIN; then check the
+# camera's restriction engine on stock vs patched bytes:
+python -I cc_profiles/make_wb_unlock.py --build build/L6j --ram-slices
+node cc_profiles/verify_wb_cc_rule.mjs
+
 # Stage zero-flash RAM-only SD test files (PARAMDT/, E118MOD/LOOKS.BIN, 512-B slices),
 # or only the blocks that differ between two ladder steps:
 python cc_profiles/make_ram_test_files.py --looks caduceus-ep7/releases/v0.36.1/card/EP7MOD/LOOKS.BIN
@@ -340,6 +351,21 @@ the main image, the update file and the restore file equal the camera-tested bui
 
 ### Zero-Flash RAM Testing Over Wi-Fi (`U_SHELL`)
 See [`notes/16b-staged-ram-test-plan.md`](../notes/16b-staged-ram-test-plan.md) (the original staged plan) and [`cc_profiles/ushell.py`](../cc_profiles/ushell.py) (guarded telnet client that blocks `flash`/`format`/`rm`/`rmdir`/`umount` and handles E-M5 II's CRLF + single-connection `WIFI WSHELL` quirks). Powering off reverts volatile RAM to the flashed firmware. Each power-on allows only one U_SHELL TCP connection, and `file memdump` right after a capture returns `0x0e00` (card busy) for a few seconds.
+
+**Shell rules learned the hard way (2026-12-12, L6j):** a command line must be **≤ 30 characters** (the shell reads 32-byte blocks), so use short card names (`W0`, `WBU.BIN`) and leave `memload`'s length out (it loads the whole file). The single connection is used up by *any* accepted TCP connection, including a port check such as `Test-NetConnection 192.168.0.10 -Port 23`: send the whole batch in one `ushell.py` run and check the Wi-Fi link by the adapter's gateway instead. `ushell.py` refuses over-long commands before it connects and retries only the connect, since the shell starts listening a little after the Wi-Fi comes up.
+
+### Running om-emu on Windows
+`om-emu` is written for Linux: on Windows its paths break on the drive letter and on spaces. Load the shim [`tools/om-emu-winpath.mjs`](../tools/om-emu-winpath.mjs) for om-emu runs only (om-emu itself is unchanged), unpack the official files once, then start the player on a patched image:
+```bash
+export NODE_OPTIONS="--import=file:///C:/path/to/repo/tools/om-emu-winpath.mjs"   # spaces as %20
+cd om-emu
+node emu/bin/fetch-fw.mjs --model E118 --bin ../firmware/OLY_E_118_4100_0000_0000.BIN
+node emu/bin/fetch-fw.mjs --model E122 --bin ../firmware/OLY_E_122_3101_0000_0000.BIN   # E118 runs through E122's port
+node emu/bin/card.mjs new ../build/card-E118.omsd --model E118          # a card the firmware formats
+node emu/bin/card.mjs put ../build/card-E118.omsd LOOKS.BIN E118MOD/LOOKS.BIN
+OM_EMU_CARD=../build/card-E118.omsd node emu/bin/play.mjs --model E118 --main ../build/L6j/main.decoded.bin --nvram off --no-browser
+```
+It prints `http://127.0.0.1:PORT/?t=TOKEN` (this computer only). The E-M5 II port keeps no settings between starts (`--nvram off` is required), and `--debug-api` adds a memory-read route (`POST /api/debug`, op `read`).
 
 ---
 
@@ -390,12 +416,13 @@ The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BI
 
 ## 5. Repository Layout
 
-- **`cc_profiles/`** ([README](../cc_profiles/README.md)) — Caduceus-compatible assembly stub, linker script, patcher, real-ISA `om-emu` verifier (`134/134`), RAM-only slice generator, and guarded `U_SHELL` client; flash-ladder builder and checks ([`flash_ladder.py`](../cc_profiles/flash_ladder.py)), the camera-updater validator harness ([`verify_updater.mjs`](../cc_profiles/verify_updater.mjs)), entry-stub and pool-hook equivalence checks ([`verify_stubs.mjs`](../cc_profiles/verify_stubs.mjs), [`verify_pool_hook.mjs`](../cc_profiles/verify_pool_hook.mjs)), the RAM-only SD plugin layer check ([`verify_plugin.mjs`](../cc_profiles/verify_plugin.mjs)), and the distance bar ([`hud_dof.s`](../cc_profiles/hud_dof.s), its builder [`build_hud_dof.py`](../cc_profiles/build_hud_dof.py), om-emu check [`verify_hud_dof.mjs`](../cc_profiles/verify_hud_dof.mjs), RAM-test session and reader `hud_session.py` / `hud_read.py`).
+- **`cc_profiles/`** ([README](../cc_profiles/README.md)) — Caduceus-compatible assembly stub, linker script, patcher, real-ISA `om-emu` verifier (`134/134`), RAM-only slice generator, and guarded `U_SHELL` client; flash-ladder builder and checks ([`flash_ladder.py`](../cc_profiles/flash_ladder.py)), the camera-updater validator harness ([`verify_updater.mjs`](../cc_profiles/verify_updater.mjs)), entry-stub and pool-hook equivalence checks ([`verify_stubs.mjs`](../cc_profiles/verify_stubs.mjs), [`verify_pool_hook.mjs`](../cc_profiles/verify_pool_hook.mjs)), the RAM-only SD plugin layer check ([`verify_plugin.mjs`](../cc_profiles/verify_plugin.mjs)), and the distance bar ([`hud_dof.s`](../cc_profiles/hud_dof.s), its builder [`build_hud_dof.py`](../cc_profiles/build_hud_dof.py), om-emu check [`verify_hud_dof.mjs`](../cc_profiles/verify_hud_dof.mjs), RAM-test session and reader `hud_session.py` / `hud_read.py`). L6j: `make_wb_unlock.py` (recipe, update file, RAM-test slices), `verify_wb_cc_rule.mjs` (the restriction engine in om-emu) and `trace_wb_cc.mjs` (the differential PC tracer used to find it).
 - **`em5ii_patch.py`, `patch/`, `Build update (*)`** — the user patcher, its recipe, and double-click launchers.
 - **`docs/`** — this reference.
 - **`plugin/`** — the test plugin (`test_plugin.s`, `pack.py`, `plugin.ld`, `build.sh`) that `build.sh` uses to check the parked plugin layer.
-- **`tools/`** — reverse-engineering helpers (`mn103_calls.py`, `xref_strings.py`).
+- **`tools/`** — reverse-engineering helpers (`mn103_calls.py`, `xref_strings.py`), `download_fw.py`, and `om-emu-winpath.mjs` (om-emu on Windows).
 - **`encode/`** — OE firmware container round-trip encoder (requires explicit `--i-understand-brick-risk` to emit any update file).
 - **`notes/`** — Reverse-engineering notes, independent audit ([`notes/18-independent-review.md`](../notes/18-independent-review.md)), live hardware verification results ([`notes/19-caduceus-on-device-verification.md`](../notes/19-caduceus-on-device-verification.md)), upstream Control Panel PR blueprint ([`notes/20-upstream-caduceus-pr.md`](../notes/20-upstream-caduceus-pr.md)), the SD plugin layer ([`notes/22-sd-patch-loader.md`](../notes/22-sd-patch-loader.md)), and the flash ladder with its camera log, boot load order and freed code space ([`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md)), back-port candidates and the screenshot capture ([`notes/25-backport-candidates.md`](../notes/25-backport-candidates.md)), the Button Function screenshot research ([`notes/27-button-function-screenshot.md`](../notes/27-button-function-screenshot.md)), and the list of reclaimable code caves ([`notes/28-code-caves.md`](../notes/28-code-caves.md), from `tools/find_caves.py`), the focus distance bar ([`notes/29-hud-focus-dof.md`](../notes/29-hud-focus-dof.md)), the plugin roadmap ([`notes/31-plugin-roadmap.md`](../notes/31-plugin-roadmap.md)), and the GUI reference: screen, panels, widget classes and the image catalogue ([`notes/30-gui-elements.md`](../notes/30-gui-elements.md); image sheets are generated locally by `tools/gui_sheets.py`, never committed).
 - **`archive/legacy-plugin-master` branch** — the earlier runtime-patching prototype (`stub/`, `emulate/`, the colour `plugin/`, `build_all.sh`).
 - **`archive/sd-patch-loader` branch** — where the flash ladder was developed; identical to `main` at the merge (2026-12-05).
+- **`archive/wb-colorcreator-unlock` branch** — where L6j (white balance in Color Creator) was found, RAM-tested and flashed; identical to `main` at the merge (2026-12-12).

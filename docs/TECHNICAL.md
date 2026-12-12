@@ -249,7 +249,7 @@ L6l replaces L6k's text hint with the firmware's own yellow-green ▲ (image 747
 
 - **The change:** [`cc_profiles/l6l_arrow.S`](../cc_profiles/l6l_arrow.S) (1,156 B at `0x60644a00`, in the same `imgbuff` help text, past L6k's hint) with two entries. `arrow_post` (hud_hook's exit `jmp` at `0x60d94b37`, after the GUI event filter) creates seven image widgets in the strip panel (id 178, ids `0x7a00+k`) once per panel, from seven copies of the stock descriptor `0x60e39d90`, then shows or hides each from its slot's current image. `sh_hook` (the set-image helper's `call 0x60bf082c` at `0x60cd8fe9`) shows arrow k when strip slot k gets image 3440 (the highlighted Color Creator icon) in the Picture Mode bar (state `0x0407`, setting 262 = `0x6f`) and hides it otherwise, so the arrow follows the highlight with no lag. L6k's GetString jump goes back to L6g's `0x605f6440`, and its 228-B hint returns to the stock help text.
 - **Camera lesson:** an image widget created hidden never draws on the camera, even when shown later (om-emu draws it). The arrows are created visible and hidden at once; a debug build that left them visible showed creation and the show/hide hook both work on the camera.
-- **Verified:** om-emu (the built image: arrow on Color Creator only, at bar open and after scrolling, none on other bars), the camera's updater in om-emu (`0x0000`, a 1-bit flip `0x3211`), then a RAM test of the seven sectors on the camera 2026-12-13: PASS. Full trace: [`notes/42`](../notes/42-key-press-path.md).
+- **Verified:** om-emu (the built image: arrow on Color Creator only, at bar open and after scrolling, none on other bars), the camera's updater in om-emu (`0x0000`, a 1-bit flip `0x3211`), then a RAM test of the seven sectors on the camera, then flashed 2026-12-13: PASS. Full trace: [`notes/42`](../notes/42-key-press-path.md).
 
 ### Freed Code Space: Debug-Shell Help Strings
 
@@ -314,7 +314,7 @@ Not a hook: **L6j** changes data only, the group count of three setting-restrict
 
 ### Verification Status
 - **Offline real-ISA MN103 emulation ([`cc_profiles/verify_om_emu.mjs`](../cc_profiles/verify_om_emu.mjs)):** **`134/134 PASS`** using `om-emu` with the entire firmware mapped `K_ROM` (read-only) against unmodified official `LOOKS.BIN` v4 (`v0.36.1`) and v3 (`v0.33a`) — covering loader frames & CRC rejections, 12-sector H/S/L, 3×3 matrices, WB shifts, all 7 base curves, split toning, tone curves, Live View idempotence, EXIF, SCP/Menu & Wheel OSD, all 10 B&W linear-RGB mono presets (`R == G == B` bit-exact), hardware grain combiners 35/36, composable Grain+Bloom/Halation/Clarity combiners 11/12, grain-aware Noise Filter, the gated pool hook in both boot and post-half-press states, and SDRAM-pool / Live View fail-safe guards. The 134 cases include the one-shot pool switch and the playback look name (L6g) (`ap_post`). `verify_stubs.mjs` and `verify_pool_hook.mjs` check the entry stubs (3,072 cases each) and the pool hook (133,128 cases per state) against stock; `verify_fwver.mjs` checks the Firmware screen value (7/7); `verify_plugin.mjs` checks the parked plugin layer (24/24).
-- **Flashed on the camera:** every feature group was then flashed one at a time and passed (flash ladder L3–L6k, section 4). The user patch rebuilds the L6k update byte for byte.
+- **Flashed on the camera:** every feature group was then flashed one at a time and passed (flash ladder L3–L6l, section 4). The user patch rebuilds the L6l update byte for byte.
 - **L6j (data only):** [`cc_profiles/verify_wb_cc_rule.mjs`](../cc_profiles/verify_wb_cc_rule.mjs) runs the camera's own restriction engine (`0x602a2a77`) in `om-emu` on the firmware bytes: stock refuses a non-Auto WB in Color Creator only, the patched image allows it (`PASS`, 8/8 cases). Then om-emu's player (WB cell opens in Color Creator), a RAM test of the 512-B sector with before/after dumps, and the flash.
 - **On-device zero-flash RAM verification (real E-M5 II 4.1):** **100% of Tier 0, Tier 1, and Tier 2 verified live on real hardware** (full log and quantitative JPEG analysis in [`notes/19-caduceus-on-device-verification.md`](../notes/19-caduceus-on-device-verification.md)) — including Wheel OSD, EXIF, B&W Mono (`R == G == B`), Grain-aware NR (`0 / -1 / -2`), Hardware Fine/Film Grain, Red Halation (`CineStill800`), Amber Bloom (`Polaroid`), Clarity (`Atrophy`), and clean Live View across all modes.
 
@@ -391,8 +391,8 @@ python cc_profiles/make_ram_test_files.py --looks caduceus-ep7/releases/v0.36.1/
 python cc_profiles/make_ram_test_files.py --delta-base cc_profiles/build/ladder/L6f/block0.decoded.bin   --delta-target cc_profiles/build/ladder/L6g/block0.decoded.bin --enable-last 0x60BD9C4D --out <dir>
 ```
 
-### The user patch (`em5ii_patch.py`, `patch/L6k.json`)
-The recipe holds only this project's bytes (360 edits, 10,718 B), five copy instructions for the
+### The user patch (`em5ii_patch.py`, `patch/L6l.json`)
+The recipe holds only this project's bytes (375 edits, 11,093 B), seven copies of a stock 88-B image descriptor (the UP arrows), five copy instructions for the
 1,482 B of E-M5 II menu tables the screenshot build extends (picker names and help, row value cells, two
 setting value lists; copied within the user's own E-M5 II file), and two copy instructions for the
 544 B reused from PEN-F 3.1 (the 12-sector table builder, 504 B with one pointer fixed up, and the
@@ -431,7 +431,7 @@ It prints `http://127.0.0.1:PORT/?t=TOKEN` (this computer only). The E-M5 II por
 
 ## 4. Flash Ladder
 
-The features above were first verified in volatile RAM over Wi-Fi `U_SHELL`, then flashed **one feature group at a time**, following upstream Caduceus's incremental rules. L6k is the current complete build. Full record: [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md).
+The features above were first verified in volatile RAM over Wi-Fi `U_SHELL`, then flashed **one feature group at a time**, following upstream Caduceus's incremental rules. L6l is the current complete build. Full record: [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md).
 
 ### Flash Ladder (main-only SD update, `DCOLYMP/E1184100.BIN` + `OK + Power`)
 Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profiles/flash_ladder.py) before it goes near the camera: region/stock-site audit, byte equality with the RAM-tested image, container round trip, **restore file == official block 0**, the camera's **own updater validator run in om-emu** (accepts; corrupted copies rejected `0x3211` / `0x3202`), static store audit, **boot load-order audit**, and the freed-string audit. It writes an update file only with `--emit Lk --i-understand-brick-risk`.
@@ -455,7 +455,7 @@ Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profile
 | L6i1 | distance bar labels 0.5 1 2.5 5 10 30 and ∞ over "m" (same code and scale; data in two more help texts) | **PASS** — RAM test 15 of the exact image, then flashed 2026-12-09: labels evenly spaced, the unit under ∞, clear of the EVF icons |
 | L6j | white balance unlocked in Color Creator: three setting-restriction records, data only (no code) | **PASS** — emulator (the camera's own rule engine, stock vs patched), RAM test of the sector, then flashed 2026-12-12: WB presets, A-B / G-M fine-tune and the chosen WB in photos, in Color Creator with looks |
 | L6k | UP on the Picture Mode bar opens the Color Creator wheel; the label shows the UP icon (hooks 22, 23) | **PASS** — om-emu, RAM test of the four sectors, then flashed 2026-12-13: UP on Color Creator opens the wheel, both dials work, the label shows the look name with ▲ |
-| L6l | the UP hint as the firmware's yellow-green ▲ above the highlighted Color Creator icon (hooks 24, 25; hook 22 removed) | RAM test **PASS** 2026-12-13 (arrow on Color Creator only, UP opens the wheel); flash pending |
+| L6l | the UP hint as the firmware's yellow-green ▲ above the highlighted Color Creator icon (hooks 24, 25; hook 22 removed) | **PASS** — om-emu, RAM test of the seven sectors, then flashed 2026-12-13: the arrow shows above Color Creator only, UP opens the wheel |
 | L7 | plugin layer | parked (no visible feature yet; its code would also need to move out of the unloaded gap) |
 
 The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BIN` loads. Since L6e the first half-press in Color Creator makes the same call stock makes on a Picture Mode change, so grain / bloom get their 196 MB pool with no extra step (notes/24). Powering on in another mode and switching to Color Creator later uses the stock switch. Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).

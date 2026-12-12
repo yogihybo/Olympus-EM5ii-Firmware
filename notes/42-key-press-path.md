@@ -306,6 +306,7 @@ widgets in the strip panel, just under the bar's top line (y 412..421) and above
   (camera screenshot SHOT0094: "Velvia" with the ▲ above the highlighted icon). Arrow
   block sha256 `5158de8de248a2b9…` (pinned in `make_l6l.py`); update `05581be65eb6c52f…`, accepted by
   the camera's updater in om-emu (`0x0000`; 1-bit flip `0x3211`).
+- **Flashed 2026-12-13: PASS** — the arrow above Color Creator, UP opens the wheel.
 
 ## 7. Reproducing
 

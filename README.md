@@ -104,7 +104,7 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
   in and out of Color Creator ([how](docs/TECHNICAL.md#white-balance-in-color-creator-l6j)).
 - **UP opens the wheel from the Super Control Panel:** on stock firmware the Color Creator wheel only opens from
   `Fn2`. Here, in the Super Control Panel's Picture Mode bar, press **UP** on Color Creator to go straight to the
-  wheel; the bar's label shows an ▲ as a reminder ([how](docs/TECHNICAL.md#up-opens-the-color-creator-wheel-l6k)).
+  wheel; a yellow-green ▲ above the Color Creator icon is the reminder ([how](docs/TECHNICAL.md#up-opens-the-color-creator-wheel-l6k)).
 - **Nothing else changes:** all stock Picture Modes and Art Filters are untouched. *Setup › Firmware* shows
   **Body 4.1 CC** so you can tell the camera runs this firmware.
 
@@ -183,7 +183,7 @@ There are two ways, depending on whether you want stock for a moment or for good
 
 1. Switch on and **half-press the shutter once**. That loads `LOOKS.BIN` from the card (nothing is read before).
 2. Open **Color Creator**: `Fn2`, or in the Super Control Panel choose Color Creator under Picture Mode and press
-   **UP** (the ▲ next to its name).
+   **UP** (the ▲ above its icon).
 3. Turn the dial to pick a slot: **1–29** are your looks, **0** is stock Color Creator.
 4. For black and white, turn **Vivid** all the way down (**−4**): slots **1–10** are the B&W stocks. One click up
    returns to the colour looks.

@@ -228,3 +228,6 @@ Never probe port 23 with anything else (`Test-NetConnection` used up a session).
 
 ## Step name: L6j (2026-12-12)
 First built as "L6i2"; renamed **L6j**, the next shipped step after L6i1. L6j/L6k had been pencilled in by notes/31 for the plugin work, which is the plugin layer **L7** everywhere else, so notes/31 now uses L7 / L7a. Recipe `patch/L6j.json`; build outputs in `build/L6j/` (gitignored).
+
+## Flashed: PASS (2026-12-12)
+L6j update (`726799030b78fd64…`) flashed over L6i1-V0 from the dev card; user: all flashed and working. L6j is the current build; `em5ii_patch.py` now builds it, and the branch `wb-colorcreator-unlock` was merged into `main`.

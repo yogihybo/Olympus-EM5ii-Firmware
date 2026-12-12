@@ -97,6 +97,11 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
     <img src="docs/img/distance_bar.webp" width="480"
          alt="E-M5 Mark II live view at f/4.5 in manual focus: the distance scale 0.5, 1, 2.5, 5, 10, 30 and infinity with m under it, above the shutter speed and aperture; the focus box at 2.5 m inside a blue depth-of-field span from about 1.6 to 4.2 m">
   </p>
+- **White balance works in Color Creator:** stock E-M5 Mark II firmware forces Color Creator to Auto white
+  balance and locks the WB setting and its A-B / G-M fine-tune, because stock Color Creator tints the picture by
+  shifting the white balance. The looks don't use that tint, so this firmware lifts the lock: set any white
+  balance and fine-tune it as in other modes, and the look renders over it. Your setting is kept when you switch
+  in and out of Color Creator ([how](docs/TECHNICAL.md#white-balance-in-color-creator-l6j)).
 - **Nothing else changes:** all stock Picture Modes and Art Filters are untouched. *Setup › Firmware* shows
   **Body 4.1 CC** so you can tell the camera runs this firmware.
 
@@ -178,6 +183,8 @@ There are two ways, depending on whether you want stock for a moment or for good
 3. Turn the dial to pick a slot: **1–29** are your looks, **0** is stock Color Creator.
 4. For black and white, turn **Vivid** all the way down (**−4**): slots **1–10** are the B&W stocks. One click up
    returns to the colour looks.
+5. Set **white balance** as usual (Super Control Panel or the WB button), including A-B / G-M fine-tune. On
+   stock firmware it is fixed to Auto in Color Creator; here it works as in every other mode.
 
 - No `LOOKS.BIN` on the card, or a damaged one: the camera simply behaves as stock.
 - Grain, bloom and halation need a larger image buffer; the camera switches to it on that first half-press in

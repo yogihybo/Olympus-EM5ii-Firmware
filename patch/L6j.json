@@ -1485,5 +1485,5 @@
    "new": "0000"
   }
  ],
- "notes": "L6j = L6i1 + 3 ROM data edits lifting the stock Color Creator lock on WB, A-B and G-M (restriction-rule nGroups 1->0; notes/39). RAM-tested PASS 2026-12-12; not flashed."
+ "notes": "L6j = L6i1 + 3 ROM data edits lifting the stock Color Creator lock on WB, A-B and G-M (restriction-rule nGroups 1->0; notes/39). RAM-tested and flashed 2026-12-12: PASS."
 }

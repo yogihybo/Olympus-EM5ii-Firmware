@@ -341,3 +341,91 @@ is now exact: the picmode handler's submenu branch (`0x60c75fb9` → message `0x
 vtable[676]); §13's UP→wheel decision hooks the bar's up-handler while code 9 is selected, and
 the bar's up-handler is the move path's d3==1 branch (§14.3) — the two meet at the state0
 table's triples, where a code-9 selection would need its own up-link.
+
+## 15. Implementation plan — the UP→wheel hook (2026-12-12)
+
+Spec = §13's decision (UP on the picmode OK bar with code 9 selected opens the Screen 129
+wheel via the stock Fn2 launch). What remains is two unknown addresses and one stub; nothing
+else is invented.
+
+### 15.1 What gets built
+
+- **Trigger:** UP key on the SCP picmode OK bar while the selected value is 9.
+- **Action:** tail-call the stock Fn2→Screen 129 launcher — reuse, never re-open by address.
+- **Off-state:** byte-identical stock pass-through when the pack is absent (BSS_PACK_PTR-style
+  gate), the selection ≠ 9, or the event is not that handler's.
+- **Space:** one 60–121 B fragment (notes/31) + a 6 B hook site; load-order rule per notes/33 —
+  the fragment lives in a section loaded no later than the hook site's.
+
+### 15.2 Phase 1 — resolve the two unknowns (static + om-emu probes only; no build, no flash)
+
+**W — the wheel-opener entry point.**
+- **W1 (static, `disasm/em5ii.db`):** from the hook 9b label site (`0x60c77556`) upward to the
+  Screen 129 object's open/entry vtable slot; cross-reference the Fn2/MFA-CC button handler
+  (notes/27 codes `0x02001209`/`0x243`/`0x211`) to find the stock launch call. Also grep the GUI
+  region for immediate `0x81` (129) used as a screen-open argument.
+- **W2 (emulator):** probe each candidate entry with caller-stack capture; drive the stock
+  Fn2→wheel in a live session. Record: entry PC, d0–d3, stack, and the widget/state preconditions
+  the launcher assumes (LV running? SCP closed? any prop set first?). **W2's trace is the stub's
+  call contract.**
+- **W3 (static):** identify what property **9** is — grid item 4 carries value 9 and dispatches
+  through §14.3's generic property-SET path (`id=value`). If prop 9 is the picture-mode property,
+  the grid's OK on item 4 already selects CC mode, which sharpens (not changes) the hook design.
+  Look prop id 9 up in the property table.
+
+**B — the bar's UP handler and the selected-code location.**
+- **B1 (emulator):** fresh session → SCP → OK on the picmode cell → UP on the bar. Probe
+  `0x60c750b8` (does the bar's UP arrive here as the move path's d3==1 variant, per §14's last
+  line, or does the bar have its own vtable key handler?) and the state helper `0x60c75d5b`.
+- **B2:** where the selected code lives at UP-handler time — expected `widget[76+2·cursor]`
+  or prop294 (the move path writes it); confirm by live read.
+- **B3:** visibility — is code 9 reachable as a selectable bar item (possibly behind ▶), and does
+  stock already consume UP there? If stock UP pages/scrolls, the stub takes precedence **only**
+  when code 9 is selected (§13); otherwise it passes through.
+
+Phase 1 output is two one-liners: `(launcher, contract, preconditions)` and
+`(up_handler, selection_reg, visibility)`. **No stub code is written before both exist.**
+
+### 15.3 Phase 2 — the stub
+
+- Expected footprint 30–50 B: pack gate, selected-code read + `cmp 9`, launcher tail-call,
+  stock fall-through tail. Hard cap: the largest free fragment (121 B).
+- Hook site: `jmp stub` + nops at the UP handler's branch point; `build_and_patch` rewrite
+  markers; fragment-comment style per `cc_profiles/cc_stub.s`.
+- If W2 shows the launcher needs the SCP closed first: the stub posts the stock close/back
+  message before jumping — must be measured to fit; if it doesn't fit, go to 15.6 fallback 1.
+
+### 15.4 Phase 3 — build + offline verification
+
+- New ladder step **L7a** (feature group `wheelentry`) in `flash_ladder.py` STEPS;
+  `bash cc_profiles/build.sh` green; byte-for-byte contract unchanged.
+- New `verify_wheelentry.mjs`: stub-vs-stock equivalence over the off-state (all key events,
+  pack absent and present, selection ≠ 9), and launcher-called-with-exact-contract for
+  code 9 + UP.
+- Session test (play.mjs, §12.4 recipe as corrected by §14.7): SCP → OK → dial to 9 → UP →
+  assert the wheel opens via probes on the launcher entry + GUI state records — **not**
+  `/api/frame` (LV-only); visual confirmation via the user's browser canvas.
+
+### 15.5 Phase 4 — hardware
+
+- Zero-flash RAM test first (`make_ram_test_files.py` delta staging, evprobe pattern, notes/25/28):
+  SCP → OK → 9 → UP opens the wheel; regressions checked: hooks 9 (SCP look name), 9b (wheel bar
+  label), 21 (HUD).
+- Only then `flash_ladder.py --emit L7a --i-understand-brick-risk`, one feature group (AGENTS §2.2).
+- After the camera verifies it: `make_patch.py --step L7a` regenerates the user recipe.
+
+### 15.6 Fallbacks, in order
+
+1. Fragment too small or load-order-hostile → extend an existing GUI stub region (osd hook 9 /
+   wheel 9b) instead of claiming a new fragment.
+2. Code 9 unreachable in the bar (B3 fails) → Option A data edit instead: the SCP record table
+   (`0x60f56f28`) is the SCP's own data (§14.1); repurpose or add a record to surface Color
+   Creator as an entry. Data edits cost no code space.
+3. Both fail → plugin layer (notes/35, ABI v2). Heaviest; last resort only.
+
+### 15.7 Hard no's (from the notes, restated for whoever builds this)
+
+- Never re-open Screen 129 by address — the launcher's state setup must be the stock one (W2).
+- Never route through the `"GUI App picmode"` dispatcher (`0x60bd9b00`) — §12.1 measured: it
+  never fires from the SCP.
+- Never place code in 0xFF gaps/slots/tails; never `--no-verify`; one flash step, one feature.

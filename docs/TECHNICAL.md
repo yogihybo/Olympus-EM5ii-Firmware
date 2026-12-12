@@ -115,6 +115,16 @@ No executable code is loaded from the SD card in the flashed build and no instru
 | `sec2` (`---rec write commands---` text, `.rodata4`) | `0x6063dc20..0x6063dc90` | `112 / 112 B` | Distance bar (L6i1): log table, ∞ record, shared key / list records, `div64_32` |
 | `sec2` (`sync upd osdm` text, `.rodata5`) | `0x605f96ac..0x605f9714` | `104 / 110 B` | Distance bar (L6i1): the second decimal point's widget descriptor |
 
+Stock data changed in place (no free space used):
+
+| Address | Stock → new | What |
+|---|---|---|
+| `0x60372e8c` | `01 00` → `00 00` | L6j: group count of restriction record `0x60372e84` (WB, setting 9) |
+| `0x60372ec8` | `01 00` → `00 00` | L6j: group count of record `0x60372ec0` (WB fine-tune A-B, setting `0x5b`) |
+| `0x60372edc` | `01 00` → `00 00` | L6j: group count of record `0x60372ed4` (WB fine-tune G-M, setting `0x85`) |
+
+All three sit in sec1's rule table (`0x60372e34`, 241 records of `0x14` B), read in place by the stock rule engine `0x602a2a77`; only the low byte of each count changes ([White balance in Color Creator](#white-balance-in-color-creator-l6j)).
+
 ### PEN-F Colour Engine Back-port
 
 The E-M5 Mark II gets one function back-ported from the PEN-F: the engine behind the PEN-F's **Color Profile

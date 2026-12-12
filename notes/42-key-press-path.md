@@ -308,6 +308,27 @@ widgets in the strip panel, just under the bar's top line (y 412..421) and above
   the camera's updater in om-emu (`0x0000`; 1-bit flip `0x3211`).
 - **Flashed 2026-12-13: PASS** — the arrow above Color Creator, UP opens the wheel.
 
+### MENU on the wheel, and its Quit hint (L6m)
+
+- **Symptom (camera, after L6l):** MENU on the Color Creator wheel switched the picture mode to
+  Natural, whether the wheel came from UP or Fn2. In om-emu, UP → MENU set picture mode to 0 (a blank
+  emulator's setting 1512); om-emu's Fn2 is Highlight & Shadow by default, so it did not show there.
+- **Found:** `capture.mjs` on the MENU press logged the setting write `111 = 0`; scanning the trace for
+  calls with `d0 = 111` led to `0x60ccd2bf`, stock code: on MENU (`0x900e`) in the CC screen (`5032`)
+  it reads setting 1512 and writes it to 111, or 1 (Natural) if not settable. The CC screen's entry
+  (`0x60ccd876`) saves 111 to 1512 only when 111 != 21 (`0x60ccd899 cmp 21,d0; beq`), and
+  `0x60c6adf4` / `0x60cbbca8` reset 1512 to 1. So opened from Color Creator, MENU restores a stale value.
+- **Fix:** `beq` → `nop nop`. In om-emu (RAM write), UP → MENU twice kept 21, and 1512 read 21.
+- **Quit hint:** the user saw the wheel's "MENU" hint hidden by the look name. SHOT0095-97: the
+  bottom-left label is stock "Quit [MENU]", and hook 9b replaces it. Chosen layout: both on one line,
+  "Quit [MENU] 01: Velvia" (`l6m_wheel.S`). om-emu does not draw Screen 129, so the label was first
+  seen in the RAM test.
+- **RAM test 2026-12-13: PASS** (four sectors): label "Quit [MENU] 01: Velvia" with the MENU icon;
+  slot 0 plain "Quit [MENU]"; MENU from Color Creator keeps it; Fn2 from Natural then MENU returns to
+  Natural (SHOT0099: "Quit [MENU] 01: Velvia"; SHOT0098: slot 0). The dumps matched the slices.
+  Stubs sha256 `84302633cca044f5…` (pinned in `make_l6m.py`); update `5a3a5e2d1a9e12fa…`,
+  accepted by the camera's updater in om-emu (`0x0000`; 1-bit flip `0x3211`).
+
 ## 7. Reproducing
 
 Tools in `build/traces/` (gitignored, along with the traces):

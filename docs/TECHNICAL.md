@@ -251,6 +251,12 @@ L6l replaces L6k's text hint with the firmware's own yellow-green ▲ (image 747
 - **Camera lesson:** an image widget created hidden never draws on the camera, even when shown later (om-emu draws it). The arrows are created visible and hidden at once; a debug build that left them visible showed creation and the show/hide hook both work on the camera.
 - **Verified:** om-emu (the built image: arrow on Color Creator only, at bar open and after scrolling, none on other bars), the camera's updater in om-emu (`0x0000`, a 1-bit flip `0x3211`), then a RAM test of the seven sectors on the camera, then flashed 2026-12-13: PASS. Full trace: [`notes/42`](../notes/42-key-press-path.md).
 
+### MENU on the wheel keeps Color Creator; the wheel keeps its Quit hint (L6m)
+- **The stock quirk:** MENU on the Color Creator screen (Fn2's wheel, and UP's since L6k) is "cancel": `0x60ccd2bf` puts the picture mode back to the one saved in setting 1512 when the screen opened, or to Natural (1) if that is not allowed. The screen saves the mode only when it was not Color Creator already (`0x60ccd899`: `cmp 21,d0; beq`), and two other routines reset 1512 to 1, so opened from Color Creator, MENU switched to Natural. Present since stock; found with an om-emu trace of the MENU press (the setting write `111 = 0` from `0x60ccd2cc`).
+- **The fix:** the `beq` → two `nop`s (`0x60ccd89b`): the screen always saves the current mode. Opened from Color Creator, MENU leaves Color Creator; opened from another mode, MENU goes back to it as in stock.
+- **The Quit hint:** the wheel's bottom-left label is one text item; hook 9b replaced its stock "Quit [MENU]" (string 1259, `"Quit @A025@"`) with the look name. [`cc_profiles/l6m_wheel.S`](../cc_profiles/l6m_wheel.S) (77 B at `0x60644ea0`, after the L6l arrow) writes `"Quit @A025@ "` first, reached by a `jmp` from the hook's two text starts (`0x60fe241e` look name, `0x60fe23ed` "BW: Slots 01-10"): the label reads "Quit [MENU] 01: Velvia". The literal-text label draws the `@A025@` token as the MENU key icon.
+- **Verified:** om-emu (MENU after UP keeps 21; the stubs and jumps disassembled), the camera's updater in om-emu (`0x0000`, a 1-bit flip `0x3211`), then a RAM test of the four sectors on the camera 2026-12-13: PASS. Full trace: [`notes/42`](../notes/42-key-press-path.md).
+
 ### Freed Code Space: Debug-Shell Help Strings
 
 The five free tails above are full, and the flash ladder showed two hard rules for anything flashed (see [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md)):
@@ -308,6 +314,7 @@ A button press passes through five table-driven stages in three tasks before a s
 | 22 | `0x60bc57e0` → `0x60644900` | `hint_hook` (L6k; removed in L6l): in front of 9c; string 1270 in the Picture Mode bar (state `0x0407`) gets `" @A067@"` (the UP-key icon) appended; everything else goes on to `0x605f6440` |
 | 23 | GUI key table word `0x60dcd018` → `0x60644880` | `up_gui` (L6k): UP in the Picture Mode bar with Color Creator chosen does Fn2's GUI half (direct-select request + `0x9713`); with the bar's `0x9713` menu slot `0x60f80760` → `0x60c60b4a` this opens the wheel |
 | 24 | `0x60d94b37` (hud_hook's exit `jmp`) → `0x60644a00` | `arrow_post` (L6l): in a bar state, creates the seven UP-arrow widgets in the strip panel once and syncs them to the slots; then `jmp 0x60bb43e3` as before |
+| 26 | `0x60fe241e`, `0x60fe23ed` (inside hook 9b) → `0x60644ea0`, `0x60644ebe` | `wq_name`, `wq_bw` (L6m): write `"Quit @A025@ "` before the wheel's look name / B&W hint, then continue in 9b |
 | 25 | `call 0x60bf082c` at `0x60cd8fe9` → `0x60644af9` | `sh_hook` (L6l): on each strip slot's image change, shows its arrow only for the highlighted Color Creator icon in the Picture Mode bar; then goes on into `0x60bf082c` |
 
 Not a hook: **L6j** changes data only, the group count of three setting-restriction records (`0x60372e8c`, `0x60372ec8`, `0x60372edc`: WB, A-B, G-M in Color Creator), read by the stock rule engine `0x602a2a77`.
@@ -385,6 +392,11 @@ python -I cc_profiles/make_l6k.py --build build/L6k --ram-slices
 # optionally the image, the update file and the seven sector slices (load GS first, HX last):
 python -I cc_profiles/make_l6l.py --build build/L6l --ram-slices
 
+# L6m (MENU on the wheel keeps Color Creator; "Quit [MENU]" kept before the look name) on top of
+# the L6l recipe: assembles cc_profiles/l6m_wheel.S (checked against the RAM-tested bytes), writes
+# patch/L6m.json, and optionally the image, the update file and the four slices (WQ, PM, WB, WN):
+python -I cc_profiles/make_l6m.py --build build/L6m --ram-slices
+
 # Stage zero-flash RAM-only SD test files (PARAMDT/, E118MOD/LOOKS.BIN, 512-B slices),
 # or only the blocks that differ between two ladder steps:
 python cc_profiles/make_ram_test_files.py --looks caduceus-ep7/releases/v0.36.1/card/EP7MOD/LOOKS.BIN
@@ -456,6 +468,7 @@ Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profile
 | L6j | white balance unlocked in Color Creator: three setting-restriction records, data only (no code) | **PASS** — emulator (the camera's own rule engine, stock vs patched), RAM test of the sector, then flashed 2026-12-12: WB presets, A-B / G-M fine-tune and the chosen WB in photos, in Color Creator with looks |
 | L6k | UP on the Picture Mode bar opens the Color Creator wheel; the label shows the UP icon (hooks 22, 23) | **PASS** — om-emu, RAM test of the four sectors, then flashed 2026-12-13: UP on Color Creator opens the wheel, both dials work, the label shows the look name with ▲ |
 | L6l | the UP hint as the firmware's yellow-green ▲ above the highlighted Color Creator icon (hooks 24, 25; hook 22 removed) | **PASS** — om-emu, RAM test of the seven sectors, then flashed 2026-12-13: the arrow shows above Color Creator only, UP opens the wheel |
+| L6m | MENU on the wheel keeps Color Creator (stock skip branch, 2 B); the wheel label keeps "Quit [MENU]" before the look name (hook 26) | RAM test **PASS** 2026-12-13 (label "Quit [MENU] 01: Velvia"; MENU keeps Color Creator, or returns to the earlier mode after Fn2); flash pending |
 | L7 | plugin layer | parked (no visible feature yet; its code would also need to move out of the unloaded gap) |
 
 The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BIN` loads. Since L6e the first half-press in Color Creator makes the same call stock makes on a Picture Mode change, so grain / bloom get their 196 MB pool with no extra step (notes/24). Powering on in another mode and switching to Color Creator later uses the stock switch. Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).

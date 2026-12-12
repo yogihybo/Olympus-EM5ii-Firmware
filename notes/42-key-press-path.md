@@ -170,9 +170,52 @@ and setting `0x6f` == **21** (Color Creator highlighted).
 | ✗ | The status-3 exit `0x60bc5e14` | keys missing from the keymap | **UP never reaches it** in this state. |
 | ✗ | The global filter's range test `0x60cec29b` | every message | Not where UP is dropped (§3). |
 
-Opening the wheel from the stub is still to be found: the request Fn2 makes when Color Creator is
-assigned (state `0x0202` SETVAL, panel 129, writes `[111,0,21,0]`). See
-`build/handoff-scp-up-to-wheel.md` §3.
+How Fn2 opens the wheel (§8) gives a fourth option, used for the L6k RAM test: give UP's entry in the
+GUI table (§2) a handler.
+
+| Option | Where | Sees | Notes |
+|---|---|---|---|
+| **D** | UP's handler word in `0x60dccfcc` entry 4, **`0x60dcd018`** (stock 0) → stub | UP in every SS_MENU_LV state, in the GUI task | A data edit. The stub checks GUI state `0x0407` plus the gate, then makes Fn2's two calls (§8). Runs in the same task as Fn2's handler. **Used for L6k.** |
+
+## 8. How Fn2 opens the Color Creator wheel
+
+Traced in om-emu from the live view, with Fn2 = Multifunction (setting `0x31` = 437) and the
+Multifunction choice set to Color Creator (setting 437 = 6, chosen by holding Fn2 and turning the main
+dial two notches). The wheel opens on the **release**.
+
+1. Key task: Fn2 press/release → GUI codes `0x01000072` / `0x01000073`.
+2. GUI task, live view: the common table **`0x60dd5a0c`** (84 entries) maps both to **`0x60b8faf2`**. That
+   reads Fn2's function (`0x60b8cf21`: setting 0x31 → 437) and re-dispatches the press/release as the
+   **Multifunction button** codes `0x0100002e` / `0x0100002f`.
+3. The live-view release table **`0x60dcf408`** (12 entries) maps `0x0100002f` to **`0x60b9b528`**:
+   - `0x60b8d03b` reads setting 437 and maps it through `0x60dbb86c` to a function code
+     (6 → **`0x2e`**, Color Creator). 23 and 84 take their own paths.
+   - otherwise **`0x60ba071a(d0 = function code, a0, a1)`**, then `0x60b93fc7(7, a0, a1)` only if
+     `(96,a1) == 1` (it isn't in the trace: `0x5800`).
+4. The GUI enters the direct-select state. The per-state start table `0x60de19b8` makes it send
+   **`0x9713 EVT_START_DIRECT_SELECT`** to the menu task (`0x60bacf69`).
+5. Menu task: that handler (`0x60c60b4a`) reads 437 again (d2 = 6) and posts **`0xa309 EVT_DIRECT`** to
+   itself (`0x60ccd96e`, via `0x60ced764`).
+6. EVT_DIRECT's handler → `0x60c61c24(0x12, 0x13a8)` → `0x60c618dd` → the Screen-129 builder `0x60c77393`
+   → `showpanel(129, 1)` (notes/41 §16). The GUI ends in `0x0202 SS_REC/ID_ST_SETVAL`, panel 129, writes
+   `[681,0,0,0] [684,0,0,0] [111,0,21,0]`.
+
+In the bar, `0x0100002e`/`0x0100002f` map to a different handler (`0x60b8fa1d`, menu table entries
+27–29), which is why Fn2 does nothing there.
+
+**Caveat for the stub:** the menu side (step 5) picks the function from setting 437, not from the code
+passed in step 3. With 437 ≠ Color Creator, UP would open whatever the Multifunction choice is. Not yet tested.
+
+### The L6k stub (emulator and camera RAM test)
+
+`build/l6k-emu/up_wheel.S` (85 B at `0x60644800`, over the unused `"** imgbuff mode **"` help text) is
+installed as UP's handler (option D). If `*(u16 BE *)*0x615e9970 == 0x0407` (the GUI state om-emu
+reads), setting 262 == `0x6f` and setting `0x6f` == 21 (both through `0x60b923f1`), it calls
+`0x60ba071a(0x2e)`, then `0x60b93fc7(7)` under the same `(96,a1)` test.
+
+**om-emu result (2026-12-13):** UP on the bar passed the gate and made the first call (as Fn2 does),
+then the GUI went to `0x0104 ID_ST_BLACK_SCREEN` and stopped taking keys. om-emu doesn't render the
+Color Creator wheel, so the camera RAM test decides.
 
 ## 7. Reproducing
 

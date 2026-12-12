@@ -265,7 +265,7 @@ front of the existing GetString chain: `0x60bc57e0`'s first instruction, L6g's `
 normal text and returns it with `" @A067@"` appended (copied to `P+7072`, the LOOKS heap), or the static
 `"Color Creator @A067@"` before LOOKS.BIN. Every other lookup goes on to `0x605f6440` unchanged.
 **Camera RAM test (2026-12-13, fourth sector GSU.BIN at `0xa0bc5600`): "Color Creator ▲" on the bar, other
-modes plain, UP still opens the wheel.** The look-name form ("<look> ▲") was not on that card; it uses
+modes plain, UP still opens the wheel.** **Flashed as L6k 2026-12-13: PASS** (with LOOKS.BIN, so the look-name form shows too). The look-name form ("<look> ▲") was not on that card; it uses
 the same path with hook 9's string.
 
 ### Ladder step L6k

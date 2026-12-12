@@ -248,6 +248,18 @@ The firmware packs its functions back to back (36 B of real padding in boot load
 
 Runtime state is strictly **5 bytes** of verified zero-reference uncached `.bss` (`0xa1c18afb` latch, `0xa1c18afc` `pack_ptr`) plus one `8,192 B` uncached `scheap_phyalloc` buffer `P` (`LOOKS.BIN` + split-tone cache + two alternating `3 × 512 B` RGB gamma slots + OSD UTF-16LE buffers (`P+6160`, `P+6256`; playback name `P+7040`) + 10 immutable 64-B B&W preset records at `P+6400..7039` + the one-shot pool-switch marker `E1AP` at `P+8176`). `fw_val` uses only its own stack frame.
 
+### Key Presses (GUI Input Path)
+
+A button press passes through five table-driven stages in three tasks before a screen acts on it. Full detail, with the tables and the UP-in-the-picture-mode-bar example, is in [`notes/42-key-press-path.md`](../notes/42-key-press-path.md).
+
+| Stage | Code | Table | Note |
+|---|---|---|---|
+| 1. Raw key → GUI code (key task) | `0x60baa2b0` | `0x60dd7e94` | UP raw `0x34` → `0x01000006`; release = press + 1 |
+| 2. GUI code → menu message (GUI task) | `0x60ba4554` | `0x60dccfcc` (SS_MENU_LV) | sends `EVT_KEY_*` (UP on = `0x9004`); names at `0x60fa70d8` |
+| 3. Global event filter (menu task) | `0x60cec1d1` at `0x60bb43dc` | `0x60fa8bf0` | our HUD hook point; returns 1 = consumed |
+| 4. Keymap dispatch for the GUI state | `0x60bc5dd5` at `0x60bb43fa` | `*0x615e9970` | status 3 = not in keymap (`0x60bc5e14`) |
+| 5. Active page | `0x60c63ef8`, then page vtable +44 | `0x60f49c7c` | UP in the picture-mode bar is dropped here |
+
 ### Static Hook Map (E-M5 II 4.1, base `0x60021020`)
 
 | # | Site | Role |

@@ -22,7 +22,7 @@ only metadata: [`data/gui_images.csv`](data/gui_images.csv) (ID, size, addresses
 | Panel 10 (live-view shooting) | class `0x600a`, vtable `0x60eb5ba0`, ID 11 (u16 at +6), parent at +0x14 | ctor `0x60c331ac` (factory `0x60bdce33`) |
 | Panel 10 slots (fenykl's hooks) | create +`0x1A8` (word `0x60eb5d48` = `0x60c33267`, builds the 153 children), destroy +`0x98` (`0x60eb5c38` = `0x60beb7bc`), attach +`0x94` (`0x60bea860`) | |
 | Panel 10 children | 153 descriptor pointers at `0x601eb608` | table in `data/panel10_children.csv` |
-| GUI event loop filter | `call 0x60cec1d1,[d2,a2,a3],168` at **`0x60bb43dc`**; live-view tick **`0xf001`** ≈ 6.6 Hz (camera, EVP2) | our HUD hook |
+| GUI event loop filter | `call 0x60cec1d1,[d2,a2,a3],168` at **`0x60bb43dc`**; live-view tick **`0xf001`** ≈ 6.6 Hz (camera, EVP2) | our HUD hook; the whole key path is notes/42 |
 
 Panel 10's children by class: 118 image items (`0x8003`), 17 digit widgets (`0x8013`), 9 groups (`0x105`),
 6 labels (`0x8010`), 2 containers (`0xc001`).

@@ -122,3 +122,222 @@ Open questions for the live probe (lab, bg task / port 51540):
 3. Check whether id 3021 (SCP-path label for code 21) resolves to anything in the language
    resources (block 1) — if it's an empty placeholder, the SCP bar could show code 21's name
    without touching strings.
+
+---
+
+## 12. Measured: SCP open + picmode dial pathways (2026-12-12, om-emu, L6i1 build)
+
+**Status:** measured on the emulator (play.mjs, E118, `--start shooting`, camera-verified
+L6i1 block `9d662312c8a82eb6`), probes with caller-stack capture. Nothing flashed, nothing built.
+
+### 12.1 Probe set (runtime camera addresses)
+
+| role | addr | notes/41 §6 ref |
+|---|---|---|
+| picmode dispatcher (`"GUI App picmode"`) | `0x60bd9b00` | **never fired** by SCP open or dial |
+| SCP mode fn | `0x60c750b8` | never fired directly |
+| SCP state helper | `0x60c75d5b` | fires on open (×3) and every dial |
+| SCP picmode handler | `0x60c75fb9` | never fired |
+| PicmodeArt updater | `0x60c757f0` | fires on open and every dial |
+
+So the SCP bar neither routes through the §6.1 dispatcher nor the §6.2 picmode handler — its
+open/refresh path is the state helper + art updater pair only. Any bar change must therefore
+live in the SCP's own data, not in the dispatcher tables.
+
+### 12.2 SCP open (OK from LV)
+
+3 alternating STATE/ARTUPD cycles per open. STATE entry regs: `d1=6` (picmode item), stack
+carrying the record table `0x60f56f28`; ARTUPD stack carries item `0x81b` (2075), art id
+`d2=0x971d`, callers `0x602a2927` → `0x6076eeb6`.
+
+### 12.3 Dial on the picmode item (main dial, +1 detent)
+
+Each detent: STATE (query, `d1=0`, caller `0x60c75011`, table ref `0x60f57868`) → ARTUPD →
+STATE (set, caller `0x60c756d3`, table ref `0x60f579a9`) whose `d1` is the newly selected value.
+Observed value sequence over 4 detents: **16 → 17 → 157 → 9**, then **111 (0x6f)** in a later
+16-detent run. Code 21 did not appear in ~20 detents; full bar enumeration still open. Note the
+values 157/111 are outside §6.1's 0–25 code table — the bar evidently cycles a wider value space
+than the dispatcher codes, and 9 (Color Creator's `IMGPRO_PICTURE_MODE`, notes/13) is reachable
+by dial in this build.
+
+### 12.4 Emulator session recipe (reproduction)
+
+```
+OM_EMU_CARD=scratch/lab_card.omsd node om-emu/emu/bin/play.mjs --model E118 \
+  --main cc_profiles/build/ladder/L6i1/block0.decoded.bin --start shooting \
+  --no-browser --debug-api --port <p>
+```
+
+- Probe: `POST /api/debug {"op":"probe","pcs":[...],"stack":[[pc,8],...]}` (runtime addrs;
+  DELTA `0x10021020` maps decoded-image addrs to runtime). `op:hits` consumes the log.
+- Input: keys `{"type":"key","id":"ok","action":"down"|"up"}`; dial
+  `{"type":"dial","id":"main","detents":n}` — id is `main`/`sub`, field `detents`
+  (`main_dial`/`value` is accepted but a silent no-op — cost one false-negative run).
+- One OK pair opens the SCP; further OK pairs toggle/close it, and once closed, stray inputs
+  drift the LV state until OK no longer opens anything — restart the session per run.
+- **Screen capture:** `GET /api/frame?t=<token>` returns the live camera framebuffer as PNG
+  (no auth POST needed) — submenus and bars can be read directly from the emulator UI.
+
+### 12.5 Measured: the picmode cell's OK submenu (2026-12-12)
+
+With picmode = 9 (Color Creator, look 3 "Natural" selected), pressing OK on the SCP picmode
+cell opens the **CC look bar**: looks 1–5 as brush icons (current one yellow), then **M** and
+**C** cells, and a ▶ scroll arrow for more. The LV panel's picmode cell meanwhile shows
+"3 + brush + Natural". So in CC mode the SCP picmode cell's submenu **is** the look selector —
+the mode-list submenu (where a Color Creator entry would be added, §2) is only reachable in
+non-CC modes; capture that variant next (dial off CC first).
+
+### 12.6 Measured: item-specific OK bars, cursor persistence (2026-12-12)
+
+- Every SCP item's OK opens an **item-specific horizontal bar**: picmode (CC mode) → the
+  look bar (§12.5); another item → its own bar (observed: image-quality bar RAW/LF/**LN**/MN/
+  SN/F+RAW with the resolution readout, and a drive-mode bar "Single" + drive icons).
+- **The SCP cursor persists across SCP open/close within a session** — a fresh OK-open lands
+  on the last-used item, *not* picmode. Blind arrow-sweeps are therefore unreliable for
+  landing on a known cell; either drive the cursor from a known state or capture frames
+  between arrows.
+- Consequence for the mode-list capture: dial off CC **from the picmode item itself** (verify
+  via the §12.3 set-value probe, caller `0x60c756d3`), then OK — the bar that opens is the
+  mode list. Not yet captured; session `51543` left open on the SCP grid for hand-driving.
+
+## 13. Decision (2026-12-12, user): up-arrow from the CC-selected bar opens the wheel
+
+The authoritative menu screen is the **frame_sub2 capture** (the bar that opens when OK is
+pressed on the SCP picmode cell; other captured screens — drive bar, quality bar, grid — are
+not the target). Behaviour decided:
+
+> When item **9 (Color Creator)** is selected in that menu, the user presses **UP** and the
+> **colour wheel screen opens — the same launch as the Fn2 button** (Screen 129, notes/26
+> hook 9b labels its bar).
+
+This replaces the three-step stock ritual (assign MFA to CC → press → scroll → press) with:
+SCP picmode cell → OK → select code 9 → **up** → wheel. It also means the §6.2 finding
+(SCP plumbing already carries code 21 → `widget+68`) and the §6.1 dispatcher case 22 stay
+untouched: the trigger is the **up-arrow handler on the bar** while code 9 is the selection.
+
+Open work (planning only, nothing built):
+1. Trace the Fn2 → Screen 129 launch path (the wheel opener call + its state setup) — the
+   hook must reproduce it exactly, not re-open the screen by address.
+2. Locate the bar's up-arrow handler and the selected-code register at that point; verify
+   code 9 is visible as a selectable item in the bar's list (the frame_sub2 bar shows looks
+   1–5 + M + C + ▶ — confirm where/whether the code-9 entry sits, possibly behind ▶).
+3. Code space: one fragment from the ≈70 free 60–121 B slots (notes/31) for the up-arrow
+   intercept; wheel opener itself is stock code.
+4. Emulator check before any ladder step: session recipe in §12.4; `/api/frame` captures
+   prove the wheel opens (§12.5 capture method).
+
+
+---
+
+## 14. Static trace: complete SCP record map + dispatch (2026-12-12, `disasm/em5ii.db` + L6i1 block0)
+
+**Status:** measured from the disassembly DB and the decoded block; cross-checked against §12
+live probes. Nothing built, nothing flashed.
+
+### 14.1 The 34-record table @ `0x60f56f28` (14 B/record) — complete dump
+
+Builder `0x60c758b9`: copies **field @0 only** (u16) of all 34 records into the widget item array
+at `widget+76` (stride 2), writes count 34 to `widget+144` (`movbu`), then calls `0x60c7592c`
+(label/art build from the record family @ `0x60f57af3`+). Fields @2/@4/@6/@8 are layout/link
+fields; @10/@12 are the move variants (§14.3). **Correction to §6.3:** records 21 and 33 carry
+field @0 = **0x18 (24)**, not 0x24 — two records share value 24 (matched pair at the cursor
+wrap points). The measurement wins.
+
+| rec | @0 | @10 | @12 | | rec | @0 | @10 | @12 |
+|---|---|---|---|---|---|---|---|---|
+| 0 | **6** picmode | 1 | 21 | | 17 | 105 | 18 | 16 |
+| 1 | 16 | 2 | 0 | | 18 | 241 | 19 | 17 |
+| 2 | 17 | 3 | 1 | | 19 | 60 | 20 | 18 |
+| 3 | 157 | 4 | 2 | | 20 | 438 | 21 | 19 |
+| 4 | **9** CC mode | 5 | 3 | | 21 | **24** | 0 | 20 |
+| 5 | 39 | 6 | 4 | | 22 | 218 | 23 | 33 |
+| 6 | 132 | 10 | 5 | | 23 | 228 | 24 | 22 |
+| 7 | **2075** | 8 | 6 | | 24 | 219 | 25 | 23 |
+| 8 | 1 | 11 | 7 | | 25 | 229 | 26 | 24 |
+| 9 | 290 | 7 | 10 | | 26 | 220 | 27 | 25 |
+| 10 | **85** | 9 | 6 | | 27 | 222 | 28 | 26 |
+| 11 | 10 | 12 | 8 | | 28 | 221 | 29 | 27 |
+| 12 | 270 | 13 | 11 | | 29 | 223 | 30 | 28 |
+| 13 | 111 | 14 | 12 | | 30 | 217 | 31 | 29 |
+| 14 | 7 | 15 | 13 | | 31 | 233 | 32 | 30 |
+| 15 | 8 | 16 | 14 | | 32 | 232 | 33 | 31 |
+| 16 | 59 | 17 | 15 | | 33 | **24** | 22 | 32 |
+
+### 14.2 Cursor index == record index (live-confirmed)
+
+Items 0/4/5/13 read values 6/9/0x27/0x6f live = records 0/4/5/13 field @0. The right-ring
+**0→4→5→13→0** is the reverse of the field @6 (left-neighbour) links: left(0)=13, left(4)=0,
+left(5)=4, left(13)=5 — a clean 4-cycle. Open: the visual tile↔record mapping of the grid (the
+big highlighted tile in the user's screenshot is plausibly the picmode cell labelled with the
+current mode).
+
+### 14.3 Dispatch `0x60c750b8` — complete map (refines §6.3)
+
+Entry arg d3==0 → tail: redraw (`0x60cedbb0(widget,0x1F40)` + `(532,700)`). prop308 GET +
+conditions → side flag d3∈{1,2}. **prop170 GET selects the path:**
+
+**prop170==22 → selection path** (`0x60c75158`): value = `widget[76+2·cursor]`; gate
+`0x60707036(value)==1`; then:
+
+| value | target | behaviour |
+|---|---|---|
+| 6 | `0x60c75fb9` | **picmode handler**: prop6 SET (1/2 from prop308/prop6 conditions); if arg1==1 && cond==1 → message `0x60f57ce6` + vtable[676] — **the look-bar/submenu opener** (§12.5's CC look bar fires from here) |
+| 85 | `0x60c75ee0` | double vtable notify (arg, then 0x900C=36876) |
+| 2075 | `0x60c7608b` | 36-entry cycle, ±1 step (vtable 20/28/32/36, bound 36) |
+| 279/280 | `0x60c75db9` | **unreachable from the record table** — no record carries 279/280 |
+| other (30 values) | generic | **property SET id=value** → property system opens the function page = FUNC_DIRECT / panel 190 (§12.6 item bars; live: value 270→item 12, value 24→item 21, both panel 190) |
+
+After dispatch: `widget+44 != 0` → event post `0x60c63e36(8)` + notify; refresh + art updater
+`0x60c757f0`.
+
+**prop170!=22 → move path** (`0x60c75296`): variant = `rec[@10]` if d3==1 else `rec[@12]`
+(read live from `0x60f56f28`, stride 14, `udfu01 14` index math); state helper `0x60c75d5b`
+(variant, widget); if 0 → lookup `0x60c75f6b` (8×6 B table @ `0x60f57152`); on change:
+`widget+50` = new cursor, **prop294 SET = new item's field @0 value**, messages
+`0x60f576fd`/`0x60f57727`.
+
+### 14.4 State helper `0x60c75d5b` — switches on cursor **index**, not value
+
+index 6 → slot `widget+60` (==1?); indices 14–17 → `widget+64`; **indices 21, 33 → `widget+68`
+(read)**; else → 1. Confirms §6.2's code-21 slot; in the move path the argument is the
+neighbour **index** (0–33).
+
+### 14.5 Grid topology (@10/@12 + swap triples)
+
+@10 chain: 0→1→…→6→**10**→9→7→8→11→…→20→21→**0** (22-cycle) plus 22→23→…→32→33→22 (12-cycle);
+@12 is the near-inverse. One asymmetry: up(9)=7 but down(7)=6. The state0 lookup table's 8
+triples are the grid's irregular groups: **(0,21,20), (5,6,10), (13,14,18), (22,33,32)** —
+the large-tile regions (rec21/rec33 = the value-24 pair).
+
+### 14.6 The picmode dial cycle IS the record table's value sequence
+
+§12.3's observed 16→17→157→9→111 = records 1,2,3,4,13 field @0. The SCP picmode cell's mode
+list is the record table itself, and **9 (Color Creator) is already in the cycle** — the §1 gap
+is the bar's *listing/entry point*, not the value space. Handler 2075's 36-entry cycle is the
+other dial family.
+
+### 14.7 Lab findings (4 emulator runs, 2026-12-12)
+
+- **GUI wedge:** after SCP use (timeout or menu exit), `SS_MENU_LV/ID_ST_ANIMATION` (0x0406)
+  swallows every key; menu/ok/restart do not recover — only a fresh server session does.
+  Reliable window = **first SCP open after boot**. Lab limitation; matches the hle-gaps SCP
+  scenario's motivation. Do not chase it as a firmware bug.
+- `/api/frame` returns the LV plane only — GUI panels never composite there; state records +
+  probes are the GUI ground truth.
+- Cursor persists across SCP open/close within a session (§12.6) — walk with probes, never
+  blind-sweep.
+- Control op `restart` works on a healthy server but clears armed probes (re-arm after).
+- Probes fire exactly as modelled: state helper ×3 + art updater per open, one pair per cursor
+  move; the OK transition touches none of the five probed functions (mode machinery is in the
+  prop-set/notify path, §14.3).
+
+### 14.8 What this means for A vs B (§6.4)
+
+The listing is **data**: record field @0 sequence + layout fields, with 9 already dial-reachable
+and the state slots (widget+60/64/68) already sized for the groups. Option A stays the cheapest
+path; its remaining unknown is the *bar layout* consumer — next static targets: `0x60c7592c`
+(post-builder label/art) and the block-1 resource records the bar reads. Option B's hook target
+is now exact: the picmode handler's submenu branch (`0x60c75fb9` → message `0x60f57ce6` +
+vtable[676]); §13's UP→wheel decision hooks the bar's up-handler while code 9 is selected, and
+the bar's up-handler is the move path's d3==1 branch (§14.3) — the two meet at the state0
+table's triples, where a code-9 selection would need its own up-link.

@@ -1,0 +1,202 @@
+# 39 — om-emu trace setup for the "WB locked in Color Creator" gate (2026-12-12)
+
+Follow-up to the diagnosis that the reported WB lockout is a **stock** E-M5 II
+limitation, not our mod (no recipe edit touches any SCP/WB code; reporter confirms
+the cursor **can** highlight the WB cell but **OK is refused**, so it's an
+OK/open-path gate on SCP position 4 — setting 9 = WB mode — not the cursor/art
+machinery). See memory `wb-locked-in-colorcreator-is-stock`.
+
+## Static path, pinned
+- `invidual_act` (`0x60c7538a`) dispatches SCP events; OK = event `0x900c` → the
+  OK handler (`0x60c75406`), which posts and returns 2. **No per-cell gate here.**
+- `canSelectCursor` (`0x60c75d5b`) is the ONLY reader of the `PicmodeArt` flag
+  (`obj+0x40`); it blocks cursor positions 14–17 in art/CC modes. Position 4 (WB)
+  is never gated there → the art-table (`0x60f575f4`, CC = `0x9`) is **not** the
+  WB gate; editing it does nothing for WB.
+- OK posts GUI event **`0x1f40`** (the current cell as param) via
+  `sub_60cedbb0` → `sub_60badeb2`. `sub_60badeb2` dispatches through a
+  **runtime-registered hash table** at `0x615e833c` (stride `0x1c`, index =
+  `udf00 0x1c`). So the `0x1f40` handler is installed at runtime — **no static
+  entry to call cold.**
+- Candidate static GUI message-map tables pairing `0x1f40` with handlers
+  `0x60f5ef74` / `0x60f6a548` were found at `0x60f60140`, `0x60f602d8`,
+  `0x60f6a774`, `0x60f6c274` (format looks like `{widgetKey, handlerFn, msgId}`).
+  These are the lead for recovering the SCP's own `0x1f40` handler entry.
+- `canSettingValue` (`0x60b924d6`) delegates to the settings-DB object's vtable
+  method `+0x24`; its one caller is the generic menu path, not the SCP.
+
+## The trace tool — `cc_profiles/trace_wb_cc.mjs`
+A **differential PC-tracer** on om-emu's CPU core (same core as
+`verify_om_emu.mjs`). Technique: run the same path twice with picture-mode =
+Color Creator (9) vs Natural (2) as the only difference, record each PC stream,
+report the **first divergence** = the mode gate. No prior knowledge of the gate
+address needed. The mode source is stubbed at `PROP_GET` (`0x60076bc6`, key
+`38017`), exactly as `verify_om_emu` does.
+
+Run: `node cc_profiles/trace_wb_cc.mjs` (add `--full` to dump trace windows).
+
+**Engine validated on real firmware:** the built-in self-test drives the WB
+pipeline calc (`0x604e3a24`) CC-vs-Natural and the tracer cleanly reports the
+divergence at `0x604e3bd8` (CC → `0x604e3bdd`, Natural → `0x604e3bda`) — i.e. the
+known Color-Creator WB-tint branch by `0x604e3bd6`. So the diff method correctly
+isolates a mode-gate branch on live bytes. (This is the render path, used only to
+prove the tool; it is not the SCP menu gate.)
+
+## `0x1f40` is runtime-dispatched — so recover the entry via the vtable instead
+Chasing a static `0x1f40` registration was a dead end (and that's informative):
+- **No static `{event → handler}` entry for `0x1f40`.** Every static `0x1f40` in
+  the image is a coincidental numeric literal (value 8000): e.g. the table at
+  `0x60f59280` is `{value, 5, ptr}` rows `0x1388/0x1900/0x1f40/0x2710/0x3200` =
+  5000/6400/8000/10000/12800 (a threshold LUT). Other hits (`0x60f60140`,
+  `0x60f6a774`) have no xrefs. `0x1f40` is dispatched purely through the runtime
+  hash table `0x615e833c` (`sub_60badeb2`) / GScreen return-value transition.
+
+Instead, the SCP actuator is a C++ object whose **vtable is static** — that gives
+the entry directly:
+- Constructor `sub_60c74985` → init `sub_60c747f5` installs vtable **`0x60f57d10`**
+  at object+0; per-cell callbacks at obj+0x94 (`updateActModeDetail` `0x60c7592c`)
+  and obj+0x9c (`updateCursorDetail` `0x60c7563d`).
+- Vtable layout: C++ methods at +0x00..+0x4c (notably **+0x44 = `invidual_act`
+  `0x60c7538a`**, the event dispatcher; +0x2c..+0x40 = the input handlers), then a
+  **cell-type → handler dispatch table** of `{handler, id}` pairs from +0x54:
+  id1→`0x60ca001e`, id3→`0x60c8e81e`, … **id9→`0x60c9de9a`**, id0xa→`0x60cdd393`, …
+- WB's SCP cell template id is **9** (pos 4), so **`0x60c9de9a` is the WB cell's
+  adjust-screen constructor** → `sub_60c9deba` builds the WB option list from
+  tables `0x60f77084`/`0x60f7719c`/`0x60f771d8` and has a **skip-without-building
+  path** (`jmp 0x60c9dfad`) when a key lookup misses — the gate candidate.
+- WB apply fns (`wbMode_status 0x602e1f6b`, `wbAdjustRB/GM 0x602e203f/0x602e206f`,
+  `api_rec_Update_WhiteBalance 0x602e4219`) are NOT on the open path — they run on
+  confirm, from low-level color/capture code. So the open-gate is in the
+  constructor/opener above, not in WB apply.
+
+## Diff result (2026-12-12): gate is UPSTREAM of the WB handler
+Ran `trace_wb_cc.mjs` (target `WB_CTOR`): the WB adjust-screen constructor
+`0x60c9de9a`→`0x60c9deba` executes **bit-identical control flow in Color Creator
+(9) vs Natural (2)** — 112 instructions, zero divergence. (Stubs: allocator
+`0x60960a4e`, base helpers `0x60c77568`/`0x60c77608`, fill veneer `0x47001d90`.)
+So the WB widget build is **not** picmode-gated. The lock therefore sits
+**upstream**, in the decide/opener that decides *whether* to invoke the id-9
+handler for the WB cell — i.e. an "is this cell adjustable/openable in the current
+picture mode?" check that precedes the vtable dispatch. (Engine self-test still
+green: it pins the known CC WB-tint branch at `0x604e3bd8`.)
+
+Note: `canSelectCursor` (`0x60c75d5b`) gates cursor *landing* and allows WB (pos 4)
+in both modes (matches the reporter: cursor reaches WB). So the open-gate is a
+**separate** per-cell "can activate/decide" check, distinct from `canSelectCursor`
+— that is the thing to pin next.
+
+## Every SCP path delegates WB to the settings DB
+Mapped the full SCP actuator vtable `0x60f57d10`: input handlers are
++0x2c up / +0x30 down / +0x34 left / +0x38 right / +0x3c `main_dial` `0x60c74de5`
+/ +0x40 `sub_dial` `0x60c750b8` / +0x44 `invidual_act` `0x60c7538a`. Tracing both
+ways WB can be changed:
+- **Dial path** (`main_dial`): dispatches special cell types (0x118/0x117→
+  `0x60c75db9`, 0x55→`0x60c75ee0`, 6→`0x60c75fb9`, 0x81b→`0x60c7608b`) but **WB
+  (type 9) falls through to the DEFAULT** at `0x60c74f3b`: `sub_60744fd7` →
+  `(settingsObj)->method(id=9, delta, 0)`. The change is delegated to the settings
+  DB object.
+- **OK/open path**: `invidual_act`(0x900c)→ok posts event `0x1f40`; its runtime
+  handler builds the WB adjust screen via the id-9 ctor `0x60c9de9a`, which the
+  diff proved is **mode-blind**. So whether it opens is decided before it, again
+  by a settings-DB settability query (`canSettingValue` family → DB vtable `+0x24`).
+
+So the SCP UI has **no picmode branch for WB**: every path hands "can WB
+change/open now?" to the settings DB. (An earlier draft of this note stopped here
+and called the rule "buried in the settings DB". It isn't buried: see below.)
+
+## The answer: one central, table-driven restriction engine (2026-12-12)
+Prompted by "various modes gate settings, surely they handle all the gating in one
+spot": they do.
+
+**Call chain.** settings singleton (`sub_60744fd7`, vtable `0x609b3cc4`) method
+`+0x24` = `0x60745069` → `0x6076efec` (special-cases focus bracketing / stacking
+ids `0x360`/`0x36e`, otherwise) → **`0x602a2a77(id, 0, value)`** → `0x602a8804`
+→ evaluator **`0x602a82f6`** → lookup **`0x602a88b7`** (32-bucket hash at RAM
+`0x61864314`, node = {rule*, next*}). Non-zero result = restricted.
+
+**Rule records are ROM data.** Master array **`0x60372e34`, stride `0x14`, 241
+records**, walked by `0x602a8884`. Record layout:
+
+| off | field |
+|---|---|
+| +0 | u16 setting id |
+| +2 | u16 (often `0x7d0`) |
+| +4 | ptr → condition groups (16 B each) |
+| +8 | u16 group count |
+
+Group: `+0` ptr → conditions, `+4` u16 nConds, `+8` ptr → value map, `+0xc` u16
+nMap. Condition (8 B): `{u16 prop, s16 value, u32 getter|0}` (getter 0 → generic
+property read `0x602d6bc4`; a few props, strobe/file counts, are computed live).
+A group **matches when all its conditions hold (AND)**; first matching group wins
+(OR). Map entries are `{u16 from, u16 to}`: in "check" mode a value is allowed only
+if it appears as a `to`; in "apply" mode a setting is **forced** `from → to`.
+
+**WB = setting 9 = record `0x60372e84`:**
+`{id 9, 0x7d0, groups 0x6034bec8, n=1}` → one condition **`{prop 0x6f (picture
+mode) == 9 (Color Creator)}`** → map with **all 13 WB values → 0 (Auto)**. So in
+Color Creator only Auto is permitted (menu has nothing to offer), and entering CC
+forces WB to Auto. That's the whole lockout.
+
+**Why Olympus did it.** Stock Color Creator applies its hue wheel by shifting the
+WB R/B gains (notes/19), so it wants a known Auto base. Our hook 4b already strips
+that tint for active look slots, leaving pure camera WB, so with looks the user's
+chosen WB is what you'd want. The CC WB calc (`0x604e3a24`) takes the base gains
+as input and only adds the tint; it doesn't choose Auto itself.
+
+**Same condition, other settings.** Picture-mode-gated records (`prop 0x6f`):
+
+| record | id | map in CC | likely |
+|---|---|---|---|
+| `0x60372e84` | 9 | 13 WB values → Auto | **WB mode** |
+| `0x60372ec0` | `0x5b` | −7…+7 → 0 | WB fine-tune A-B |
+| `0x60372ed4` | `0x85` | −7…+7 → 0 | WB fine-tune G-M |
+| `0x60372e5c` | `0x1ac` | 0,1 → 0 | ? (on/off) |
+| `0x60372e70` | `0x13d` | 0,1,2 → 0 | ? |
+
+Art filters are gated the same way by picture-mode values 100–123 (e.g. ids
+`0x32f`, `0x335`, `0x332`, `0x338`). Records 9, `0x5b`, `0x85`, `0x1ac` **share one
+condition array** (`0x6034be58`); editing the condition would unlock all four at
+once. Zeroing a record's group count unlocks just that setting.
+
+## The fix: a one-word ROM data edit (emulator-verified)
+**WB only:** record `0x60372e84` +8, `nGroups` **`0001 → 0000`**: address
+`0x60372e8c`, decoded-image file offset `0x351e6c`. With no groups the rule never
+matches.
+
+`cc_profiles/verify_wb_cc_rule.mjs` runs the **real engine** (`0x602a2a77`) on the
+real bytes (seeds hash bucket 9 as boot does; stubs only the leaf property getter
+and live strobe / file-count queries):
+
+| image | mode | WB Auto | WB preset |
+|---|---|---|---|
+| stock | Color Creator | allowed | **restricted (0x100)** |
+| stock | Natural | allowed | allowed |
+| patched | Color Creator | allowed | **allowed** |
+| patched | Natural | allowed | allowed |
+
+**PASS.** Optional extras: also zero `nGroups` of `0x60372ec0` / `0x60372ed4`
+(`0x60372ec8`, `0x60372edc`) to free A-B / G-M fine-tune in CC. Looks carry their
+own per-look A-B/G-M shifts, so whether user fine-tune should stack on top is a
+product call.
+
+**Not yet proven (hardware only):** the SCP WB cell opens and lists presets in CC;
+a preset's gains reach the CC pipeline (expected: hook-4b slots give exactly that
+preset; stock slot 0 tints relative to it); nothing else reads record 9 and
+misbehaves. Pure data edit, no code: same risk class as the recipe's other
+table edits. Ladder: recipe entry → emulator re-verify of the full image →
+flash-ladder rung. No flashing until then.
+
+## L6i2: recipe + emulator run (2026-12-12)
+`patch/L6i2.json` = L6i1 + the three nGroups edits (`0x60372e8c` WB, `0x60372ec8`
+A-B, `0x60372edc` G-M; each `0001 → 0000`). Exactly 3 bytes differ from L6i1;
+patched main sha256 `28a332035008783b…`, update `726799030b78fd64…`. Emulator
+test only; L6i1 stays the flashed build and the patcher's default.
+
+Ran in om-emu's player (`--model E118 --main build/L6i2/main.decoded.bin`,
+`--nvram off` because E118's port has no NVRAM sites, `OM_EMU_CARD` = a firmware-formatted
+card with Caduceus v0.36.1 `LOOKS.BIN`). On Windows om-emu needs the preload shim
+`build/emu-shim/winpath.mjs` (its `new URL(...).pathname` idiom breaks on paths
+with spaces). **Result, user-driven: in Color Creator the SCP WB cell now opens
+and presets are selectable** (stock refuses OK). Not yet checked: A-B / G-M
+fine-tune in CC, WB kept across leaving and re-entering CC. Hardware still has to
+show the chosen preset's colour in the image.

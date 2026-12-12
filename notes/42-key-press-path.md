@@ -252,6 +252,34 @@ The WB bar showed the way: OK on the WB item goes to its own state `0x0408 ID_ST
 (panel 234), and a write-watch on the state bytes found the menu task's dispatcher writing every
 change.
 
+### The UP hint
+
+The bar's label is string **1270** ("Color Creator", or the look name once hook 9 has LOOKS.BIN),
+fetched through `GetString` `0x60bc57e0` (caller `0x60bf3c27`). The UI font draws inline icon tokens
+`@Axxx@`; **`@A067@` is the UP-key arrow** (white, the label's colour: the green arrow images 78 / 103 / 73
+/ 74 are bitmaps for image-item widgets, which the bar has none of).
+
+`hint_hook` ([`cc_profiles/l6k_hint.S`](../cc_profiles/l6k_hint.S), 228 B at `0x60644900`) is put in
+front of the existing GetString chain: `0x60bc57e0`'s first instruction, L6g's `jmp 0x605f6440`, becomes
+`jmp 0x60644900`. For id 1270 in state `0x0407` with setting 262 == `0x6f` it calls the chain for the
+normal text and returns it with `" @A067@"` appended (copied to `P+7072`, the LOOKS heap), or the static
+`"Color Creator @A067@"` before LOOKS.BIN. Every other lookup goes on to `0x605f6440` unchanged.
+**Camera RAM test (2026-12-13, fourth sector GSU.BIN at `0xa0bc5600`): "Color Creator ▲" on the bar, other
+modes plain, UP still opens the wheel.** The look-name form ("<look> ▲") was not on that card; it uses
+the same path with hook 9's string.
+
+### Ladder step L6k
+
+[`cc_profiles/make_l6k.py`](../cc_profiles/make_l6k.py) writes `patch/L6k.json` (L6j + 6 edits, 322 B):
+the two stubs ([`l6k_up.S`](../cc_profiles/l6k_up.S), [`l6k_hint.S`](../cc_profiles/l6k_hint.S), checked
+against the RAM-tested bytes), the GUI word `0x60dcd018`, the menu slot `0x60f80760`, the GetString jump,
+and a NUL at `0x606447fa` so the debug shell's `imgbuff` help (printed from `0x60530dec`) ends after its
+title instead of running into the code. Its four code sectors equal the RAM-tested slices byte for byte.
+Checks (2026-12-13): `em5ii_patch.py` with the L6k recipe rebuilds the same update
+(`9bceecd3125c9952…`); the camera's updater in om-emu accepts it (`0x0000`) and rejects a 1-bit flip
+(`0x3211`) and a header mismatch (`0x3202`); the new jumps go to section 3, loaded before the sites
+(section 5); the built image in om-emu shows "Color Creator ▲", "Pop Art" plain, and UP reaches `0x0202`.
+
 ## 7. Reproducing
 
 Tools in `build/traces/` (gitignored, along with the traces):

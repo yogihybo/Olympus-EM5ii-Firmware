@@ -123,7 +123,12 @@ Stock data changed in place (no free space used):
 | `0x60372ec8` | `01 00` → `00 00` | L6j: group count of record `0x60372ec0` (WB fine-tune A-B, setting `0x5b`) |
 | `0x60372edc` | `01 00` → `00 00` | L6j: group count of record `0x60372ed4` (WB fine-tune G-M, setting `0x85`) |
 
-All three sit in sec1's rule table (`0x60372e34`, 241 records of `0x14` B), read in place by the stock rule engine `0x602a2a77`; only the low byte of each count changes ([White balance in Color Creator](#white-balance-in-color-creator-l6j)).
+| `0x60dcd018` | `0` → `0x60644880` | L6k: UP's handler word in the SCP bar's GUI key table `0x60dccfcc` (entry 4) → `up_gui` |
+| `0x60f80760` | `0x60cb81fc` → `0x60c60b4a` | L6k: the bar's `EVT_START_DIRECT_SELECT` (`0x9713`) menu slot → the live view's handler (`return 0x0201`) |
+| `0x60bc57e0` | `jmp 0x605f6440` → `jmp 0x60644900` | L6k: GetString's entry (L6g's jump) → `hint_hook`, which chains on to `0x605f6440` |
+| `0x606447fa` | `0a` → `00` | L6k: ends the `imgbuff` debug-shell help after its title; the rest holds the L6k code |
+
+The three L6j rows sit in sec1's rule table (`0x60372e34`, 241 records of `0x14` B), read in place by the stock rule engine `0x602a2a77`; only the low byte of each count changes ([White balance in Color Creator](#white-balance-in-color-creator-l6j)).
 
 ### PEN-F Colour Engine Back-port
 
@@ -231,6 +236,14 @@ Stock E-M5 Mark II firmware forces Color Creator to Auto white balance: the Supe
 - **The change:** each record's group count `1 → 0` (`0x60372e8c`, `0x60372ec8`, `0x60372edc`): 3 bytes, no code. With no groups the rule never matches; every other record is unchanged.
 - **Verified:** [`cc_profiles/verify_wb_cc_rule.mjs`](../cc_profiles/verify_wb_cc_rule.mjs) runs the camera's own rule engine on the firmware bytes (stock: non-Auto WB refused in Color Creator only; patched: allowed); om-emu's player showed the WB cell opening in Color Creator; after boot the rule lookup reads these records in place (checked in om-emu), so a RAM test of the 512-B sector worked live; then flashed. Full trace: [`notes/39`](../notes/39-wb-colorcreator-trace.md).
 
+### UP opens the Color Creator wheel (L6k)
+In stock firmware the Color Creator wheel opens only from a button whose Multifunction choice is Color Creator (Fn2 by default). L6k adds UP: in the Super Control Panel's Picture Mode bar, with Color Creator highlighted, UP opens the wheel, and the bar's label shows the UP-key icon ("Color Creator ▲", or "<look name> ▲" with `LOOKS.BIN`).
+
+- **How Fn2 does it:** two tasks. The GUI task fills the direct-select request (`0x60ba071a`, function code `0x2e`) and sends `EVT_START_DIRECT_SELECT` (`0x9713`); the menu task's handler for that event returns the next state, `0x0201` (DIRECT_PREPARE), whose enter hook finds the request and opens Screen 129 (state `0x0202`).
+- **Why UP did nothing:** in the bar (state `0x0407`) neither half is wired: UP has no GUI handler, and the bar's `0x9713` handler is `return 0`.
+- **The change:** `up_gui` ([`cc_profiles/l6k_up.S`](../cc_profiles/l6k_up.S), 85 B at `0x60644880`) is installed as UP's GUI handler and does Fn2's GUI half when the bar is Picture Mode's and Color Creator is chosen; the bar's `0x9713` slot points at the live view's handler. `hint_hook` ([`cc_profiles/l6k_hint.S`](../cc_profiles/l6k_hint.S), 228 B at `0x60644900`) appends the inline icon token `@A067@` to string 1270 in that bar. Both stubs sit in the `imgbuff` debug-shell help text, ended early with a NUL. Stores go only to the LOOKS heap (`P+7072`).
+- **Verified:** om-emu (the full dispatch sequence, the label), then a RAM test of the four sectors on the camera (wheel opens, both dials work, label shows ▲), then the built image in om-emu. Full trace: [`notes/42`](../notes/42-key-press-path.md).
+
 ### Freed Code Space: Debug-Shell Help Strings
 
 The five free tails above are full, and the flash ladder showed two hard rules for anything flashed (see [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md)):
@@ -285,6 +298,8 @@ A button press passes through five table-driven stages in three tasks before a s
 | 19 | `0x60c198ab` | `fw_val`: the Firmware view's Body value call; appends `" CC"` (`Body 4.1 CC`) |
 | 20 | `hls_exit` (`0x603f8158`) → `0x6064a5d8` | `shot_try` (L6h): a key press on a button set to the new Button Function **Screenshot** (`0x3d1`) writes `SHOTnnnn.BMP` (720 × 480, 24-bit) of the screen: live view (or the menu background), the colour-wheel ring overlay and the three OSD planes, read from the buffers the display driver is showing. Every other event goes on to `ap_post`. Menu entries: the setting value lists, the picker's name/help tables and the 11 button rows point at extended copies ([notes/27](../notes/27-button-function-screenshot.md)) |
 | 21 | `0x60bb43dc` → `0x60d94af0` | `hud_hook` (L6i): the GUI event filter call; after the stock filter, on Panel 10's live-view tick (`0xf001`) and once `LOOKS.BIN` has loaded, draws the focus distance bar: 12 widgets added to Panel 10 (one image item whose 400 × 12 bitmap is built in a `scheap_phyalloc` buffer, the ∞-over-m mark and two decimal points, eight clock-style digit labels), log scale 0.25–30 m, depth of field from focal length and aperture (c = 0.015 mm) ([notes/29](../notes/29-hud-focus-dof.md) §13) |
+| 22 | `0x60bc57e0` → `0x60644900` | `hint_hook` (L6k): in front of 9c; string 1270 in the Picture Mode bar (state `0x0407`) gets `" @A067@"` (the UP-key icon) appended; everything else goes on to `0x605f6440` |
+| 23 | GUI key table word `0x60dcd018` → `0x60644880` | `up_gui` (L6k): UP in the Picture Mode bar with Color Creator chosen does Fn2's GUI half (direct-select request + `0x9713`); with the bar's `0x9713` menu slot `0x60f80760` → `0x60c60b4a` this opens the wheel |
 
 Not a hook: **L6j** changes data only, the group count of three setting-restriction records (`0x60372e8c`, `0x60372ec8`, `0x60372edc`: WB, A-B, G-M in Color Creator), read by the stock rule engine `0x602a2a77`.
 
@@ -350,6 +365,11 @@ python -I cc_profiles/make_patch.py --step L6i1
 # camera's restriction engine on stock vs patched bytes:
 python -I cc_profiles/make_wb_unlock.py --build build/L6j --ram-slices
 node cc_profiles/verify_wb_cc_rule.mjs
+
+# L6k (UP opens the Color Creator wheel, UP hint) on top of the L6j recipe: assembles
+# cc_profiles/l6k_up.S and l6k_hint.S (checked against the RAM-tested bytes), writes patch/L6k.json,
+# and optionally the image, the update file and the four sector slices (UPU/TBU/MSU/GSU.BIN):
+python -I cc_profiles/make_l6k.py --build build/L6k --ram-slices
 
 # Stage zero-flash RAM-only SD test files (PARAMDT/, E118MOD/LOOKS.BIN, 512-B slices),
 # or only the blocks that differ between two ladder steps:
@@ -420,6 +440,7 @@ Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profile
 | L6i | focus distance bar with depth of field (hook 21) | **PASS** — RAM tests of each build (14 in all, the last of this exact image), then flashed 2026-12-08: bar, labels and depth of field on the LCD and in the EVF, following focus, zoom and aperture |
 | L6i1 | distance bar labels 0.5 1 2.5 5 10 30 and ∞ over "m" (same code and scale; data in two more help texts) | **PASS** — RAM test 15 of the exact image, then flashed 2026-12-09: labels evenly spaced, the unit under ∞, clear of the EVF icons |
 | L6j | white balance unlocked in Color Creator: three setting-restriction records, data only (no code) | **PASS** — emulator (the camera's own rule engine, stock vs patched), RAM test of the sector, then flashed 2026-12-12: WB presets, A-B / G-M fine-tune and the chosen WB in photos, in Color Creator with looks |
+| L6k | UP on the Picture Mode bar opens the Color Creator wheel; the label shows the UP icon (hooks 22, 23) | RAM test of the four sectors on the camera 2026-12-13: **PASS**; built image checked in om-emu and by the camera's updater. **Not yet flashed** |
 | L7 | plugin layer | parked (no visible feature yet; its code would also need to move out of the unloaded gap) |
 
 The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BIN` loads. Since L6e the first half-press in Color Creator makes the same call stock makes on a Picture Mode change, so grain / bloom get their 196 MB pool with no extra step (notes/24). Powering on in another mode and switching to Color Creator later uses the stock switch. Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).

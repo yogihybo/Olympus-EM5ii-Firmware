@@ -429,3 +429,81 @@ Phase 1 output is two one-liners: `(launcher, contract, preconditions)` and
 - Never route through the `"GUI App picmode"` dispatcher (`0x60bd9b00`) — §12.1 measured: it
   never fires from the SCP.
 - Never place code in 0xFF gaps/slots/tails; never `--no-verify`; one flash step, one feature.
+
+---
+
+## 16. Measured: the stock wheel launcher — W2 contract (2026-12-12, om-emu session on port 51741, L6i1 build `9d662312c8a82eb6`)
+
+**Status:** measured, probes with caller-stack capture; `exp` control = Fn2 (`EV_PRESS_*_CUSTOM2_KEY`, 0x1209/0x1209').
+**Assignment step (user-measured):** hold Fn2 → one CW notch of the main dial → one more CW notch → release. Fn2 then opens Screen 129 (the CC wheel) on a short press. State during the gesture: `0x0108 SS_COMMON/ID_ST_CA_REQ_DISP` while held, `0x0202 SS_REC/ID_ST_SETVAL` panel 190 while dialing (writes `[437,0,n,0]` per notch).
+
+### 16.1 The short press that opens the wheel
+
+`key exp down` + `up` (seq 299–300) → `0x0202 SS_REC/ID_ST_SETVAL` **panels [129]**, writes `[[681,0,0,0],[684,0,0,0],[111,0,21,0]]`.
+All three probes fired, first hit of the session on the builder:
+
+| probe (runtime) | role | entry regs | caller (`lar`) | stack from sp (first words) |
+|---|---|---|---|---|
+| `0x60c77393` | Screen-129 builder | `d0=0x10`, `d1=0x60c99b73`, `d2=0x7d` | `0x60c761c7` | `0x60c619cf`, `0x02`, `0x6124319c`, `0x612431a4`, `0x61243194`, `0x13a8`, `0`, `0x60773062`, … `0x60c61c9a`, `0x13a8`, `0x1b` |
+| `0x60c77482` | hook 9b method (slot 2) | `d0=0x60c77482`, `d1=0x8`, `d2=0x2` | `0x60c76214` | `0x60c773cb` (= builder +0x38), `0x6124e2c0`, `0x61243198`, `0x61243190`×2, `0x7d`, `0x60c619cf`, … |
+| `0x60ced92c` | `obs-showpanel` (pass hook) | **`d0=0x81` (129), `d1=1`**, `d2=0` | `0x602afd4b` | `0x607040ec`, `0`, `0x60bb61e7`, `0x619bf8ac`×2, `0x60bb59be`, `0x60bb5c68` |
+
+### 16.2 What this confirms / opens
+
+- **W1's fresh-open side effect is real at runtime:** `0x60ced92c(129, 1)` fired exactly as the
+  static trace predicted, `d0=0x81` = Screen 129. The builder's call order
+  (builder → hook 9b method at +0x38 → … → `obs-showpanel(129,1)`) is now measured.
+- **The builder is entered with `d0=0x10`, `d2=0x7d`** (125), `d1` a code pointer `0x60c99b73`
+  (notation `0x50c98b53`), not with the screen id — the id reaches `obs-showpanel` later.
+- Caller chain (runtime): builder called from a site near `0x60c619cc` (frame word
+  `0x60c619cf`); that caller called from near `0x6077305e` (word `0x60773062`); deeper words
+  include `0x60c61c9a` and constants `0x13a8` (5032), `0x83`, `0x1b`, `0x7d`.
+- §15.7's "never re-open Screen 129 by address" is now enforceable: the stub must reproduce the
+  whole chain — caller frame near `0x60c619cc` → builder entry `(0x10, 0x60c99b73, 0x7d)`.
+- `0x60bb5a4c` (panel-layout helper, hooked-count noise in this run) is called in a repeating
+  loop from `0x60c7764c/61/76` **without** the builder entry firing — that region's code runs
+  from another entry; ignore it as a wheel-open signal. Only `0x60c77393`'s own entry is the
+  signal.
+
+### 16.3 Session notes (reproduction)
+
+- Launch: `OM_EMU_CARD=scratch/lab_card.omsd node om-emu/emu/bin/play.mjs --model E118 --main
+  cc_profiles/build/ladder/L6i1/block0.decoded.bin --start shooting --no-browser --debug-api --port 51741`
+- API auth: `x-token` header (the `?t=` query only works for `GET /api/frame`).
+- Probe: `POST /api/debug {"op":"probe","pcs":["0x60c77393",…],"stack":[["0x60c77393",16],…]}`
+  — bare 0x60… addresses are taken as runtime; hits report pc in notation (−`0x10021020`)
+  but stack words and `lar` are raw runtime words.
+- Do **not** probe `0x47001d90` (`memset` HLE hook): it fired 40k+ hits on idle traffic and
+  dropped 41k log entries.
+- Dial ids on `/api/input`: `main` / `sub` with `detents` (signed); `exp` is the Fn2 key.
+- The assignment gesture (§16 header) must be done once per session before the short press
+  opens the wheel (nvram not kept on E118: S-SETSAVE).
+
+---
+
+## 17. Measured: B1 attempt — UP in the item bar is a no-op; cursor-move correction (2026-12-12, session 51742, L6i1 build)
+
+**Status:** measured, live probes (`0x60c750b8`, `0x60c75d5b`, `0x60c75fb9`, `0x60c757f0`,
+`0x60c77393`, `0x60c77482`, `0x60ced92c`, stack capture). Nothing built, nothing flashed.
+
+- **UP ×2 inside the item's FUNC_DIRECT page (`0x0407`, panel 190) is a full no-op**: both key
+  events logged (seq 20–23), `engine_commands: 0`, no panels, no state change, and **zero hits
+  on all seven probes** — the UP never reaches the SCP move path (`0x60c750b8`) or the state
+  helper. §13's "UP on the bar" trigger is therefore *not* an up-arrow key event inside the
+  opened page; the open-bar page swallows/ignores it. B1's premise needs revisiting: the
+  up-link that §14.3 modelled is a **cursor move on the SCP grid** (`prop170 != 22`), which
+  only exists while the grid (`0x0403`) is up — not after OK opens the item page.
+- **The item bar is a property page, not the CC look bar**: the walk landed OK on item 5
+  (value 39) — `obs-showpanel(27,1)`-style generic property SET path (§14.3 "other 30 values"),
+  panel 190. The CC look bar (§12.5) only opens from item 4 (value 9) via the picmode handler
+  branch.
+- **Correction to §14.2**: the observed move edges do not match the right-ring 0→4→5→13→0 as
+  a fixed per-cell map. Live edges: `right: 13→0, 0→4, 4→5, 5→12, 12→8`; `left: 8→7, 7→2,
+  2→20`. In particular `right(5)=12` (not 13) and the left chain is not the inverse of the
+  observed right edges. The grid move map is position/state dependent (§14.5's irregular
+  topology + the state0 triples); cursor walks must be probe-driven, never precomputed —
+  `scratch/bfs_cursor.py` (untracked) is the adaptive driver: press, read the state-helper
+  hit `(d0=index, d1=value)`, BFS on observed edges. First run of it: after three lefts the
+  cursor was at item 20 and one more right produced **no state hit at all** — a possible
+  §14.7-adjacent wedge onset or a move into a non-SCP context; not chased further this
+  session (server kept for continued B1 work).

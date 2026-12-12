@@ -97,9 +97,17 @@ The menu task's loop at `0x60bb4388`… handles one message at a time:
 
 ## 4. Keymap dispatch for the current GUI state
 
-Each GUI state has a keymap object; **`*0x615e9970`** is the current one. `0x60bc5dd5` looks the message
-id up (`0x60bc5f13`; not found = `0xffff`), maps the hit to a handler index and calls the handler
-(`calls` at `0x60bc5e5c`). Its status:
+**`*0x615e9970`** is the menu task's **state machine**. Its first two bytes are the GUI state that om-emu
+reports (big-endian: parent `SS_*`, child `ID_ST_*`); the GUI task reads the same bytes. `0x60bc5dd5`
+looks the message id up in the current state's keymap (`0x60bc5f13`; not found = `0xffff`), maps the hit
+to a handler index and calls the handler (`calls` at `0x60bc5e5c`) with (a0, d0 = message, a1, d1).
+
+**The handler's return value is the next state** (`parent << 8 | child`; 0 = stay). On a change the
+dispatcher calls the old state's exit hook (`0x60bc5ea7`, table +24), writes the two state bytes
+(`0x60bc5eb2` / `0x60bc5ebc`), and calls the new state's enter hook (`0x60bc5ee8`, table +20). Every GUI
+state change goes through here; a write-watch on the state bytes finds only these two stores.
+
+Its status:
 
 | Status | Meaning |
 |---|---|
@@ -192,30 +200,57 @@ dial two notches). The wheel opens on the **release**.
      (6 → **`0x2e`**, Color Creator). 23 and 84 take their own paths.
    - otherwise **`0x60ba071a(d0 = function code, a0, a1)`**, then `0x60b93fc7(7, a0, a1)` only if
      `(96,a1) == 1` (it isn't in the trace: `0x5800`).
-4. The GUI enters the direct-select state. The per-state start table `0x60de19b8` makes it send
-   **`0x9713 EVT_START_DIRECT_SELECT`** to the menu task (`0x60bacf69`).
-5. Menu task: that handler (`0x60c60b4a`) reads 437 again (d2 = 6) and posts **`0xa309 EVT_DIRECT`** to
-   itself (`0x60ccd96e`, via `0x60ced764`).
-6. EVT_DIRECT's handler → `0x60c61c24(0x12, 0x13a8)` → `0x60c618dd` → the Screen-129 builder `0x60c77393`
-   → `showpanel(129, 1)` (notes/41 §16). The GUI ends in `0x0202 SS_REC/ID_ST_SETVAL`, panel 129, writes
-   `[681,0,0,0] [684,0,0,0] [111,0,21,0]`.
+   `0x60ba071a` fills the **direct-select request** (writes 681 and 684) and sends
+   **`0x9713 EVT_START_DIRECT_SELECT`** to the menu task (via `0x60bacf69`, table `0x60de19b8`).
+4. Menu task, live view: `0x9713`'s handler **`0x60c60b4a` is only `return 0x0201`**
+   (`SS_REC/ID_ST_DIRECT_PREPARE`).
+5. `0x0201`'s **enter hook `0x60ccd78b`** loads the request (`0x61a6bea8`, through the GUI object's
+   method +36) and looks the function up (`0x615f7730`, from setting 437). Found: it posts
+   **`0xa309 EVT_DIRECT`** (`0x60ccd96e`). Not found (`0x615f7730 == 2000`): it posts
+   **`0x9626 EVT_REQ_DISP_BLACK_SCREEN`** (`0x60ccd981`), and its handler takes the machine to
+   `0x0104 SS_COMMON/ID_ST_BLACK_SCREEN`, which nothing leaves.
+6. EVT_DIRECT's handler `0x60ccd6f6` → `0x60c61c24(0x12, 0x13a8)` → `0x60c618dd` → the Screen-129 builder
+   `0x60c77393` → `showpanel(129, 1)` (notes/41 §16), and returns **`0x0202 SS_REC/ID_ST_SETVAL`**. Panel
+   129, writes `[681,0,0,0] [684,0,0,0] [111,0,21,0]`.
 
 In the bar, `0x0100002e`/`0x0100002f` map to a different handler (`0x60b8fa1d`, menu table entries
 27–29), which is why Fn2 does nothing there.
 
-**Caveat for the stub:** the menu side (step 5) picks the function from setting 437, not from the code
-passed in step 3. With 437 ≠ Color Creator, UP would open whatever the Multifunction choice is. Not yet tested.
+**Caveat:** step 5 picks the function from setting 437, not from the code passed in step 3. With 437 ≠
+Color Creator, the same path would open whatever the Multifunction choice is.
 
-### The L6k stub (emulator and camera RAM test)
+### The L6k hook (v4): both halves, as Fn2 does them
 
-`build/l6k-emu/up_wheel.S` (85 B at `0x60644800`, over the unused `"** imgbuff mode **"` help text) is
-installed as UP's handler (option D). If `*(u16 BE *)*0x615e9970 == 0x0407` (the GUI state om-emu
-reads), setting 262 == `0x6f` and setting `0x6f` == 21 (both through `0x60b923f1`), it calls
-`0x60ba071a(0x2e)`, then `0x60b93fc7(7)` under the same `(96,a1)` test.
+In the picture-mode bar (state `0x0407`) neither half of steps 3–4 is wired: UP has no GUI handler,
+and the bar's handler for `0x9713` is **`0x60cb81fc` = `return 0`** (slot **`0x60f80760`**, referenced
+only there). v4 makes two data edits and adds one GUI stub:
 
-**om-emu result (2026-12-13):** UP on the bar passed the gate and made the first call (as Fn2 does),
-then the GUI went to `0x0104 ID_ST_BLACK_SCREEN` and stopped taking keys. om-emu doesn't render the
-Color Creator wheel, so the camera RAM test decides.
+| Edit | Where | Stock → v4 |
+|---|---|---|
+| GUI half | UP's GUI handler word, `0x60dccfcc` entry 4: **`0x60dcd018`** | 0 → `0x60644880` (`up_gui`, 85 B over the unused `"** imgbuff mode **"` help text) |
+| Menu half | The bar's `0x9713` slot **`0x60f80760`** | `0x60cb81fc` (`return 0`) → **`0x60c60b4a`** (`return 0x0201`, the live view's own handler) |
+
+`up_gui` (`build/l6k-emu/up_gui.S`): if the state is `0x0407`, setting 262 == `0x6f` and setting `0x6f` ==
+21 (settings through `0x60b923f1`), it makes Fn2's GUI call `0x60ba071a(0x2e)` (and `0x60b93fc7(7)` under
+the same `(96,a1)` test, not taken). UP still goes on to the menu as stock (next 8).
+
+**om-emu result (2026-12-13):** UP on the bar goes `0x0407` → `0x0201` → `0x0202 SETVAL`, panel 129,
+writes `[681] [684] [111,0,21]`: the same dispatch sequence as Fn2 (`0x9713` → `0x60c60b4a` → enter hook
+→ `0xa309` → `0x60ccd6f6`). OK leaves to the live view; the SCP and UP in its grid still work.
+
+**Camera RAM test (2026-12-13, L6j firmware + the three v4 sectors over U_SHELL):** UP on the Color
+Creator bar opens the wheel, and both dials adjust it. Files: `build/l6k-emu/make_slices.py`
+(UPU/MSU/TBU.BIN, loaded in that order at `0xa0644800`, `0xa0f80600`, `0xa0dcd000`).
+
+**What failed first, and why** (each locked the camera's controls in a RAM test):
+- v1/v2, GUI half only: the request was filled and `0x9713` sent, but the bar's handler returned 0, so the
+  machine stayed in `0x0407` with a direct-select pending.
+- v3, menu half only (UP's menu handler `0x60f8071c` returning `0x0201`): the state moved, but with no
+  request the enter hook posted EVT_REQ_DISP_BLACK_SCREEN → `0x0104`.
+
+The WB bar showed the way: OK on the WB item goes to its own state `0x0408 ID_ST_MENU_FUNC_DIRECT_WB_REV`
+(panel 234), and a write-watch on the state bytes found the menu task's dispatcher writing every
+change.
 
 ## 7. Reproducing
 

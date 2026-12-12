@@ -103,8 +103,9 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
   balance and fine-tune it as in other modes, and the look renders over it. Your setting is kept when you switch
   in and out of Color Creator ([how](docs/TECHNICAL.md#white-balance-in-color-creator-l6j)).
 - **UP opens the wheel from the Super Control Panel:** on stock firmware the Color Creator wheel only opens from
-  `Fn2`. Here, in the Super Control Panel's Picture Mode bar, press **UP** on Color Creator to go straight to the
-  wheel; a yellow-green ▲ above the Color Creator icon is the reminder ([how](docs/TECHNICAL.md#up-opens-the-color-creator-wheel-l6k)).
+  `Fn2` when it is assigned to Multi Function: hold `Fn2` and turn a dial to Color Creator mode.
+  That's an awkward sequence, and it ties up the button if you'd rather assign it to another function. Here, in the
+  Super Control Panel's Picture Mode bar, press **UP** on Color Creator to go straight to the wheel; a yellow-green ▲ above the Color Creator icon is the reminder ([how](docs/TECHNICAL.md#up-opens-the-color-creator-wheel-l6k)).
   On the wheel, **MENU** quits and keeps Color Creator (stock firmware switched to Natural here), and the
   "Quit [MENU]" hint stays next to the look name.
 

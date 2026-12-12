@@ -328,6 +328,7 @@ widgets in the strip panel, just under the bar's top line (y 412..421) and above
   Natural (SHOT0099: "Quit [MENU] 01: Velvia"; SHOT0098: slot 0). The dumps matched the slices.
   Stubs sha256 `84302633cca044f5…` (pinned in `make_l6m.py`); update `5a3a5e2d1a9e12fa…`,
   accepted by the camera's updater in om-emu (`0x0000`; 1-bit flip `0x3211`).
+- **Flashed 2026-12-13: PASS.**
 
 ## 7. Reproducing
 

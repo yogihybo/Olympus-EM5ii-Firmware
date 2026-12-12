@@ -105,6 +105,15 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
 - **UP opens the wheel from the Super Control Panel:** on stock firmware the Color Creator wheel only opens from
   `Fn2`. Here, in the Super Control Panel's Picture Mode bar, press **UP** on Color Creator to go straight to the
   wheel; a yellow-green ▲ above the Color Creator icon is the reminder ([how](docs/TECHNICAL.md#up-opens-the-color-creator-wheel-l6k)).
+  On the wheel, **MENU** quits and keeps Color Creator (stock firmware switched to Natural here), and the
+  "Quit [MENU]" hint stays next to the look name.
+
+  <p align="center">
+    <img src="docs/img/up_arrow_picture_mode_bar.webp" width="480"
+         alt="E-M5 Mark II Super Control Panel Picture Mode bar: the label reads Velvia and a yellow-green up arrow sits above the highlighted Color Creator icon, between the Underwater and Art 1 icons">
+    <br>
+    <sub>In the Picture Mode bar, the ▲ above Color Creator: press UP to open the wheel.</sub>
+  </p>
 - **Nothing else changes:** all stock Picture Modes and Art Filters are untouched. *Setup › Firmware* shows
   **Body 4.1 CC** so you can tell the camera runs this firmware.
 

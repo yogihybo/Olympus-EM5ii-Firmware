@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-04  
 **Repo commit baseline:** `1723a85` (`yogihybo/Olympus-EM5ii-Firmware`, `main`)  
-**Upstream Control Panel PR:** https://github.com/cakelesscoder/caduceus-ep7/pull/74  
+**Upstream Control Panel PR:** https://github.com/cakelesscoder/caduceus-ep7/pull/74 (merged 2026-12-11)  
 **Hardware status:** Full Caduceus Tier 0 + Tier 1 + Tier 2 **100% live-verified on real E-M5 Mark II (`0x1180`, fw `4.1`) strictly in volatile RAM** via Wi-Fi `U_SHELL` telnet (`120/120 PASS` in `om-emu` with firmware mapped `K_ROM`). **No flashable update image has been emitted or flashed yet.**
 
 ---
@@ -107,7 +107,7 @@ Never emit a flashable image without explicit user request and `--i-understand-b
 5. **Step 5 (Full Tier 2 Caduceus Block 0 flash):** Flash the verified Tier 2 main-only container (`21,364,736 B`, SHA-256 `af69d359...`), verify cold-boot auto-activation of `0xa1c2baec = 1` + `E118MOD/LOOKS.BIN` + all Tier 2 FX with zero `U_SHELL` involvement.
 
 ### Track D — Follow-Ups After Permanent Flash Works
-- Update PR [`cakelesscoder/caduceus-ep7#74`](https://github.com/cakelesscoder/caduceus-ep7/pull/74) / `docs/BODIES.md` once permanent SD flashing is verified on hardware.
+- ~~Update PR [`cakelesscoder/caduceus-ep7#74`](https://github.com/cakelesscoder/caduceus-ep7/pull/74) / `docs/BODIES.md` once permanent SD flashing is verified on hardware.~~ Done: the PR was updated to the flashed L6f build and merged 2026-12-11.
 - Add a clean local end-user builder script (fetches stock E-M5 II `4.1` locally and builds `DCOLYMP/E1184101.BIN`, zero Olympus binaries redistributed).
 - Optionally replace the build-time relocated PEN-F `3.1` 12-sector builder (`592 B` in `sec0`) with a clean-room MN103 implementation so users only need E-M5 II `4.1` firmware.
 

@@ -420,7 +420,7 @@ setting value lists; copied within the user's own E-M5 II file), and two copy in
 the main image, the update file and the restore file equal the camera-tested build.
 
 ### Make Your Own Looks
-1. Open the **[Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)**, choose or edit up to 29 colour looks, and export **`LOOKS.BIN`** (v3 or v4 — upstream E-M5 II target PR open at [`cakelesscoder/caduceus-ep7#74`](https://github.com/cakelesscoder/caduceus-ep7/pull/74)).
+1. Open the **[Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)**, choose or edit up to 29 colour looks, and export **`LOOKS.BIN`** (v3 or v4). The Control Panel has an **Olympus OM-D E-M5 Mark II** target in its camera chooser, which exports `E118MOD/LOOKS.BIN` (added upstream in [`cakelesscoder/caduceus-ep7#74`](https://github.com/cakelesscoder/caduceus-ep7/pull/74), merged 2026-12-11).
 2. Copy `LOOKS.BIN` to **`E118MOD/LOOKS.BIN`** on your SD card.
 3. Power on, **half-press the shutter once**, open **Color Creator** (`Fn2`, or UP on Color Creator in the Super Control Panel's Picture Mode bar), and spin Slots **1–29** (Slot **0** = stock Color Creator; **Vivid `-4`** = 10 B&W film stocks on Slots **1–10**).
 
@@ -481,7 +481,7 @@ Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profile
 The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BIN` loads. Since L6e the first half-press in Color Creator makes the same call stock makes on a Picture Mode change, so grain / bloom get their 196 MB pool with no extra step (notes/24). Powering on in another mode and switching to Color Creator later uses the stock switch. Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).
 
 ### Other Planned Work
-- **Upstream Control Panel support:** Follow [`cakelesscoder/caduceus-ep7#74`](https://github.com/cakelesscoder/caduceus-ep7/pull/74) so users can select **Olympus E-M5 Mark II** directly in the shared Caduceus Control Panel and export `E118MOD/LOOKS.BIN`.
+- **Upstream Control Panel support: done.** [`cakelesscoder/caduceus-ep7#74`](https://github.com/cakelesscoder/caduceus-ep7/pull/74) was merged 2026-12-11: the shared Caduceus Control Panel lists **Olympus OM-D E-M5 Mark II** and exports `E118MOD/LOOKS.BIN`, and upstream `docs/BODIES.md` lists the port (its row still describes build L6f).
 - **Drop PEN-F binary build dependency:** Replace the build-time relocated PEN-F 3.1 12-sector table builder (`sec0`) with a clean-room MN103 routine so local builds only require E-M5 II `4.1` stock firmware.
 - **Live-view HUD** (from [atx/fenykl](https://github.com/atx/fenykl), [`notes/25`](../notes/25-backport-candidates.md) §G, §I): readouts on the live-view info screen:
   - **Focus distance** and **depth of field:** done, as the distance bar (L6i, hook 21);

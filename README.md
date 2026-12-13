@@ -157,8 +157,9 @@ The builder only finishes if the result is byte-for-byte the build that was test
 
 ### 4. Get your looks
 
-Open the **[Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)**, pick or edit your looks and
-export **`LOOKS.BIN`**. Put it on the card as **`E118MOD/LOOKS.BIN`**. (Or put `LOOKS.BIN` next to the builder
+Open the **[Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)**, choose **Olympus OM-D E-M5
+Mark II** in its camera chooser, pick or edit your looks and export **`LOOKS.BIN`**. Put it on the card as
+**`E118MOD/LOOKS.BIN`**. (Or put `LOOKS.BIN` next to the builder
 before step 3 and it is copied for you.)
 
 ### 5. Copy to the SD card

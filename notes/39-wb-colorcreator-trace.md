@@ -231,3 +231,40 @@ First built as "L6i2"; renamed **L6j**, the next shipped step after L6i1. L6j/L6
 
 ## Flashed: PASS (2026-12-12)
 L6j update (`726799030b78fd64…`) flashed over L6i1-V0 from the dev card; user: all flashed and working. L6j is the current build; `em5ii_patch.py` now builds it, and the branch `wb-colorcreator-unlock` was merged into `main`.
+
+## L6n: WB unlocked in RAW Data Edit's Color Creator too (2026-12-13)
+Question: is RAW Data Edit's WB gated by the same check as shooting? **Same engine, its own rules.**
+Listing all 241 records shows two more Color Creator WB records, next to the shooting one, that L6j
+left alone:
+
+| record | setting | condition | map |
+|---|---|---|---|
+| `0x60372e98` | `0x1f1` (497) | prop `0x1f9` (505) == 9 (Color Creator) | the same 13 WB values → Auto |
+| `0x60372eac` | `0x1f2` (498) | prop `0x1fa` (506) == 9 | the same 13 WB values → Auto |
+
+`0x1f9` / `0x1fa` are the Picture Modes of RAW Data Edit's two saved settings sets (notes/26: their labels
+come from menu items 213 / 214; art filters are gated on them just as on `0x6f`, records `0x203` /
+`0x204`), and `0x1f1` / `0x1f2` their WB. No A-B / G-M record is gated on them. The user confirmed that
+the current look does apply in RAW Data Edit, so freeing its WB is worth having.
+
+**Edit:** group count (record +8) `0001 → 0000` at **`0x60372ea0`** and **`0x60372eb4`**, the same
+sector as L6j's three. `cc_profiles/make_l6n.py` writes `patch/L6n.json` (L6m + 2 bytes), the update
+(main sha256 `26bec008bc17b158…`, update `4e5e3440d3eb4581…`, which `em5ii_patch.py` reproduces with the
+L6n recipe) and the slices `RWU.BIN` (`5ce93928693ae93a…`) / `RWS.BIN` (L6m's sector, `89a38012adf36b8f…`,
+the same bytes as L6j's `WBU.BIN`).
+
+**om-emu:**
+- `cc_profiles/verify_rawedit_wb_rule.mjs` runs the real engine (`0x602a2a77`) on the built L6m and L6n
+  images: L6m restricts a WB preset (`0x100`) for `0x1f1` / `0x1f2` only when their Picture Mode is
+  Color Creator; L6n allows it; setting 9 stays unlocked in both. **PASS** (24/24).
+- On the booted L6n firmware (debug `call` of `0x602a2a77`, the boot-built rule hash): both sets'
+  Picture Modes read Natural (prop value 2), so each record's condition was set to 2 for the call
+  (`restore`): with the stock count 1 a preset is **restricted (`0x100`)**, with L6n's 0 it is
+  **allowed**, for both records; Auto is allowed throughout. So the live hash does use these records,
+  and L6n's byte switches them off.
+- Not run: the RAW Data Edit screen itself. The emulator's card has no RAW file to edit.
+- Updater (`verify_updater.mjs`): `0x0000`; one flipped bit `0x3211`.
+
+**Next:** RAM test on the camera (one 512-B slice, `file memload RWU.BIN a0372e00`, with
+memdumps before and after as for L6j), then a RAW Data Edit check: a settings set on Color Creator
+with a WB preset, and the edited JPEG's colour. Then flash.

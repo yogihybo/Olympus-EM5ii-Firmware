@@ -268,3 +268,10 @@ the same bytes as L6j's `WBU.BIN`).
 **Next:** RAM test on the camera (one 512-B slice, `file memload RWU.BIN a0372e00`, with
 memdumps before and after as for L6j), then a RAW Data Edit check: a settings set on Color Creator
 with a WB preset, and the edited JPEG's colour. Then flash.
+
+### L6n RAM test on the camera: PASS (2026-12-13)
+One U_SHELL batch: `file memdump RW0 a0372e00 512`, `file memload RWU.BIN a0372e00`,
+`file memdump RW1 a0372e00 512`, all `status = 0x0000`. On the PC `RW0` == `RWS.BIN` (L6m's sector,
+`89a38012…`) and `RW1` == `RWU.BIN` (`5ce93928…`), byte for byte. **User: all working**: in RAW Data
+Edit with a settings set on Color Creator, WB opens with its presets, and the edit follows the chosen WB.
+Next: flash L6n.

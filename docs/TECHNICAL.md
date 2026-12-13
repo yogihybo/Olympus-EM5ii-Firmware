@@ -61,15 +61,17 @@ natural one:
   replacing what Color Creator writes, not adding a new path through the pipeline.
 - **Its controls are already a selector.** The Color dial has 30 positions: position 0 stays stock Color
   Creator and positions 1–29 hold the 29 colour looks of a Caduceus pack, exactly. Turning Vivid to its
-  lowest step (−4) gives a second bank for the 10 B&W stocks. It has its own button (`Fn2`), a live
-  preview, an on-screen wheel (hook 9b adds the look name), and the camera already saves the position.
+  lowest step (−4) gives a second bank for the 10 B&W stocks. It has a live preview, an on-screen wheel
+  (hook 9b adds the look name), and the camera already saves the position. Stock opens the wheel only from
+  `Fn2` set to Multi Function (hold `Fn2`, turn a dial to Color Creator); since L6k, UP on Color Creator in
+  the Super Control Panel's Picture Mode bar opens it too.
 - **No new menus or screens.** A new editor would need new code in the camera's separate screen (OSD)
   firmware component, which this project never touches, and new storage for settings. Using Color Creator
   keeps every change in the main firmware and the user's choice in the camera's own settings.
 - **Nothing else is taken away.** Stock Color Creator stays at position 0, and every other picture mode
   and Art Filter is left alone.
 
-### How It Works on the Camera (`Color Creator` Dial, `Fn2`)
+### How It Works on the Camera (`Color Creator` Dial: `Fn2` or UP in the Super Control Panel)
 - **Colour Mode (`Vivid = -3..+3`, default `0`):**
   - **Slot `0`:** **100% stock Color Creator** (never lost).
   - **Slots `1..29`:** **Caduceus looks `0..28`** from `C:\E118MOD\LOOKS.BIN` — a 1:1 fit for all **29 colour film simulations** in Caduceus Standard 1.3 (`Velvia` on 1, `Astia` on 2, `Cl. Chrome` on 3, `Classic Neg` on 4, …, `Portra 400` on 10, `CineStill800` on 14, `Faux IR` on 16, `Agfa Vista` on 23, `Polaroid` on 27, `Atrophy` on 29). Custom `class == 1` mono looks placed in Slots `1..29` also render as true monochrome.
@@ -78,7 +80,8 @@ natural one:
   - Turning `Vivid` back up one click returns immediately to Colour Mode.
 - **Zero stock Picture Modes lost:** `i-Enhance`, `Vivid`, `Natural`, `Muted`, `Portrait`, `Monotone`, and all Art Filters are unchanged: the hooks act only in Color Creator (`mode == 9`) with `LOOKS.BIN` loaded, and pass through to the stock code otherwise.
 - **Live On-Screen Names & EXIF:**
-  - Color Creator wheel bottom bar displays **`"01: Velvia"` .. `"29: Atrophy"`** (or **`"BW 01: Acros"` .. `"BW 10: Cyanotype"`** on `Vivid = -4`), reverting to stock `"Quit [MENU]"` on Slot `0`.
+  - Color Creator wheel bottom bar displays the stock hint and the look: **`"Quit [MENU] 01: Velvia"` .. `"Quit [MENU] 29: Atrophy"`** (or **`"Quit [MENU] BW 01: Acros"` .. `"Quit [MENU] BW 10: Cyanotype"`** on `Vivid = -4`), and stock `"Quit [MENU]"` alone on Slot `0`. MENU quits the wheel and keeps Color Creator (L6m).
+  - Super Control Panel Picture Mode bar: a yellow-green ▲ above the highlighted Color Creator icon (L6l); UP there opens the wheel (L6k).
   - Super Control Panel (`OK`) and Picture Mode menu display the active look name.
   - Playback `INFO` (detail display) shows each Color Creator photo's own look, read from its EXIF.
   - JPEG/ORF EXIF stamps `ImageDescription` (`0x010E`) = `<name>` and `UserComment` (`0x9286`) = `Caduceus <name>`.
@@ -107,6 +110,9 @@ No executable code is loaded from the SD card in the flashed build and no instru
 | `sec2` (`file` help text) | `0x6065703f..0x60657404` | `501 / 965 B` | Screenshot menu data: Button Function row value cells copy (41 entries) |
 | `sec1` (`api init prm` text) | `0x603b9ae9..0x603b9b59` | `69 / 112 B` | Screenshot menu data: L-Fn setting value list (31 entries; must load with the setting records) |
 | `sec1` (`api dbglvl func` text) | `0x603b9bf9..0x603b9c68` | `67 / 111 B` | Screenshot menu data: button setting value list (30 entries) |
+| `sec2` (`imgbuff` text) | `0x60644880..0x606448d5` | `85 B` | UP opens the wheel (L6k): `up_gui`. The help ends after its title (NUL at `0x606447fa`); 2,663 B from `0x606447e8` |
+| `sec2` (`imgbuff` text) | `0x60644a00..0x60644e84` | `1,156 B` | UP arrow (L6l): `arrow_post`, `sh_hook`, `want`, rects, seven 88-B descriptors (copies of stock `0x60e39d90`) |
+| `sec2` (`imgbuff` text) | `0x60644ea0..0x60644eed` | `77 B` | Wheel Quit hint (L6m): `wq_name`, `wq_bw`, `"Quit @A025@ "`. `0x60644900..0x606449e4` (L6k's hint) and `0x60644eed..0x6064524f` are free again / still free |
 | `sec4` (`aud` text, `.text`) | `0x60d94af0..0x60d94ec2` | `978 / 981 B` | Distance bar (L6i, L6i1): `hud_hook`, `hud_update`, widget creation, buffers, `render` ([Live-View Focus Distance Bar](#live-view-focus-distance-bar-l6i1)) |
 | `sec4` (`movp` text, `.rodata`) | `0x60dabd78..0x60dac0f8` | `896 / 910 B` | Distance bar: widget descriptors and rects, the ∞-over-m bitmap |
 | `sec2` (`mvr ctrl` text, `.text2`) | `0x6064ac20..0x6064ad3c` | `292 / 301 B` | Distance bar: `pos_of` (log scale), `colour` (pixel), `emit` (RLE writer) |
@@ -125,8 +131,10 @@ Stock data changed in place (no free space used):
 
 | `0x60dcd018` | `0` → `0x60644880` | L6k: UP's handler word in the SCP bar's GUI key table `0x60dccfcc` (entry 4) → `up_gui` |
 | `0x60f80760` | `0x60cb81fc` → `0x60c60b4a` | L6k: the bar's `EVT_START_DIRECT_SELECT` (`0x9713`) menu slot → the live view's handler (`return 0x0201`) |
-| `0x60bc57e0` | `jmp 0x605f6440` → `jmp 0x60644900` | L6k: GetString's entry (L6g's jump) → `hint_hook`, which chains on to `0x605f6440` |
-| `0x606447fa` | `0a` → `00` | L6k: ends the `imgbuff` debug-shell help after its title; the rest holds the L6k code |
+| `0x60bc57e0` | `jmp 0x605f6440` → `jmp 0x60644900` | L6k only: GetString's entry (L6g's jump) → `hint_hook`; L6l puts L6g's jump back |
+| `0x606447fa` | `0a` → `00` | L6k: ends the `imgbuff` debug-shell help after its title; the rest holds the L6k–L6m code |
+| `0x60cd8fe9` | `call 0x60bf082c,[d2,d3,a2,a3],24` → `call 0x60644af9,…` | L6l: the strip's set-image call → `sh_hook` (shows the UP arrow), which goes on into `0x60bf082c` |
+| `0x60ccd89b` | `beq 0x60ccd8b0` → `nop nop` | L6m: the Color Creator screen always saves the current picture mode to setting 1512, so MENU no longer switches to Natural |
 
 The three L6j rows sit in sec1's rule table (`0x60372e34`, 241 records of `0x14` B), read in place by the stock rule engine `0x602a2a77`; only the low byte of each count changes ([White balance in Color Creator](#white-balance-in-color-creator-l6j)).
 
@@ -237,7 +245,7 @@ Stock E-M5 Mark II firmware forces Color Creator to Auto white balance: the Supe
 - **Verified:** [`cc_profiles/verify_wb_cc_rule.mjs`](../cc_profiles/verify_wb_cc_rule.mjs) runs the camera's own rule engine on the firmware bytes (stock: non-Auto WB refused in Color Creator only; patched: allowed); om-emu's player showed the WB cell opening in Color Creator; after boot the rule lookup reads these records in place (checked in om-emu), so a RAM test of the 512-B sector worked live; then flashed. Full trace: [`notes/39`](../notes/39-wb-colorcreator-trace.md).
 
 ### UP opens the Color Creator wheel (L6k)
-In stock firmware the Color Creator wheel opens only from a button whose Multifunction choice is Color Creator (Fn2 by default). L6k adds UP: in the Super Control Panel's Picture Mode bar, with Color Creator highlighted, UP opens the wheel, and the bar's label shows the UP-key icon ("Color Creator ▲", or "<look name> ▲" with `LOOKS.BIN`).
+In stock firmware the Color Creator wheel opens only from `Fn2` assigned to Multi Function: hold `Fn2` and turn a dial to Color Creator mode. That is awkward, and it ties up the button if the user wants it for another function. L6k adds UP: in the Super Control Panel's Picture Mode bar, with Color Creator highlighted, UP opens the wheel. L6k marked it with a white ▲ appended to the bar's label ("Color Creator ▲"); L6l replaced that with an arrow image above the icon (next section).
 
 - **How Fn2 does it:** two tasks. The GUI task fills the direct-select request (`0x60ba071a`, function code `0x2e`) and sends `EVT_START_DIRECT_SELECT` (`0x9713`); the menu task's handler for that event returns the next state, `0x0201` (DIRECT_PREPARE), whose enter hook finds the request and opens Screen 129 (state `0x0202`).
 - **Why UP did nothing:** in the bar (state `0x0407`) neither half is wired: UP has no GUI handler, and the bar's `0x9713` handler is `return 0`.

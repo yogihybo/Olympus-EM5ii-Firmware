@@ -128,7 +128,6 @@ Stock data changed in place (no free space used):
 | `0x60372e8c` | `01 00` → `00 00` | L6j: group count of restriction record `0x60372e84` (WB, setting 9) |
 | `0x60372ec8` | `01 00` → `00 00` | L6j: group count of record `0x60372ec0` (WB fine-tune A-B, setting `0x5b`) |
 | `0x60372edc` | `01 00` → `00 00` | L6j: group count of record `0x60372ed4` (WB fine-tune G-M, setting `0x85`) |
-
 | `0x60dcd018` | `0` → `0x60644880` | L6k: UP's handler word in the SCP bar's GUI key table `0x60dccfcc` (entry 4) → `up_gui` |
 | `0x60f80760` | `0x60cb81fc` → `0x60c60b4a` | L6k: the bar's `EVT_START_DIRECT_SELECT` (`0x9713`) menu slot → the live view's handler (`return 0x0201`) |
 | `0x60bc57e0` | `jmp 0x605f6440` → `jmp 0x60644900` | L6k only: GetString's entry (L6g's jump) → `hint_hook`; L6l puts L6g's jump back |

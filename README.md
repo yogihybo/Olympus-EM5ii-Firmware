@@ -101,7 +101,9 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
   balance and locks the WB setting and its A-B / G-M fine-tune, because stock Color Creator tints the picture by
   shifting the white balance. The looks don't use that tint, so this firmware lifts the lock: set any white
   balance and fine-tune it as in other modes, and the look renders over it. Your setting is kept when you switch
-  in and out of Color Creator ([how](docs/TECHNICAL.md#white-balance-in-color-creator-l6j)).
+  in and out of Color Creator. **RAW Data Edit** in playback had the same lock on its Color Creator settings; that
+  is lifted too, so you can re-develop a RAW with a look and a different white balance
+  ([how](docs/TECHNICAL.md#white-balance-in-color-creator-l6j-l6n)).
 - **UP opens the wheel from the Super Control Panel:** on stock firmware the Color Creator wheel only opens from
   `Fn2` when it is assigned to Multi Function: hold `Fn2` and turn a dial to Color Creator mode.
   That's an awkward sequence, and it ties up the button if you'd rather assign it to another function. Here, in the

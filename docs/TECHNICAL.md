@@ -128,6 +128,8 @@ Stock data changed in place (no free space used):
 | `0x60372e8c` | `01 00` → `00 00` | L6j: group count of restriction record `0x60372e84` (WB, setting 9) |
 | `0x60372ec8` | `01 00` → `00 00` | L6j: group count of record `0x60372ec0` (WB fine-tune A-B, setting `0x5b`) |
 | `0x60372edc` | `01 00` → `00 00` | L6j: group count of record `0x60372ed4` (WB fine-tune G-M, setting `0x85`) |
+| `0x60372ea0` | `01 00` → `00 00` | L6n: group count of record `0x60372e98` (RAW Data Edit set 1 WB, setting `0x1f1`) |
+| `0x60372eb4` | `01 00` → `00 00` | L6n: group count of record `0x60372eac` (RAW Data Edit set 2 WB, setting `0x1f2`) |
 | `0x60dcd018` | `0` → `0x60644880` | L6k: UP's handler word in the SCP bar's GUI key table `0x60dccfcc` (entry 4) → `up_gui` |
 | `0x60f80760` | `0x60cb81fc` → `0x60c60b4a` | L6k: the bar's `EVT_START_DIRECT_SELECT` (`0x9713`) menu slot → the live view's handler (`return 0x0201`) |
 | `0x60bc57e0` | `jmp 0x605f6440` → `jmp 0x60644900` | L6k only: GetString's entry (L6g's jump) → `hint_hook`; L6l puts L6g's jump back |
@@ -235,13 +237,14 @@ the plugin work, [`notes/31`](../notes/31-plugin-roadmap.md)); between third sto
 (depth of field up to ≈ 1/3 stop short); the focal-length unit is confirmed only on a 20 mm prime; far focus
 distances are as coarse as the lens reports them.
 
-### White balance in Color Creator (L6j)
+### White balance in Color Creator (L6j, L6n)
 Stock E-M5 Mark II firmware forces Color Creator to Auto white balance: the Super Control Panel highlights the WB cell but OK does nothing, and the A-B / G-M fine-tune is fixed at 0. Stock Color Creator applies its hue wheel by shifting the WB R/B gains, so it wants a known Auto base. The looks strip that tint (hook 4b), so they can render over any white balance.
 
 - **Where the lock is:** every "may setting X take value V in the current state?" question goes to one table-driven restriction engine (`0x602a2a77` → evaluator `0x602a82f6`). Its rules are ROM data: 241 records of `0x14` B from `0x60372e34`, each a setting id and a list of condition groups; a group's conditions must all hold (property == value), and its value map says which values are allowed ("check") or what they are forced to ("apply"). The Art Filters' restrictions live in the same table.
 - **The lock itself:** WB (setting 9, record `0x60372e84`), A-B (`0x5b`, `0x60372ec0`) and G-M (`0x85`, `0x60372ed4`) each have one group with one condition, picture mode (`0x6f`) == Color Creator (9), mapping every value to Auto / 0.
 - **The change:** each record's group count `1 → 0` (`0x60372e8c`, `0x60372ec8`, `0x60372edc`): 3 bytes, no code. With no groups the rule never matches; every other record is unchanged.
 - **Verified:** [`cc_profiles/verify_wb_cc_rule.mjs`](../cc_profiles/verify_wb_cc_rule.mjs) runs the camera's own rule engine on the firmware bytes (stock: non-Auto WB refused in Color Creator only; patched: allowed); om-emu's player showed the WB cell opening in Color Creator; after boot the rule lookup reads these records in place (checked in om-emu), so a RAM test of the 512-B sector worked live; then flashed. Full trace: [`notes/39`](../notes/39-wb-colorcreator-trace.md).
+- **RAW Data Edit (L6n):** playback's RAW Data Edit has two saved settings sets with their own Picture Mode (properties `0x1f9`, `0x1fa`) and WB (settings `0x1f1`, `0x1f2`), and the table has a copy of the WB rule for each: records `0x60372e98` and `0x60372eac`, "Picture Mode == Color Creator → WB Auto" (no A-B / G-M copies). L6n sets both group counts to 0 (`0x60372ea0`, `0x60372eb4`; 2 bytes, the same sector as L6j's). The current look applies in RAW Data Edit, so a RAW can now be re-developed with a look and any WB. Verified by [`cc_profiles/verify_rawedit_wb_rule.mjs`](../cc_profiles/verify_rawedit_wb_rule.mjs) (the real engine on the L6m and L6n images, 24/24), the same engine on the booted L6n firmware in om-emu, a RAM test, and the flash: a WB change on a RAW saved a new JPEG with that WB.
 
 ### UP opens the Color Creator wheel (L6k)
 In stock firmware the Color Creator wheel opens only from `Fn2` assigned to Multi Function: hold `Fn2` and turn a dial to Color Creator mode. That is awkward, and it ties up the button if the user wants it for another function. L6k adds UP: in the Super Control Panel's Picture Mode bar, with Color Creator highlighted, UP opens the wheel. L6k marked it with a white ▲ appended to the bar's label ("Color Creator ▲"); L6l replaced that with an arrow image above the icon (next section).
@@ -328,7 +331,7 @@ Not a hook: **L6j** changes data only, the group count of three setting-restrict
 
 ### Verification Status
 - **Offline real-ISA MN103 emulation ([`cc_profiles/verify_om_emu.mjs`](../cc_profiles/verify_om_emu.mjs)):** **`134/134 PASS`** using `om-emu` with the entire firmware mapped `K_ROM` (read-only) against unmodified official `LOOKS.BIN` v4 (`v0.36.1`) and v3 (`v0.33a`) — covering loader frames & CRC rejections, 12-sector H/S/L, 3×3 matrices, WB shifts, all 7 base curves, split toning, tone curves, Live View idempotence, EXIF, SCP/Menu & Wheel OSD, all 10 B&W linear-RGB mono presets (`R == G == B` bit-exact), hardware grain combiners 35/36, composable Grain+Bloom/Halation/Clarity combiners 11/12, grain-aware Noise Filter, the gated pool hook in both boot and post-half-press states, and SDRAM-pool / Live View fail-safe guards. The 134 cases include the one-shot pool switch and the playback look name (L6g) (`ap_post`). `verify_stubs.mjs` and `verify_pool_hook.mjs` check the entry stubs (3,072 cases each) and the pool hook (133,128 cases per state) against stock; `verify_fwver.mjs` checks the Firmware screen value (7/7); `verify_plugin.mjs` checks the parked plugin layer (24/24).
-- **Flashed on the camera:** every feature group was then flashed one at a time and passed (flash ladder L3–L6m, section 4). The user patch rebuilds the L6m update byte for byte.
+- **Flashed on the camera:** every feature group was then flashed one at a time and passed (flash ladder L3–L6n, section 4). The user patch rebuilds the L6n update byte for byte.
 - **L6j (data only):** [`cc_profiles/verify_wb_cc_rule.mjs`](../cc_profiles/verify_wb_cc_rule.mjs) runs the camera's own restriction engine (`0x602a2a77`) in `om-emu` on the firmware bytes: stock refuses a non-Auto WB in Color Creator only, the patched image allows it (`PASS`, 8/8 cases). Then om-emu's player (WB cell opens in Color Creator), a RAM test of the 512-B sector with before/after dumps, and the flash.
 - **On-device zero-flash RAM verification (real E-M5 II 4.1):** **100% of Tier 0, Tier 1, and Tier 2 verified live on real hardware** (full log and quantitative JPEG analysis in [`notes/19-caduceus-on-device-verification.md`](../notes/19-caduceus-on-device-verification.md)) — including Wheel OSD, EXIF, B&W Mono (`R == G == B`), Grain-aware NR (`0 / -1 / -2`), Hardware Fine/Film Grain, Red Halation (`CineStill800`), Amber Bloom (`Polaroid`), Clarity (`Atrophy`), and clean Live View across all modes.
 
@@ -404,14 +407,18 @@ python -I cc_profiles/make_l6l.py --build build/L6l --ram-slices
 # patch/L6m.json, and optionally the image, the update file and the four slices (WQ, PM, WB, WN):
 python -I cc_profiles/make_l6m.py --build build/L6m --ram-slices
 
+# L6n (WB unlocked in RAW Data Edit's Color Creator: two rule-record group counts) on top of the
+# L6m recipe: writes patch/L6n.json, and optionally the image, the update file and the slice RWU:
+python -I cc_profiles/make_l6n.py --build build/L6n --ram-slices
+
 # Stage zero-flash RAM-only SD test files (PARAMDT/, E118MOD/LOOKS.BIN, 512-B slices),
 # or only the blocks that differ between two ladder steps:
 python cc_profiles/make_ram_test_files.py --looks caduceus-ep7/releases/v0.36.1/card/EP7MOD/LOOKS.BIN
 python cc_profiles/make_ram_test_files.py --delta-base cc_profiles/build/ladder/L6f/block0.decoded.bin   --delta-target cc_profiles/build/ladder/L6g/block0.decoded.bin --enable-last 0x60BD9C4D --out <dir>
 ```
 
-### The user patch (`em5ii_patch.py`, `patch/L6m.json`)
-The recipe holds only this project's bytes (379 edits, 11,183 B), seven copies of a stock 88-B image descriptor (the UP arrows), five copy instructions for the
+### The user patch (`em5ii_patch.py`, `patch/L6n.json`)
+The recipe holds only this project's bytes (381 edits, 11,187 B), seven copies of a stock 88-B image descriptor (the UP arrows), five copy instructions for the
 1,482 B of E-M5 II menu tables the screenshot build extends (picker names and help, row value cells, two
 setting value lists; copied within the user's own E-M5 II file), and two copy instructions for the
 544 B reused from PEN-F 3.1 (the 12-sector table builder, 504 B with one pointer fixed up, and the
@@ -450,7 +457,7 @@ It prints `http://127.0.0.1:PORT/?t=TOKEN` (this computer only). The E-M5 II por
 
 ## 4. Flash Ladder
 
-The features above were first verified in volatile RAM over Wi-Fi `U_SHELL`, then flashed **one feature group at a time**, following upstream Caduceus's incremental rules. L6m is the current complete build. Full record: [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md).
+The features above were first verified in volatile RAM over Wi-Fi `U_SHELL`, then flashed **one feature group at a time**, following upstream Caduceus's incremental rules. L6n is the current complete build. Full record: [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md).
 
 ### Flash Ladder (main-only SD update, `DCOLYMP/E1184100.BIN` + `OK + Power`)
 Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profiles/flash_ladder.py) before it goes near the camera: region/stock-site audit, byte equality with the RAM-tested image, container round trip, **restore file == official block 0**, the camera's **own updater validator run in om-emu** (accepts; corrupted copies rejected `0x3211` / `0x3202`), static store audit, **boot load-order audit**, and the freed-string audit. It writes an update file only with `--emit Lk --i-understand-brick-risk`.
@@ -476,6 +483,7 @@ Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profile
 | L6k | UP on the Picture Mode bar opens the Color Creator wheel; the label shows the UP icon (hooks 22, 23) | **PASS** — om-emu, RAM test of the four sectors, then flashed 2026-12-13: UP on Color Creator opens the wheel, both dials work, the label shows the look name with ▲ |
 | L6l | the UP hint as the firmware's yellow-green ▲ above the highlighted Color Creator icon (hooks 24, 25; hook 22 removed) | **PASS** — om-emu, RAM test of the seven sectors, then flashed 2026-12-13: the arrow shows above Color Creator only, UP opens the wheel |
 | L6m | MENU on the wheel keeps Color Creator (stock skip branch, 2 B); the wheel label keeps "Quit [MENU]" before the look name (hook 26) | **PASS** — om-emu, RAM test of the four sectors, then flashed 2026-12-13: label "Quit [MENU] 01: Velvia"; MENU keeps Color Creator, or returns to the earlier mode after Fn2 |
+| L6n | WB unlocked in RAW Data Edit's Color Creator (two rule records, 2 B) | **PASS** — om-emu (real engine on the images and the booted firmware), RAM test of the sector, then flashed 2026-12-13: WB changed on a RAW saved a new JPEG with that WB |
 | L7 | plugin layer | parked (no visible feature yet; its code would also need to move out of the unloaded gap) |
 
 The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BIN` loads. Since L6e the first half-press in Color Creator makes the same call stock makes on a Picture Mode change, so grain / bloom get their 196 MB pool with no extra step (notes/24). Powering on in another mode and switching to Color Creator later uses the stock switch. Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).

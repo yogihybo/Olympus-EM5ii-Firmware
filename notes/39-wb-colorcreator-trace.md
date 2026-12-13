@@ -275,3 +275,7 @@ One U_SHELL batch: `file memdump RW0 a0372e00 512`, `file memload RWU.BIN a0372e
 `89a38012…`) and `RW1` == `RWU.BIN` (`5ce93928…`), byte for byte. **User: all working**: in RAW Data
 Edit with a settings set on Color Creator, WB opens with its presets, and the edit follows the chosen WB.
 Next: flash L6n.
+
+### L6n flashed: PASS (2026-12-13)
+Update `4e5e3440d3eb4581…` flashed over L6m from the dev card. User: all working; WB changed on a RAW in
+RAW Data Edit saved a new JPEG with the revised WB. L6n is the current build; `em5ii_patch.py` builds it.

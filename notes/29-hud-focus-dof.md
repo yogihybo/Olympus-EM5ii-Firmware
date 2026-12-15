@@ -347,3 +347,4 @@ first handle is the 1 × 1 transparent image, then render's, both before any wid
 it). om-emu on the booted firmware: shown, hidden on "No lens", shown again. RAM test (five sectors: `0xa062fe00`,
 `0xa064ae00`, `0xa0d94a00` / `c00` / `e00`; `PH0U`–`PH4U`): before-dumps equal flashed L6n, after-dumps equal the
 build; user: no "P" on the first half-press, the lens gate still works. PASS. Updater 0x0000. L6n update `8920666cdbf98f5e…`.
+Flashed 2026-12-16 as L6n with the lens gate: PASS (user: flashed and working).

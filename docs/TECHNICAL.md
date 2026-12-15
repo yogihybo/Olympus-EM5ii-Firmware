@@ -204,31 +204,42 @@ the stock `CreateInstance` / `AddChild` / `OnCreate`:
 - **the bar:** one image item (class `0x8003`). Its 400 × 12 bitmap (fmt `0x03` RLE, the factory image format) is
   written by `render` into one of two buffers in an 8 KB `scheap_phyalloc` block and given to the item with
   `SetHandle` (`0x60bf0827`); alternating buffers make every change a new handle, so the GUI redraws it.
+  It is created on our own 1 × 1 transparent image (L6n): the image items' shared image list names stock image
+  1147 (the mode letter P), which the bar showed, cropped, for a moment before its first render. No stock image is
+  fully transparent, so `clear_handle` (`.rodata3`) holds a 1 × 1 record whose one RLE code is colour 0.
   Rows: track (palette 17) with black edges (16), the depth-of-field span in blue (51), and the focus box: 4 px of
   white (4) over rows 3–8 with black sides, closed by the track's edge rows (the style of the firmware's exposure
   pointer box, image 1089);
 - **∞ with "m" under it, and the two decimal points:** image items with our own static records (one 17 × 21
-  ∞-over-m image; the firmware has "m" only inside its "mm" image, ID 3525);
+  ∞-over-m image; the firmware has "m" only inside its "mm" image, ID 3525), set at creation like the bar's
+  placeholder (widget table kind 1);
 - **8 labels:** digit widgets (class `0x8013`, style `0x0e`, the clock's digits, which have no "."; 0.5 and 2.5
   are each a digit, the dot image and "5"). 2.5 replaced the crowded 2 and 3 in L6i1.
 
 If Panel 10 is rebuilt (menu, playback) the widgets are created again: the check is whether child 496 is still
-ours. **Layout:** bar x 160–560, y 398; labels at y 374. x 160–560 is 120 px in from both edges of the LCD's live
+ours. **Manual lens (L6n):** the lens record pointer `0xa1c00608` keeps the last electronic lens's record, with
+its focus distance, after a lens without contacts is fitted, so the bar kept drawing a stale scale (issue #3). The
+record is now read through the stock getter `lens_info_get(0)` (`0x6014ff1b`), which returns null unless
+`0x60147f84(0)` finds lens 0's connection word `0xa1c00364` set (the same test as `api_rec_Get_LensConnection`,
+`0x602e51f8`); null takes the existing hide path, and the bar returns when an electronic lens is fitted again.
+**Layout:** bar x 160–560, y 398; labels at y 374. x 160–560 is 120 px in from both edges of the LCD's live
 image (x 40–680); in the EVF the image is full width and the right-hand icons come in to x ≈ 575, which the
 bar's labels and ∞ clear (end at x 569).
 
-**Code space.** Seven reclaimed help texts (each keeps its short prefix): sec4 `aud` (`.text`, 978 / 981 B) and
+**Code space.** Seven reclaimed help texts (each keeps its short prefix): sec4 `aud` (`.text`, 980 / 981 B) and
 `movp` (`.rodata`: descriptors, the ∞-over-m bitmap; 896 / 910 B), sec2 `mvr ctrl` (`.text2`: scale, pixel colour,
 RLE writer; 292 / 301 B), `mvr out` (`.rodata2`: widget table; 144 / 152 B), `mdet` (`.rodata3`: label texts,
-decimal point; 92 / 125 B), `---rec write commands---` (`.rodata4`: log table, shared records, `div64_32`;
+decimal point, the bar's transparent placeholder; 124 / 125 B), `---rec write commands---` (`.rodata4`: log table, shared records, `div64_32`;
 112 / 112 B) and `sync upd osdm` (`.rodata5`: the second decimal point; 104 / 110 B). This is nearly all the space left, which is why the next features move to
 `PLUGIN.BIN` ([`notes/31`](../notes/31-plugin-roadmap.md)).
 
-**Verified.** [`verify_hud_dof.mjs`](../cc_profiles/verify_hud_dof.mjs) (om-emu, 13/13) runs `hud_hook` on the built
+**Verified.** [`verify_hud_dof.mjs`](../cc_profiles/verify_hud_dof.mjs) (om-emu, 18/18) runs `hud_hook` on the built
 image with stubbed GUI calls: state and buffer setup, widget creation, labels, no work when nothing changed,
 11 focus / lens / aperture cases with every bar bitmap decoded and compared pixel by pixel with the reference
-scale, no aperture, no lens, panel rebuilds, and P writes only in the state range. Then RAM tests over Wi-Fi
-and flash ladder steps L6i (RAM test 14, flashed 2026-12-08) and L6i1 (new labels, RAM test 15, flashed 2026-12-09),
+scale, the transparent placeholder before the first bitmap, no aperture, no lens, a manual lens (connection word 0
+with a stale record) and its return, panel rebuilds, and P writes only in the state range. Then RAM tests over Wi-Fi
+and flash ladder steps L6i (RAM test 14, flashed 2026-12-08), L6i1 (new labels, RAM test 15, flashed 2026-12-09)
+and L6n (manual-lens gate and placeholder, flashed 2026-12-16),
 each pinned to the image of its RAM test. RAM snapshots reproduce
 exactly from the formulas above.
 
@@ -407,8 +418,10 @@ python -I cc_profiles/make_l6l.py --build build/L6l --ram-slices
 # patch/L6m.json, and optionally the image, the update file and the four slices (WQ, PM, WB, WN):
 python -I cc_profiles/make_l6m.py --build build/L6m --ram-slices
 
-# L6n (WB unlocked in RAW Data Edit's Color Creator: two rule-record group counts) on top of the
-# L6m recipe: writes patch/L6n.json, and optionally the image, the update file and the slice RWU:
+# L6n (WB unlocked in RAW Data Edit's Color Creator: two rule-record group counts; the distance bar's
+# manual-lens gate and transparent placeholder, rebuilt from hud_dof.s and pinned to the tested hashes)
+# on top of the L6m recipe: writes patch/L6n.json, and optionally the image, the update file, the slice
+# RWU and the bar's changed sectors (LG0U..):
 python -I cc_profiles/make_l6n.py --build build/L6n --ram-slices
 
 # Stage zero-flash RAM-only SD test files (PARAMDT/, E118MOD/LOOKS.BIN, 512-B slices),
@@ -483,7 +496,7 @@ Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profile
 | L6k | UP on the Picture Mode bar opens the Color Creator wheel; the label shows the UP icon (hooks 22, 23) | **PASS** — om-emu, RAM test of the four sectors, then flashed 2026-12-13: UP on Color Creator opens the wheel, both dials work, the label shows the look name with ▲ |
 | L6l | the UP hint as the firmware's yellow-green ▲ above the highlighted Color Creator icon (hooks 24, 25; hook 22 removed) | **PASS** — om-emu, RAM test of the seven sectors, then flashed 2026-12-13: the arrow shows above Color Creator only, UP opens the wheel |
 | L6m | MENU on the wheel keeps Color Creator (stock skip branch, 2 B); the wheel label keeps "Quit [MENU]" before the look name (hook 26) | **PASS** — om-emu, RAM test of the four sectors, then flashed 2026-12-13: label "Quit [MENU] 01: Velvia"; MENU keeps Color Creator, or returns to the earlier mode after Fn2 |
-| L6n | WB unlocked in RAW Data Edit's Color Creator (two rule records, 2 B) | **PASS** — om-emu (real engine on the images and the booted firmware), RAM test of the sector, then flashed 2026-12-13: WB changed on a RAW saved a new JPEG with that WB |
+| L6n | WB unlocked in RAW Data Edit's Color Creator (two rule records, 2 B); then the distance bar hidden with a manual lens (lens-connection gate) and its transparent placeholder (no "P" flash) | **PASS** — om-emu (real engine on the images and the booted firmware), RAM test of the sector, then flashed 2026-12-13: WB changed on a RAW saved a new JPEG with that WB. Gate and placeholder: verify_hud_dof 18/18, om-emu lens picker on the booted firmware, RAM tests of the bar's sectors, then flashed 2026-12-16 (update `8920666cdbf98f5e…`): bar hidden with a manual lens, back with an electronic one, no "P" |
 | L7 | plugin layer | parked (no visible feature yet; its code would also need to move out of the unloaded gap) |
 
 The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BIN` loads. Since L6e the first half-press in Color Creator makes the same call stock makes on a Picture Mode change, so grain / bloom get their 196 MB pool with no extra step (notes/24). Powering on in another mode and switching to Color Creator later uses the stock switch. Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).

@@ -60,9 +60,11 @@ Sky AF, OM-Log, C4K/4K movie, zebras, AF limiter, Preset MF, Bluetooth, TIFF, te
   `AVSCA_INF_PRECAPTURE`): identical in the PEN-F, and no menu or help text in either. Shared-library remnant; low
   confidence that a working path exists.
 - **No trace at all:** Pro Capture, Live ND / digital ND, Starry Sky AF, OM-Log, C4K/4K movie, zebras, AF limiter,
-  Preset MF, Bluetooth, tethered RAW over USB.
+  Preset MF, Bluetooth.
 - **Already stock:** High Res Shot, Silent/Anti-Shock, flicker reduction, Keystone, Fisheye correction, Slate tone,
-  Time code, 4K time-lapse, Live Composite/Bulb/Time, Focus Peaking, ISO 25600.
+  Time code, 4K time-lapse, Live Composite/Bulb/Time, Focus Peaking, ISO 25600, USB tethered shooting (user,
+  2026-12-14: works via OM Control. The firmware has a PC camera-control mode, `PC_CAM_HDMI` /
+  `SUB_APPCHG_PC_CAM_HDMI`; the earlier "no trace" came from a search for a tethering name that isn't used).
 - **Compact-camera scene names** (`EXPOSE_BIRD`, `AUCTION`, `3D`, `MUSEUM`, `TIFF_S`, `MEDIA_SLOT2/3`, …) are shared
   setting-name tables, not usable features.
 

@@ -113,7 +113,7 @@ No executable code is loaded from the SD card in the flashed build and no instru
 | `sec2` (`imgbuff` text) | `0x60644880..0x606448d5` | `85 B` | UP opens the wheel (L6k): `up_gui`. The help ends after its title (NUL at `0x606447fa`); 2,663 B from `0x606447e8` |
 | `sec2` (`imgbuff` text) | `0x60644a00..0x60644e84` | `1,156 B` | UP arrow (L6l): `arrow_post`, `sh_hook`, `want`, rects, seven 88-B descriptors (copies of stock `0x60e39d90`) |
 | `sec2` (`imgbuff` text) | `0x60644ea0..0x60644eed` | `77 B` | Wheel Quit hint (L6m): `wq_name`, `wq_bw`, `"Quit @A025@ "`. `0x60644900..0x606449e4` (L6k's hint) and `0x60644eed..0x6064524f` are free again / still free |
-| `sec4` (`aud` text, `.text`) | `0x60d94af0..0x60d94ec2` | `978 / 981 B` | Distance bar (L6i, L6i1): `hud_hook`, `hud_update`, widget creation, buffers, `render` ([Live-View Focus Distance Bar](#live-view-focus-distance-bar-l6i1)) |
+| `sec4` (`aud` text, `.text`) | `0x60d94af0..0x60d94ec4` | `980 / 981 B` | Distance bar (L6i, L6i1, L6n lens gate): `hud_hook`, `hud_update`, widget creation, buffers, `render` ([Live-View Focus Distance Bar](#live-view-focus-distance-bar-l6i1)) |
 | `sec4` (`movp` text, `.rodata`) | `0x60dabd78..0x60dac0f8` | `896 / 910 B` | Distance bar: widget descriptors and rects, the ∞-over-m bitmap |
 | `sec2` (`mvr ctrl` text, `.text2`) | `0x6064ac20..0x6064ad3c` | `292 / 301 B` | Distance bar: `pos_of` (log scale), `colour` (pixel), `emit` (RLE writer) |
 | `sec2` (`mvr out` text, `.rodata2`) | `0x6064af08..0x6064af98` | `144 / 152 B` | Distance bar: widget table (12 entries) |
@@ -171,7 +171,7 @@ Control**, which turns 12 per-colour saturation values into TruePic's 12-sector 
 A distance scale on the live-view info screen (Panel 10), above the shutter speed and aperture, on the LCD and in
 the EVF: **0.5, 1, 2.5, 5, 10, 30 m and ∞ with "m" under it**, a **white focus box** at the lens's focus distance and a **blue span**
 for the depth of field. It appears on the first live-view tick after `LOOKS.BIN` loads (the first half-press) and
-hides when there is no lens data. Full record: [`notes/29`](../notes/29-hud-focus-dof.md) §12–13.
+hides when there is no lens data, including a manual lens with no electronic contacts (L6n). Full record: [`notes/29`](../notes/29-hud-focus-dof.md) §12–13.
 
 **Where it runs.** Hook 21: the GUI event filter call at `0x60bb43dc` jumps to `hud_hook` (`0x60d94af0`). It saves
 the event code, runs the stock filter, and only on Panel 10's live-view tick (`0xf001`) with the `LOOKS.BIN` pack
@@ -182,7 +182,7 @@ pointer set calls `hud_update`. Before `LOOKS.BIN` loads every event costs one p
 
 | Value | Source | Notes |
 |---|---|---|
-| Focus distance *s* | `*(*(0xa1c00608) + 0x0c)`, u32 mm; `0xffffffff` = ∞ | reported by the lens; coarse at long range (a few steps between 5 m and ∞) |
+| Focus distance *s* | `*(lens_info_get(0) + 0x0c)`, u32 mm; `0xffffffff` = ∞; `lens_info_get` (`0x6014ff1b`) returns null unless the lens connection word `0xa1c00364` is set, which hides the bar for a manual lens (L6n) | reported by the lens; coarse at long range (a few steps between 5 m and ∞) |
 | Focal length *f* | `GetEffFocalHalfMm` `0x60175c01` (`*(0xa1c13728)`, × converter factor if fitted), half-mm | a 20 mm prime reads 38 = 19.0 mm; the unit is unconfirmed on zooms |
 | Aperture *N* | property `0xA03A` (Av, Q8.8) → `AvToF256` `0x605d5d9d` = 256 · N | looks up the camera's nominal third-stop list and rounds down (f/1.7 → f/1.6) |
 

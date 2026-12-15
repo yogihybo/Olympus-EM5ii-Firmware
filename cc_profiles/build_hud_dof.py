@@ -88,6 +88,7 @@ def build():
         "--defsym", "GPanel_AddChild=0x60bb9761",
         "--defsym", "GControl_OnCreate=0x60bbb0c3",
         "--defsym", "GetEffFocalHalfMm=0x60175c01",
+        "--defsym", "LensInfoGet=0x6014ff1b",       # lens_info_get(d0 = 0): 0 unless connected
         "--defsym", "PROP_GET=0x60076bc6",
         "--defsym", "AvToF256=0x605d5d9d",
         "--defsym", "TEXT_SETTER=0x60bf4071",

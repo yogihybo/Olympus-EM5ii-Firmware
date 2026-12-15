@@ -91,7 +91,7 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
 - **Focus distance bar with depth of field:** live view shows a distance scale from 0.5 m to ∞ above the exposure
   readouts, with a white mark at the focus distance and a blue span for the depth of field, which follows the focus
   ring, the zoom and the aperture. It uses the camera's own digits and appears after the first half-press, on the
-  LCD and in the viewfinder.
+  LCD and in the viewfinder. It stays hidden with a manual lens that reports no focus data.
 
   <p align="center">
     <img src="docs/img/distance_bar.webp" width="480"

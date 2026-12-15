@@ -324,3 +324,20 @@ readout), so the "m" is our own drawing in the same style, combined with our ∞
 EVF): labels and unit as designed, clear of the EVF icons. Flashed 2026-12-09 as ladder step L6i1: PASS (user:
 perfect; with focus peaking it works very well). The equal-gap 1-2-5 design ("G") stays the plan for the plugin
 version (notes/31).
+
+**L6n lens gate (2026-12-16).** With a manual lens (no electronic contacts) the lens record at `*(0xa1c00608)` stays
+in place with stale data, so the bar kept drawing. `hud_update` now gets the record through the stock
+`lens_info_get(0)` (`0x6014ff1b`), which returns null unless `0x60147f84(0)` finds lens 0's connection word
+`0xa1c00364` non-zero; null takes the existing hide path. 2 bytes more in the `aud` cave (980 / 981 B).
+`verify_hud_dof.mjs` 17/17 (new 7b–7e: lens back, manual lens with a stale record hides, no calls while manual,
+reattach draws). om-emu on the booted firmware (E118 S-LENS now sets the word, yogihybo/om-emu
+`e118-lv-lens-focus` `4bb845f`): word 1 → bar shown, lens picker "No lens" → 0 → hidden, 25 mm F1.8 → shown.
+RAM test (sectors `0xa0d94a00` / `c00` / `e00`, `LG0U`–`LG2U`): before-dumps equal flashed L6n, after-dumps equal
+the gated build, the connection word read `01 00` with an electronic lens; user: bar shows, hides on a manual lens,
+returns on the electronic lens. PASS.
+
+**Known issue (seen 2026-12-16, present since L6i):** the first time the bar appears a cropped "P" shows for a
+moment before the blue bar. Every image widget is created with `list_one`'s stock image 1147 (the mode letter P,
+54 × 54) as its placeholder; the ∞ and dots get our handle at creation, the bar only on its first render. Fix: a
+fully transparent stock image as the placeholder (2-byte data change; candidates 451 (50 × 38) and 931 (20 × 35),
+all-transparent in the 2026-12-08 image-table dump).

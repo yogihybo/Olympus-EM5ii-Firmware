@@ -24,6 +24,7 @@ const SYMS = {
   GPanel_AddChild: 0x60bb9761, GControl_OnCreate: 0x60bbb0c3, GetEffFocalHalfMm: 0x60175c01, PROP_GET: 0x60076bc6,
   AvToF256: 0x605d5d9d, SetVisible: 0x60cd8f7c, SetText8013: 0x60bef5d0, SetHandle: 0x60bf0827, PHYALLOC: 0x60023452,
 };
+const LENS_FLAG = 0xa1c00364;                 // u16 per lens, read by 0x60147f84: 0 = no electronic lens
 const RAM_BASE = 0x61500000, RAM_SIZE = 0x01000000, P = 0xa1700000, GSCR = 0x619bf8dc, BUF = 0xa1d00000;
 const S = 7360, PANEL = 0x61a80000, H_BAR = 12;
 const results = [];
@@ -82,7 +83,8 @@ function setup(pack, opts = {}) {
   M.addRegion({ name: 'ram_c', base: RAM_BASE, size: RAM_SIZE, kind: M.K_RAM, off: ramOff });
   M.addRegion({ name: 'ram_u', base: RAM_BASE + 0x40000000, size: RAM_SIZE, kind: M.K_RAM, off: ramOff });
   for (const [name, lo, size, off] of [['sec2', 0x60620000, 0x40000, 0x2600000], ['sec2u', 0xa0620000, 0x40000, 0x2600000], ['sec2b', 0x605f0000, 0x30000, 0x2800000], ['sec4', 0x60d80000, 0x40000, 0x2640000],
-    ['sec4u', 0xa0d80000, 0x40000, 0x2640000], ['gui_vt', 0x60e00000, 0x100000, 0x2700000]]) {
+    ['sec4u', 0xa0d80000, 0x40000, 0x2640000], ['gui_vt', 0x60e00000, 0x100000, 0x2700000],
+    ['lens', 0x60140000, 0x20000, 0x2900000]]) {   // stock lens_info_get 0x6014ff1b and its flag test 0x60147f84 run for real
     const c = (lo & 0x1fffffff | 0x60000000) - BASE;
     M.addRegion({ name, base: lo, size, kind: M.K_ROM, off: M.DRAM_OFF + off });
     M.U8.set(IMG.subarray(c, c + size), M.DRAM_OFF + off);
@@ -91,6 +93,7 @@ function setup(pack, opts = {}) {
   M.st32(PACK_PTR, pack ? P : 0);
   M.st16(0x615f7be0, 10);
   M.st32(0xa1c00608, 0xa1c00640);
+  M.st16(LENS_FLAG, 1);                                           // electronic lens connected
   M.st32(0xa1c00640 + 12, opts.dist ?? 270);
   for (let i = 0; i < 8192; i += 4) M.st32(P + i, 0x20334142);   // camera: P holds old heap bytes
   mem = { snap: () => Buffer.from(M.U8.subarray(ramOff + (P - 0xa1500000), ramOff + (P - 0xa1500000) + 8192)) };
@@ -111,6 +114,7 @@ function runEvent(code, state = {}) {
   M.st32(REC, code);
   if (state.panelId !== undefined) M.st16(0x615f7be0, state.panelId);
   if (state.lensNull !== undefined) M.st32(0xa1c00608, state.lensNull ? 0 : 0xa1c00640);
+  if (state.connected !== undefined) M.st16(LENS_FLAG, state.connected ? 1 : 0);
   if (state.dist !== undefined) M.st32(0xa1c00640 + 12, state.dist);
   const panelPtr = state.panelPtr ?? PANEL;
   M.st32(panelPtr, 0x60eb5ba0);
@@ -227,7 +231,19 @@ const e6 = barErr(r6, W[0], pos(5000), pos(5000), pos(5000));
 check('6b. aperture unknown: focus mark only, no DoF span', !e6, e6);
 
 const r7 = runEvent(0xf001, { lensNull: true });
-check('7. no lens: all 12 hidden', r7.fault === null && r7.kept && W.every((w) => r7.log.visible[w] === 0));
+check('7. no lens record: all 12 hidden', r7.fault === null && r7.kept && W.every((w) => r7.log.visible[w] === 0));
+
+const r7b = runEvent(0xf001, { lensNull: false, dist: 2000, fl2: 38, av: 1194 });
+const e7b = barFor(r7b, W[0], 2000, 38, 1280);
+check('7b. electronic lens back: bar drawn and all 12 shown', r7b.fault === null && r7b.kept && !e7b && W.every((w) => r7b.log.visible[w] === 1), r7b.fault ?? e7b);
+const r7c = runEvent(0xf001, { connected: false, dist: 2000, fl2: 38, av: 1194 });
+check('7c. manual lens (connection flag 0, stale record with a distance): all 12 hidden, nothing drawn',
+  r7c.fault === null && r7c.kept && W.every((w) => r7c.log.visible[w] === 0) && !r7c.log.handles[W[0]], r7c.fault ?? '');
+const r7d = runEvent(0xf001, { connected: false, dist: 3000, fl2: 50, av: 392 });
+check('7d. manual lens, focus/zoom/aperture words change: still no calls', r7d.fault === null && r7d.kept && r7d.log.gui === 0, r7d.fault ?? '');
+const r7e = runEvent(0xf001, { connected: true, dist: 3000, fl2: 50, av: 392 });
+const e7e = barFor(r7e, W[0], 3000, 50, 435);
+check('7e. electronic lens reattached: bar drawn again, all 12 shown', r7e.fault === null && r7e.kept && !e7e && W.every((w) => r7e.log.visible[w] === 1), r7e.fault ?? e7e);
 
 const r8 = runEvent(0xf001, { lensNull: false, dist: 1450, fl2: 38, av: 1194, panelPtr: 0x61a90000 });
 const e8 = r8.log.created.length === 12 ? barFor(r8, r8.log.created[0].w, 1450, 38, 1280) : 'not created';

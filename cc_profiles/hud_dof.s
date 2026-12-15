@@ -184,8 +184,9 @@ hud_update:
 	mov	d0,(S_VIS,a2)
 
 .Lwidgets_ok:
-	mov	(0xa1c00608),a0              /* focus distance (mm), focal length (half-mm), aperture */
-	cmp	0,a0
+	clr	d0                           /* lens record, or 0 when no electronic lens is connected */
+	call	LensInfoGet,[d2],8           /* (the stock connection flag; a manual lens hides the bar) */
+	cmp	0,a0                         /* focus distance (mm), focal length (half-mm), aperture */
 	beq	.Lno_dist
 	mov	(12,a0),d0
 	mov	d0,(64,sp)

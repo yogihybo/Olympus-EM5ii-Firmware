@@ -117,7 +117,7 @@ No executable code is loaded from the SD card in the flashed build and no instru
 | `sec4` (`movp` text, `.rodata`) | `0x60dabd78..0x60dac0f8` | `896 / 910 B` | Distance bar: widget descriptors and rects, the ∞-over-m bitmap |
 | `sec2` (`mvr ctrl` text, `.text2`) | `0x6064ac20..0x6064ad3c` | `292 / 301 B` | Distance bar: `pos_of` (log scale), `colour` (pixel), `emit` (RLE writer) |
 | `sec2` (`mvr out` text, `.rodata2`) | `0x6064af08..0x6064af98` | `144 / 152 B` | Distance bar: widget table (12 entries) |
-| `sec2` (`mdet` text, `.rodata3`) | `0x6062fdf4..0x6062fe50` | `92 / 125 B` | Distance bar: label texts, decimal-point record and bitmap |
+| `sec2` (`mdet` text, `.rodata3`) | `0x6062fdf4..0x6062fe70` | `124 / 125 B` | Distance bar: label texts, decimal-point record and bitmap, the bar's 1 × 1 transparent placeholder (L6n) |
 | `sec2` (`---rec write commands---` text, `.rodata4`) | `0x6063dc20..0x6063dc90` | `112 / 112 B` | Distance bar (L6i1): log table, ∞ record, shared key / list records, `div64_32` |
 | `sec2` (`sync upd osdm` text, `.rodata5`) | `0x605f96ac..0x605f9714` | `104 / 110 B` | Distance bar (L6i1): the second decimal point's widget descriptor |
 

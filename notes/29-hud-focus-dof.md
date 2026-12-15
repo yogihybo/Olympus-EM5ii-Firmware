@@ -336,8 +336,14 @@ RAM test (sectors `0xa0d94a00` / `c00` / `e00`, `LG0U`–`LG2U`): before-dumps e
 the gated build, the connection word read `01 00` with an electronic lens; user: bar shows, hides on a manual lens,
 returns on the electronic lens. PASS.
 
-**Known issue (seen 2026-12-16, present since L6i):** the first time the bar appears a cropped "P" shows for a
-moment before the blue bar. Every image widget is created with `list_one`'s stock image 1147 (the mode letter P,
-54 × 54) as its placeholder; the ∞ and dots get our handle at creation, the bar only on its first render. Fix: a
-fully transparent stock image as the placeholder (2-byte data change; candidates 451 (50 × 38) and 931 (20 × 35),
-all-transparent in the 2026-12-08 image-table dump).
+**Fixed: "P" flash when the bar first appears (seen 2026-12-16, present since L6i).** The first time the bar
+appeared a cropped "P" showed for a moment before the blue bar. Every image widget is created with `list_one`'s stock
+image 1147 (the mode letter P, 54 × 54) as its placeholder; the ∞ and dots get our handle at creation, the bar only
+on its first render. No stock image is fully transparent (the two that looked blank in the 2026-12-08 image-table
+dump have only their headers in it), so the bar gets our own: `clear_handle` → a 1 × 1 record whose one RLE code is
+colour 0 (`.rodata3`, 30 B, now 124 / 125), and its widget table entry becomes kind 1 (static handle at creation),
+as the ∞ and dots. Data only: the `.text` is the camera-tested gate. `verify_hud_dof.mjs` 18/18 (new 3d: the bar's
+first handle is the 1 × 1 transparent image, then render's, both before any widget is shown; the old build fails
+it). om-emu on the booted firmware: shown, hidden on "No lens", shown again. RAM test (five sectors: `0xa062fe00`,
+`0xa064ae00`, `0xa0d94a00` / `c00` / `e00`; `PH0U`–`PH4U`): before-dumps equal flashed L6n, after-dumps equal the
+build; user: no "P" on the first half-press, the lens gate still works. PASS. Updater 0x0000. L6n update `8920666cdbf98f5e…`.

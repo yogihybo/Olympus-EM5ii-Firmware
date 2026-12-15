@@ -122,7 +122,7 @@ function runEvent(code, state = {}) {
   C.resetCpu(200000);
   C.R[C.SP] = SP0 | 0; C.R[C.PC] = HOOK_ENTRY | 0; C.R[A3] = REC | 0;
   C.R[D2] = 0x22334455 | 0; C.R[D3] = 0x55667788 | 0; C.R[A2] = 0x12345678 | 0;
-  const log = { created: [], texts: {}, handles: {}, visible: {}, gui: 0, alloc: 0 };
+  const log = { created: [], texts: {}, handles: {}, visible: {}, gui: 0, alloc: 0, seq: [] };
   let fault = null, steps = 0;
   while ((C.R[C.PC] >>> 0) !== RESUME) {
     const pc = C.R[C.PC] >>> 0;
@@ -147,9 +147,10 @@ function runEvent(code, state = {}) {
       log.gui++;
       const h = C.R[A1] >>> 0, rec = M.ld32(h) >>> 0, bm = M.ld32((rec + 16) >>> 0) >>> 0;
       log.handles[C.R[A0] >>> 0] = { entry: C.R[D0] & 0xff, h, rec, w: M.ld16(rec + 2), hgt: M.ld16(rec + 4), size: M.ld32(rec + 12) >>> 0, img: decodeRle(bm) };
+      log.seq.push({ op: 'handle', wid: C.R[A0] >>> 0, ...log.handles[C.R[A0] >>> 0] });
       C.R[A0] = 0; simRet(0, 0); continue;
     }
-    if (pc === SYMS.SetVisible) { log.gui++; log.visible[C.R[A0] >>> 0] = C.R[D0] >>> 0; simRet(0xe0, 16); continue; }
+    if (pc === SYMS.SetVisible) { log.gui++; log.visible[C.R[A0] >>> 0] = C.R[D0] >>> 0; log.seq.push({ op: 'vis', wid: C.R[A0] >>> 0, v: C.R[D0] >>> 0 }); simRet(0xe0, 16); continue; }
     if (pc === SYMS.PHYALLOC) { log.alloc++; log.allocSize = C.R[D0] >>> 0; C.R[A0] = BUF | 0; simRet(0, 4); continue; }
     (globalThis.TR ??= []).push(pc); if (globalThis.TR.length > 40) globalThis.TR.shift();
     try { C.step(); } catch (e) { fault = `${e?.message ?? e} at pc ${(C.R[C.PC] >>> 0).toString(16)} after ${globalThis.TR.slice(-12).map((x) => x.toString(16)).join(" ")}`; break; }
@@ -207,6 +208,14 @@ check('3b. labels 0 5 1 2 5 5 10 30 set once (0.5, 1, 2.5, 5, 10, 30); ∞-over-
   JSON.stringify(dot && { w: dot.w, h: dot.h, px: dot.px.join('') }));
 const e3 = barFor(r3, W[0], 3660, 38, 1280);
 check('3c. 3660 mm @ 19 mm f/5.0: bar bitmap 400x12 pixel-exact; all 12 shown', !e3 && W.every((w) => r3.log.visible[w] === 1) && st(72) === 4, e3);
+// the bar's first image is our 1 x 1 transparent placeholder (not stock image 1147, the mode letter P), set at
+// creation, before the render's handle and before anything is shown
+const barSeq = r3.log.seq.filter((e) => e.wid === W[0]), firstVis = r3.log.seq.findIndex((e) => e.op === 'vis');
+const ph = barSeq[0], phAt = r3.log.seq.indexOf(ph);
+check('3d. bar created on a 1x1 transparent placeholder, then render\'s handle; both before any widget is shown',
+  ph?.op === 'handle' && ph.w === 1 && ph.hgt === 1 && ph.img?.w === 1 && ph.img?.h === 1 && ph.img.px.every((c) => c === 0) &&
+  barSeq[1]?.op === 'handle' && barSeq[1].w === BW && phAt < firstVis && r3.log.seq.indexOf(barSeq[1]) < firstVis,
+  JSON.stringify(barSeq.slice(0, 2).map((e) => e.op === 'handle' ? { w: e.w, h: e.hgt, clear: e.img?.px?.every((c) => c === 0) } : e)));
 
 const r4 = runEvent(0xf001, { dist: 3660, fl2: 38, av: 1194 });
 check('4. unchanged: no calls', r4.fault === null && r4.kept && r4.log.gui === 0 && r4.log.alloc === 0);

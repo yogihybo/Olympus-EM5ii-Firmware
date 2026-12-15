@@ -694,9 +694,9 @@ rect_dot2:	RECT BAR_X0 + DOT2_X, LAB_Y + DOT_Y, DOT_W, DOT_H
 
 	.section .rodata2, "a"
 	.balign	4
-/* widgets: {descriptor, kind (0 bar, 1 static image handle, 2 digit text), argument} */
+/* widgets: {descriptor, kind (1 static image handle, 2 digit text), argument}; the bar's handle changes on each render */
 hud_items:
-	.long	desc_bar, 0, 0
+	.long	desc_bar, 1, clear_handle        /* the bar: transparent until render's handle */
 	.long	desc_inf, 1, inf_handle
 	.long	desc_dot, 1, dot_handle
 	.long	desc_dot2, 1, dot_handle
@@ -722,4 +722,12 @@ t_2:	.hword	0x32, 0
 t_5:	.hword	0x35, 0
 t_10:	.hword	0x31, 0x30, 0
 t_30:	.hword	0x33, 0x30, 0
+/* the bar's placeholder until its first render: 1 x 1, transparent (palette 0). Without it the bar showed
+ * list_one's stock image 1147 (mode letter P) for a moment when it first appeared (2026-12-16) */
+	.balign	4
+clear_handle:	.long	clear_record
+clear_record:	.hword	0x0E, 1, 1, 8
+	.long	0, 12, clear_bits + 0x40000000
+clear_bits:	.long	0x03000000                   /* h 1, w 1, fmt 0x03 */
+	.hword	0                                    /* code 0: colour 0, run 1 */
 

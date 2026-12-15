@@ -49,11 +49,14 @@ L6L_EXIT, L6L_EXIT_LEN = 0x60D94B37, 5        # hud_hook's exit jmp, sent to arr
 HUD_UPDATE = 0x60D94B3C                       # hud_update: hud_hook before it is unchanged
 GATE_AT = 0x60D94C1E                          # the lens_info_get call (2 B longer than the old load)
 GATE_TESTED = "d68b742507f419af"              # sha256 of the gated hud .text (om-emu)
+# the bar's transparent placeholder: the widget table (.rodata2) and the 1 x 1 image (.rodata3) change
+PLACEHOLDER = {"hud_ro2.bin": "f25e8174eff73897", "hud_ro3.bin": "b0fc917a65253bab"}   # sha256 prefixes (camera-tested)
 NOTES = ("L6n = L6m + WB unlocked in RAW Data Edit's Color Creator: the restriction records for the "
          "two RAW Data Edit settings sets (0x60372e98 setting 0x1f1 / prop 0x1f9, 0x60372eac setting "
          "0x1f2 / prop 0x1fa) get group count 0, as L6j did for shooting WB (notes/39). Plus the distance "
          "bar gated on the lens connection: hud_update reads the lens record through lens_info_get(0) "
-         "(0x6014ff1b, 0 when no electronic lens), so a manual lens hides the bar.")
+         "(0x6014ff1b, 0 when no electronic lens), so a manual lens hides the bar. The bar widget starts on a 1 x 1 "
+         "transparent image (.rodata3) instead of stock image 1147 (the mode letter P) until its first render.")
 sha = lambda b: hashlib.sha256(b).hexdigest()
 
 
@@ -64,32 +67,44 @@ def gate_bar(r2, old, stock, base):
     text = bytearray((d / "hud_text.bin").read_bytes())
     assert sha(text).startswith(GATE_TESTED), f"hud .text {sha(text)[:16]} is not the tested {GATE_TESTED}"
     assert len(text) <= HUD_ROOM, f"hud .text {len(text)} > {HUD_ROOM}"
+    ranges = []
     for name, at in HUD_SECTIONS.items():         # every other bar section is unchanged
         b = (d / name).read_bytes()
+        if name in PLACEHOLDER:
+            want = PLACEHOLDER[name]
+            assert want is None or sha(b).startswith(want), f"{name} {sha(b)[:16]} is not the tested {want}"
+            ranges.append((at, b))
+            continue
         assert old[at - base:at - base + len(b)] == b, f"{name} differs from {BASE_STEP}"
     x = L6L_EXIT - HUD_TEXT
     text[x:x + L6L_EXIT_LEN] = old[L6L_EXIT - base:L6L_EXIT - base + L6L_EXIT_LEN]
     lo, hi = HUD_TEXT, HUD_TEXT + HUD_ROOM
-    keep = []
+    ranges.append((lo, bytes(text) + bytes(stock[lo + len(text) - base:hi - base])))   # the whole .text cave
+    keep, runs, gate = [], [], {HUD_UPDATE - base + k for k in range(hi - HUD_UPDATE)}
     for e in r2["edits"]:
         a, n = int(e["addr"], 16), len(e["new"]) // 2
-        if lo <= a and a + n <= hi:
-            continue                              # an old bar .text edit: re-emitted below
-        assert a + n <= lo or a >= hi, f"edit {e['addr']} straddles the bar's .text"
+        inside = [(at, b) for at, b in ranges if at <= a and a + n <= at + len(b)]
+        if inside:
+            continue                              # an old edit in a rebuilt section: re-emitted below
+        for at, b in ranges:
+            assert a + n <= at or a >= at + len(b), f"edit {e['addr']} straddles the section at {at:#x}"
         keep.append(e)
-    s = stock[lo - base:lo - base + len(text)]
-    i, runs = 0, []
-    while i < len(text):                          # only bytes that differ from stock (our bytes)
-        if text[i] == s[i]:
-            i += 1
-            continue
-        j = i
-        while j < len(text) and text[j] != s[j]:
-            j += 1
-        runs.append({"addr": hex(lo + i), "new": bytes(text[i:j]).hex()})
-        i = j
+    for at, b in ranges:
+        s = stock[at - base:at - base + len(b)]
+        i = 0
+        while i < len(b):                         # only bytes that differ from stock (our bytes)
+            if b[i] == s[i]:
+                i += 1
+                continue
+            j = i
+            while j < len(b) and b[j] != s[j]:
+                j += 1
+            runs.append({"addr": hex(at + i), "new": bytes(b[i:j]).hex()})
+            i = j
+        if at != lo:
+            gate |= {at - base + k for k in range(len(b))}
     r2["edits"] = keep + runs
-    return {HUD_UPDATE - base + k for k in range(hi - HUD_UPDATE)}
+    return gate
 
 
 def main() -> int:
@@ -126,7 +141,7 @@ def main() -> int:
     changed = {i for i in range(len(img)) if img[i] != old[i]}
     wb = {rec + 8 - base for rec in RULES}
     assert wb <= changed and changed - wb <= gate, [hex(base + i) for i in sorted(changed - wb - gate)][:8]
-    assert min(changed - wb) >= HUD_UPDATE - base, "hud_hook changed"
+    assert not {i for i in changed if HUD_TEXT - base <= i < HUD_UPDATE - base}, "hud_hook changed"
     assert img[GATE_AT - base:GATE_AT - base + 8] == bytes.fromhex("00ddfcb23bff8008"), "the lens_info_get call"
     update = l6j.repack.reconstruct([l6j.repack.replace_payload(block, img)])
     assert l6j.repack.parse(update)[0].payload == img, "update file does not read back"

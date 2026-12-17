@@ -437,3 +437,43 @@ on the `premf` branch.
 
 **Open:** how to hide and restore the shooting info; the OK key's icon code and the stock bottom bar; the marker's palette index; whether route A's half-press leaves a stuck S1 state;
 and whether sub-dial and INFO should be swallowed in set mode.
+
+## 13. Step 5: hiding the shooting info, the Color Creator way (2026-12-18; om-emu E118 = X, code = D)
+
+The user wants the set mode to look like the stock Color Creator screen: the live image, the screen's own items, and
+a bottom bar. That screen (Fn2 = Multifunction on Color Creator, notes/42 §8) is GUI state `0x0202`
+SS_REC/ID_ST_SETVAL; its bottom-left label is string 1259 "Quit @A025@".
+
+**How stock hides the info: by swapping the panel.** While the Color Creator screen is open, the current panel id
+(`0x615f7be0`) is 129, not 10, and the GUI's panel pointer (GScreen + 412) holds a different object (X). The
+GUI shows one panel at a time over the live image. Making our own panel (a new screen type) would be the stock way,
+but is far more work than set mode needs.
+
+**What set mode uses: the live view's own "image only" info mode.** INFO in live view cycles setting 28
+`MODE_RECINFO` (the panel stays 10). On E118 with the stock INFO choices the values are 4 (basic) -> **3 (image
+only)** -> 19 (histogram) -> 20 (level) -> 4 (X). (The value names from the descriptor do not match E118's use;
+read them as numbers.) **Writing 28 through the GUI's settings interface switches the screen at once**:
+`0x50723fb7` (frame `[],4`) returns the interface; its vtable +4 (`0x50724f6a`, run-time `0x60745f8a`) takes
+d0 = id, a1 = value. 28 = 3 from the level view blanked all the info, and 28 = 20 brought it all back (X). The
+distance bar's items are not part of the info pattern and stay visible in every mode (notes/29's known issue,
+which here is what we need).
+
+So set mode: **on entry**, keep 28's value and write 3; **on exit** (OK, MENU, or any cancel), write the kept value
+back. Our items (title, bar, marker, readout, bottom bar) are shown only in set mode.
+
+Cautions:
+- 28 is a saved setting. If the camera powers off in set mode, it comes back in image only; one INFO press restores
+  the user's view. (I: also restore at boot if our state says set mode was on; the state is zeroed at boot, so
+  the kept value would need saving elsewhere. Not worth it for v1.)
+- If the user has switched image only off in the INFO choices (Custom Menu D), does writing 3 still work? Test on the camera.
+- The write runs in the menu task (hud_hook); the SCP's writes go through the same interface from the same
+  task (I: check on a RAM test).
+
+**The bottom bar: stock strings, with the key icons in the font.** `@A025@` is the MENU key icon and `@A026@` OK
+(D: string pairs). E118 has: 192 "Back@A025@", 194 "Cancel@A025@", 913 "Exit@A025@", 197 / 980 "Set@A026@",
+1259 "Quit @A025@". Set mode's bar: **"Exit [MENU]" (913, or "Quit [MENU]" 1259 to match Color Creator) on the left,
+"Set [OK]" (197) on the right**, through GetString (`0x60bc57e0`, d0 = id -> a0 wide string) and the text setter
+`0x60bf4071` (a0 widget, a1 string). Its dark strip can be one more RLE image item in the track colour (C_TRACK,
+black at alpha 140), as the bar's own track.
+
+**The title** "Preset MF distance" has no stock string; it is ours (ASCII through SetText8013, as the bar's labels).

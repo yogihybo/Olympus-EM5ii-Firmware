@@ -233,3 +233,40 @@ the whole drive.
 message would test nothing; the camera is the test (step 7's RAM test).
 
 Next: step 3, where the PreMF setting and the distance are kept.
+
+## 9. Step 3: where PreMF and the distance are kept (2026-12-18; D unless tagged, E118)
+
+**The store.** E118's property map (getter `0x502b5ba4`, slot lookup `0x502b5cd5`) takes ids 0..1045 through the table
+at image `0x603c612c`, `{u16 kind, u16 index}` per id; kind >> 4 names a data object, kind & 3 its width (1 u8, 2 u16,
+0 / 3 u32). Objects are created at boot by `0x500550f8` (registry banks `0xa1bf01f4`, `0xa1be81f4`; E143's
+`0x50040990`, error `0x1c005002`) from layouts `{u32 n, u32 0, n x {u16 kind, u16 count, data}}`. E118 has E143's F,
+B and E layouts (`0x600b4dbc`, `0x600a162c`, `0x600fac88`) and two large ones: `0x600fdae4` (153 entries, begins as
+E143's M `0x600e6034`) and `0x60114070` (255 entries; E143's counterpart `0x60113b6c`).
+
+**PreMF's own value is kept already.** `MODE_FOCUS_STILL` (290) is object `0xc02` (kind `0xc021`, u8, 4 entries:
+ids 25, 290, 537, 291) in layout `0x60114070`. The camera keeps its AF mode over power-off, so that layout is a saved
+one (I, from behaviour; the save path is not traced on E118). A PreMF value of 290 is saved with no new storage.
+
+**The distance has no obvious free slot.** 411 ids live in the two large layouts. None is 16 or 32 bits wide and
+unreferenced. The least referenced wide ones (immediate-load counts, a noisy measure) are unnamed ids past the name
+table: 998 (u16, 3 sites: `0x504f8b8d`, `0x507c2b0c` -> `0x506a51a5`, `0x50b307e6` beside an errlog call), 954 and
+966 (u16; both read through the getter, so in use). The lightly used u8 ids (869 `MODE_BRACKET_MF_STEP`, 885
+`MODE_FOCUS_LINKAGE`, 982 `MODE_AF_TARGET_SIZE`, ...) are referenced too.
+
+**Units.** The distance fits a u16 in the lens's own 5 mm units (what `0x50149676` sends; `0xffff` = infinity, up to
+327 m), or a u8 as a step on the distance bar's scale.
+
+**Options (the user's call):**
+1. **Patch memory only (no save).** The distance lives in our patch's RAM; after power-on it starts at a fixed default
+   (e.g. infinity) until set again. PreMF itself is still saved (290). Simplest, no risk to stock settings.
+2. **Reuse a saved stock slot.** Trace one candidate (998 first) until nothing reads it on E118, then a camera check:
+   set it, power off, read it back (U_SHELL). Saved over power-off, and Myset / Reset handle it; costs the tracing and
+   a test session, and carries the risk of a reader we missed.
+3. **Our own file on the card** (as LOOKS.BIN is read): saved, but writing a file from a patch is new ground.
+
+**Decided (the user, 2026-12-18): option 1 for the first version.** PreMF is a value of 290 (saved by the camera);
+the distance is a u16 in our patch's RAM, in the lens's 5 mm units (`0xffff` = infinity), starting at infinity after
+power-on until set. Option 2 (a saved stock slot, 998 first) stays open for a later version; nothing else depends on
+where the distance lives.
+
+Next: step 4, PreMF in `MODE_FOCUS_STILL` and the SCP's AF mode list.

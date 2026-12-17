@@ -314,3 +314,52 @@ Records (members in row order) -> value, the same on both bodies apart from the 
 items, names ("Single AF") and icons; om-emu's spec has no decode of a cell's value -> image / string mapping. To
 trace in om-emu on E118: open the bar, then follow the item loop from the panel's draw. Also what reads 290's group
 value (a value 9 must not upset code that expects 0..5).
+
+## 11. Step 4 (part 2): the AF mode bar is data-driven, and a sixth record shows up (2026-12-18; om-emu E118, X unless tagged)
+
+**How the bar builds its items.** OK on the SCP's AF Mode cell opens FUNC_DIRECT (`0x0407`). Its builder
+`0x50c4ca54..0x50c4cc63` (D) asks the settings interface (`0x50723fb7`, vtable) for the group's item count (+24),
+the value of each item index (+28) and whether a value can be chosen (+36). All three come from 290's descriptor,
+records and value table (read probes on them hit only inside this builder, through `0x5028ec25` / `0x5028ec2f`). So
+the number of items follows the record count; nothing in the code is fixed at five.
+
+**Where each item's label and icon come from.** The panel's item table is image `0x60f63f48`: 52 records of 52 bytes
+`{u32 key, ptr icons A, ptr icons B, u32 n, ..., +36 ptr labels, +40 n, ...}`, under the descriptor `0x60f64a0c`
+(52 records; used by `0x50c5def5..`, D). Key 11 (`0x60f64184`) is the still AF mode, and key 12 is likely its movie
+twin (the same lists). Each list is rows of 12 bytes `{u32 value, u16 kind, u16 id, ptr 0x60f5ef74}`. Kind 3 is an
+icon and kind 4 a string:
+
+| value | 0 | 1 | 2 | 3 | 5 | 9 (E143) |
+|---|---|---|---|---|---|---|
+| label (kind 4) | 259 Single AF | 89 Continuous AF | 1619 MF | 260 Single AF + MF | 90 AF Tracking | 2965 Preset MF |
+| icon A / B (kind 3) | 406 / 401 | 407 / 402 | 405 / 400 | 408 / 403 | 399 / 404 | 6670 / 6670 |
+
+A second set of the same lists sits at `0x60f6c160` / `0x60f6c4cc` / `0x60f6c508` (I: another panel). **E118 has no
+"Preset MF" string** (search of the English table: nearest are "MF", "MF Assist", "Preset Destination") **and no
+PreMF icon.**
+
+**Experiment (om-emu E118, stock image, RAM pokes only).** I put a copy of the five records plus `(1, 0, 0, 1)` and
+the values `0, 1, 2, 3, 5, 9` in the blank sec1 tail (`0x603f8130`). I pointed the descriptor at them (+4, +8, +12 =
+384), and replaced member 2000 by 998 (an id that has storage; **for the test only**, because 998 is a real setting).
+I also extended key 11's three lists with a value-9 row (the MF icons, and "MF Assist" as a stand-in label). Result:
+
+- The bar shows **six items**, the sixth with the MF icon. Selecting it shows "MF Assist". The small AF icon at the
+  top left of the bar screen goes blank on that item, because another table has no value-9 row (one of the
+  `0x60d7c670` / `0x60f77940` / `0x60f77968` maps; I).
+- OK: **998 reads 1, and 1019 and 1024 read 0.** The group write sets each member, the flag included. The SCP cell
+  then shows MF (value 9 found in the extended list).
+- The shooting screen shows **MF**: its indicator follows the raw 290 (1 = MF), not the group's value.
+- Read probes on the value table and records found **no reader outside the SCP**: none during idle, half-press,
+  MENU or the INFO screens. Nothing else recomputes the group value, so a 9 does not reach code that expects 0..5.
+  Not checked: the menu's AF Mode row (Custom Menu A), the Myset/reset paths, and movie mode.
+
+**What this settles for the build:**
+1. The AF list needs data only: 6 records, a value table and the descriptor's three fields, in patch space.
+2. The flag needs a member id with storage. 998 works mechanically but belongs to another setting. Still to choose:
+   an id we serve from patch RAM (a getter/setter hook on 2000), or a truly unused saved slot (step 3's search found
+   no free wide slot; a 1-byte one is the question now).
+3. The label and icon need a value-9 row in key 11's lists (and key 12 if movie gets PreMF; also the second set).
+   For the text, choose between reusing an existing E118 string and adding "Preset MF" to the string tables
+   (one per language). For the icon, reusing the MF icons is the simple start.
+4. PreMF runs as MF everywhere else (raw 290 = 1). What makes it "preset" (driving the lens to the stored distance)
+   is steps 5–6, keyed off the flag.

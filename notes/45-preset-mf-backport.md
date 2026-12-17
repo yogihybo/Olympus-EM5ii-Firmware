@@ -270,3 +270,47 @@ power-on until set. Option 2 (a saved stock slot, 998 first) stays open for a la
 where the distance lives.
 
 Next: step 4, PreMF in `MODE_FOCUS_STILL` and the SCP's AF mode list.
+
+## 10. Step 4 (part 1): the AF mode is a group, and PreMF is one more record (2026-12-18; D unless tagged)
+
+`MODE_FOCUS_STILL` (290) is a **group descriptor** (type 6; om-emu settings spec section 11): 64-byte records of
+member values, a value table, and a member row `{u16 group id, u16 member[16]}`. The group's value is the value-table
+entry of the first record equal to the members' current raw values; setting a value writes each member.
+
+| | E118 | E143 (OM-1) |
+|---|---|---|
+| descriptor | image `0x603ad020` (DB `0x603ace90`) | `0x60615f38` |
+| records | `0x6039fa20`, 5 x 64 | `0x60601c90`, 6 x 64 |
+| member row | image `0x6034671e`: 290, 1019, 1024, **2000** | 290, 1808, 1813, 1293 |
+
+Records (members in row order) -> value, the same on both bodies apart from the last line:
+
+| 290 (raw: 0 S-AF, 1 MF, 2 C-AF) | S-AF+MF flag (1019 / 1808) | tracking (1024 / 1813) | 4th (2000 / 1293) | value | mode |
+|---|---|---|---|---|---|
+| 0 | 0 | 0 | 0 | 0 | S-AF |
+| 2 | 0 | 0 | 0 | 1 | C-AF |
+| 1 | 0 | 0 | 0 | 2 | MF |
+| 0 | 1 | 0 | 0 | 3 | S-AF+MF |
+| 2 | 0 | 1 | 0 | 5 | C-AF+TR |
+| 1 | 0 | 0 | 1 | **9** | **PreMF** (E143 only) |
+
+- **PreMF is MF plus a flag.** The raw 290 stays 1 (MF), so the focus system runs as MF with nothing else to change.
+  E143's flag is member 1293 (I: E143's `MODE_FIXED_FOCUS_STILL`, the E130 family's 1303).
+- **E118 already has the 4th member, as a placeholder.** Id 2000 is in none of E118's property ranges (0..1045,
+  1500..1518, 3000..3022, 4000..4021, 10000..10120, 15000..15262; lookup `0x502b5cd5..0x502b5f22`), so it reads 0 and a
+  write keeps nothing. No E118 record uses it.
+- **Correction to step 3.** PreMF is not a raw value of 290: it is MF with the flag. So the flag, not 290, decides
+  whether PreMF survives power-off. With the flag in patch RAM (as the distance), PreMF comes back as MF after
+  power-on. Keeping it needs a saved u8 for the flag (step 3's option 2 again, now for one byte).
+
+**What adding PreMF to E118 takes (data):**
+1. A flag with storage: member 2000 replaced by an id that has a slot (a saved u8 to keep PreMF over power-off; or a
+   stand-in id whose reads and writes our patch serves from RAM).
+2. A sixth record `(1, 0, 0, 1)` and a value-table entry 9: the records and value table move to patch space (the
+   descriptor's pointers +4 / +8 and byte count +12 = 384 change).
+3. The SCP's AF mode bar showing a sixth item with a name and icon (next).
+
+**Open (part 2):** how the SCP's AF mode bar (FUNC_DIRECT `0x0407`, panel 452 on E143) turns the group's values into
+items, names ("Single AF") and icons; om-emu's spec has no decode of a cell's value -> image / string mapping. To
+trace in om-emu on E118: open the bar, then follow the item loop from the panel's draw. Also what reads 290's group
+value (a value 9 must not upset code that expects 0..5).

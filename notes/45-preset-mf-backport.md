@@ -145,7 +145,7 @@ test, and every flash is the user's.
 
 Static work that does not wait on step 1: steps 2-4's mapping.
 
-## 7. Step 1's U_SHELL batch (prepared 2026-12-18, not yet run)
+## 7. Step 1's U_SHELL batch (prepared and run 2026-12-18: PASS)
 
 What the firmware says (E118, D):
 - `lens` is a top-level U_SHELL command (notes/17, handler image `0x60154d00`); `focus` is its fourth subcommand
@@ -172,12 +172,25 @@ Seven commands, each 30 characters or less, one connection; nothing is written o
 (F0..F3, to be deleted by the user later). Read back: each file's u32 at +0x08 (`a1c00640`) and +0x4c (the distance,
 mm). Watch also: whether the lens visibly moves and where the focus scale / a half-press distance bar ends up.
 
-| dump | after | distance at +0x4c | lens moved? |
-|---|---|---|---|
-| F0 | nothing (near by hand) | | |
-| F1 | `3 bb8` (3000) | | |
-| F2 | `3 3a98` (15000) | | |
-| F3 | `3 ffffffff` (infinity) | | |
+**Result (X, 2026-12-18, the 12-40, two runs: F0..F3, and G0..G3 after a power cycle; logs and dumps in the
+gitignored `build/premf-step1*`).** The lens moved to each target (seen by the user). The record pointer read
+`a1c00640` in every dump.
 
-If F1..F3 equal F0, the record may not refresh while nothing asks for it: repeat with a half-press after the run and
-read the bar, or add the clutch-forward S-AF case. If the lens does not move at all, rethink step 1 before any code.
+| dump | after | distance +0x4c (mm) | lens position +0x68 | shell's RESULT |
+|---|---|---|---|---|
+| G0 | focus set near by hand | 700 | `0x1256` | |
+| G1 | `3 bb8` (3000) | **3000** | `0x090c` | `0x090c` |
+| G2 | `3 3a98` (15000) | **15065** | `0x06dd` | `0x06dd` |
+| G3 | `3 ffffffff` | **`ffffffff`** (infinity) | `0x0656` | `0x0656` |
+
+F1..F3 read the same (F0 read infinity: the lens was left there earlier).
+
+- **The value is in mm.** DST_ABS drives to the nearest lens position, and the record then holds that position's
+  distance (15000 -> 15065). `ffffffff` is infinity. The shell's RESULT is the lens position (+0x68; the word at
+  +0x64 holds it in its upper half).
+- The record's focus distance follows the drive with no half-press, so the distance bar reads a preset distance
+  as it is.
+- Also moving: +0x44 (`a000` / `a020`), +0x48 and +0x50's top byte (I: drive and status flags).
+
+Step 1 passes. Next: step 2, the code behind `lens focus` (handler `0x50134aba`: a message `0x5014bf49(96)` with
+{`0x60155b6e`, 0, command, value} posted by `0x50149676`), so a patch can send the same.

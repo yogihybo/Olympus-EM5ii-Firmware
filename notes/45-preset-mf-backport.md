@@ -363,3 +363,77 @@ I also extended key 11's three lists with a value-9 row (the MF icons, and "MF A
    (one per language). For the icon, reusing the MF icons is the simple start.
 4. PreMF runs as MF everywhere else (raw 290 = 1). What makes it "preset" (driving the lens to the stored distance)
    is steps 5–6, keyed off the flag.
+
+## 12. Step 5: the distance screen's design (2026-12-18; om-emu E118 = X, code reading = D, choices = I)
+
+**Where it lives: a set mode of the distance bar, on the live view.** E118 has no distance-setting GUI state
+(E143's is `0x0205` ID_ST_DISTANCE_SETTING), and adding a state is far more work than the bar needs. The distance bar
+(`hud_dof.s`) already draws on Panel 10 at every live-view tick, and its hook `hud_hook` replaces the global event
+filter call at `0x60bb43dc`. It sees every menu message before the filter, and the stock caller treats a
+return of 1 as "consumed" (notes/42 §3). So the screen is the live view with the bar in a **set mode**, and while
+that mode is on `hud_hook` takes the dial and the keys itself.
+
+**Facts it rests on (X unless tagged):**
+- Message record: `a3` = `0x6123671c` (menu task stack). Code at +0; **main dial direction at +12, -1 or +1 per
+  detent** (om-emu `detents: 1` gives -1). Ids (D, notes/42): half-press `0x9000`, OK `0x900c`, MENU `0x900e`,
+  INFO `0x9014`, main dial `0x9032`, sub dial `0x9031`.
+- **The AF bar applies the highlighted mode as the cursor moves.** INFO on plain MF left the flag at 0, so INFO
+  on PreMF finds PreMF already set. INFO in the bar today only returns to the SCP (`0x0407` -> `0x0403`); its GUI
+  table entry (`0x60dccfcc` entry 25, handler word `0x60dcd168`) is stock 0, the same as UP's before L6k.
+- **A half-press in the AF bar goes straight to live view** (`0x0407` -> `0x0108`).
+
+**How it opens (two routes, to try in om-emu in this order):**
+- A. In `hud_hook`: on INFO (`0x9014`) with GUI state `0x0407`, the bar being AF Mode's (setting 262 = 289, the
+  SCP item id) and PreMF set: set mode := pending, and rewrite the record's code to the half-press `0x9000` so the
+  bar closes to live view. Risk: a half-press ON with no OFF; check the focus/metering state afterwards.
+- B. As L6k: a handler in INFO's GUI table word `0x60dcd168` with the same gate. It sets pending and makes the
+  bar leave the way a half-press does.
+
+Pending becomes on at the first Panel 10 tick. Leaving live view (any other GUI state at a tick), the lens going
+away, or a movie starting cancels it. Optional, I: also open it when PreMF is chosen with OK, so a first-time user
+sets a distance at once.
+
+**In set mode (on the live view):**
+
+| Input | Action |
+|---|---|
+| main dial | target one stop nearer / farther, along a fixed list of stops (below); the marker moves on the bar |
+| half-press | target := the lens's own focus distance (record +12 mm), so the user can focus by eye with the ring and take it |
+| OK | save target as the PreMF distance (patch RAM, u16 in 5 mm units, `0xffff` = infinity), drive the lens (step 2's DST_ABS post), leave set mode |
+| MENU | leave set mode, distance unchanged, no drive |
+| other keys / sub dial | pass through unchanged (I: or swallow the sub dial too, to avoid exposure changes while setting) |
+
+Consumed messages return 1 from `hud_hook` without calling the filter. Messages that pass go to the filter as now.
+
+**Stops** (I, following the bar's labels; 31 values, u16 in 5 mm units, 62 bytes): 0.25, 0.3, 0.35, 0.4, 0.45, 0.5,
+0.6, 0.7, 0.8, 0.9, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.5, 3, 3.5, 4, 5, 6, 7, 8, 10, 12, 15, 20, 25, 30 m, infinity.
+A dial step from a value between stops goes to the next stop in that direction.
+
+**Drawing (in `hud_update`, set mode only; layout chosen by the user 2026-12-18, after a mockup):** a screen of its
+own over the live view, as the OM-1's:
+- **The shooting info is hidden** (mode, exposure, ISO, battery, the panel's other items): only the live image, the
+  bar and our items show. How is open: hide Panel 10's own children while set mode is on and show them again after,
+  or switch to the display mode with no info and back (to find).
+- A title strip at the top, "Preset MF distance" (our text; E118 has no such string).
+- The distance bar as now (focus box, depth of field), plus a **target marker** at x = the bar's own scale of the
+  target (infinity at INF_X), in a colour the bar does not use yet (I: yellow-green, the colour of the bar's end
+  arrows; palette index to find).
+- A line above the bar: a hint (half-press / MF ring takes the lens's distance) on the left, the target ("3.5 m", "∞")
+  on the right.
+- **The stock bottom bar: ✕ MENU on the left, OK on the right**, as the stock menus draw it (the key icons through
+  their font codes: `@A025@` is MENU, L6m; OK's to find; or the stock guide-bar items if one can be reused).
+- When set mode closes, all of these hide and the shooting info comes back. Outside set mode with PreMF on, the
+  marker could stay as a small tick at the stored distance (I: decide after seeing it).
+
+**Gates:** set mode needs an electronic lens (the bar's own `LensInfoGet` test), like the drive (step 6). The MF
+clutch (880) only stops the drive on OK; the target can still be set.
+
+**State:** set mode, target, saved distance and previous distance in the HUD state block (P + 7360, after +120;
+the block is zeroed once per boot by the magic). The saved distance starts at infinity after power-on (step 3).
+
+**Build notes:** code goes in `hud_dof.s` (set mode, input, marker, text) and a small drive routine (step 2's post
+with our own free-callback). Space in the sec4 / sec2 tails is to be checked before writing. Everything is built
+on the `premf` branch.
+
+**Open:** how to hide and restore the shooting info; the OK key's icon code and the stock bottom bar; the marker's palette index; whether route A's half-press leaves a stuck S1 state;
+and whether sub-dial and INFO should be swallowed in set mode.

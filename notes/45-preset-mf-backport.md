@@ -194,3 +194,42 @@ F1..F3 read the same (F0 read infinity: the lens was left there earlier).
 
 Step 1 passes. Next: step 2, the code behind `lens focus` (handler `0x50134aba`: a message `0x5014bf49(96)` with
 {`0x60155b6e`, 0, command, value} posted by `0x50149676`), so a patch can send the same.
+
+## 8. Step 2: the call path behind `lens focus` (2026-12-18; D unless tagged, E118 run-time addresses)
+
+**The request.** A 16-byte head, the rest result space (the shell allocates 96 bytes):
+
+| offset | field |
+|---|---|
+| +0 | callback, `fn(a0 = request)`; 0 for the sync path |
+| +4 | 0 |
+| +8 | u16 command (`3` = DST_ABS) |
+| +10 | u16 result (written back; the sync wrapper returns it) |
+| +12 | u32 value: for DST_ABS the distance in mm, `0xffffffff` = infinity |
+
+**The calls.**
+- **`0x50149676(a0 = request)`, post.** Allocates a 148-byte lens message (`0x5014bf49(148)`): +0 the request,
+  +4 the done-handler (`0x50149581` when the callback is 0, else `0x501496d5`), +12 type 3, +14 0, +16 the command,
+  +18 the value as u16. **For DST_ABS the value is divided by 5** (the lens's 5 mm units; `-1` stays `0xffff`), which
+  is why step 1's values were plain mm. Hands the message on with `0x5012a275`.
+- **`0x501496d5`, the async done-handler.** Copies the lens's answer into the request (+0x38.., +0x3c, +0x40, +0x44..,
+  +0x5c..), calls `request->callback(request)` with `calls`, then frees the message (`0x5014c00c`). The shell's
+  callback `0x50134b4e` prints the answer (STATUS, RESULT, ...) and frees the request (`0x5014c00c`, `0x50134c30`).
+- **`0x5014955a(a0 = request)`, the sync wrapper.** Clears +0, posts, and waits on an event (`0x50048118`, timeout
+  from `0x60040f22`); its done-handler `0x50149581` copies the answer, sets the event and frees the message. Returns
+  the u16 at +10. The firmware's callers build the request on their own stack: `0x5014a157` (command 8, LIMIT, value
+  0) and a dispatcher at `0x50ac3a91..` that maps codes 1..15 to commands 1, 2, 3, 4, 8, 10 and `0x2000` with the value
+  from its argument (which service it is: not traced).
+- **Memory.** `0x5014bf49(size)` allocates (pools by size: up to 256, up to 8192, ...), `0x5014c00c(a0)` frees. Both
+  take a plain `call` (no prologue of their own).
+
+**For the patch: the async path, as the shell does it.** Allocate 96 bytes with `0x5014bf49`, write {callback, 0, 3,
+mm}, call `0x50149676`. The callback must be our own short function (prologue, `call 0x5014c00c` with a0 = the
+request, `ret`): `0x5014c00c` has no prologue, so `calls` straight to it would not return cleanly. The post returns at
+once and the lens moves on its own, so the GUI never waits. The sync wrapper would block the caller (the GUI task) for
+the whole drive.
+
+**Not checked in om-emu.** E118's lens there is S-LENS's stand-in (the record filled, no lens task), so a posted
+message would test nothing; the camera is the test (step 7's RAM test).
+
+Next: step 3, where the PreMF setting and the distance are kept.

@@ -116,10 +116,68 @@ Not a copy of E130's code (different addresses and callees). What carries over:
 3. **Not needed for a first version:** the sample shoot, the lens allowlist (1271), ft units, the AF-change / AF-home
    button variants.
 
-## 6. Next steps
+## 6. The plan (decided 2026-12-18)
 
-1. The zero-flash U_SHELL test of §4 (the user runs it; needs the camera).
-2. Find E118's call path behind `lens focus` (the U_SHELL handler → the lens focus API) so a patch can call it.
-3. Map E130's `fcs_focus_limit_drive_exec` and `_calc_ff` (the strings have no direct pointer refs; find them through
-   the debug-print table or the focus task's dispatch) to see when and how it drives.
-4. Map how E130's SCP shows Preset MF among the focus modes (the flag-over-MF pattern), against E118's S-AF+MF entry.
+Design: **PreMF is an AF mode in the SCP's AF mode list**, as on the OM-1. **The distance screen reuses the distance
+bar:** the rear dial scrolls the target along the bar, a half-press focuses and takes the lens's distance, OK saves,
+MENU cancels. Each step passes before the next starts; nothing is flashed before steps 1-5 work in om-emu or a RAM
+test, and every flash is the user's.
+
+1. **Prove the drive, no flash.** U_SHELL `lens focus 3 600`, `lens focus 3 3000` (and infinity) in MF with an
+   electronic lens: whether the lens moves, the units (mm or mm / 5), where the distance bar lands, what the 12-40's
+   MF clutch does. One batched run, one connection per power-on. If the lens does not move, rethink before any code.
+2. **Find the call path.** The U_SHELL `lens focus` handler down to the lens focus API a patch can call (and
+   `api_rec_Exec_Lens_Mf_Drive` as a second route); confirm the command goes out in om-emu.
+3. **Storage.** The PreMF value and the distance (u32 mm, as the record's +0x0c): spare ids in E118's settings store
+   (kept over power-off) or our own patch state. Check the store for room first.
+4. **The AF mode.** Add PreMF to `MODE_FOCUS_STILL` (290): its allowed values (descriptor DB), the SCP / AF mode
+   list's entries and icon (an existing icon or text first), and the rule-table entries that allow it (notes/39). Map
+   how E118 draws the list and steps through it; compare E143's `CTRL_FOCUS_MODE_TYPE_PREMF`. Under the hood PreMF
+   runs as MF (the focus task must not try to autofocus).
+5. **The distance screen.** Opened from PreMF in the list (INFO, as on the OM-1, if E118's list allows it). The distance
+   bar drawn full screen width or in place, with a target marker: the rear dial moves it (steps that follow the bar's
+   own scale), a half-press focuses and takes the record's focus distance, OK saves and drives, MENU leaves it as it was.
+6. **When to drive.** Entering PreMF, after OK on the distance screen, after power-on, lens attach and wake. Not with
+   no electronic lens (the distance bar's gate, notes/29), with the MF clutch pulled back, or while recording movie.
+7. **Test.** om-emu first (the list, the screen, the command sent), then a RAM test (`file memload`, uncached
+   aliases, 512-B slices), then a flash on the user's go-ahead.
+8. **Issue #4.** A short update to clarence-35, drafted for the user's review.
+
+Static work that does not wait on step 1: steps 2-4's mapping.
+
+## 7. Step 1's U_SHELL batch (prepared 2026-12-18, not yet run)
+
+What the firmware says (E118, D):
+- `lens` is a top-level U_SHELL command (notes/17, handler image `0x60154d00`); `focus` is its fourth subcommand
+  (names at image `0x601a3d30`: set, reset, aperture, focus, ...), handler run-time `0x50134aba`. With 2 arguments it
+  sends one (command, value) to the lens task (`0x5014bf49(96)` message, `0x50149676` post); with 4, two.
+- Both numbers go through `0x5015661a(s, 8)`: **bare hex, at most 8 digits, no `0x`** (a `0x` stops at the `x` and
+  reads 0). Command `3` is `LENS_FOCUS_MODE_DST_ABS`.
+- The units are open: the value as mm, or as the lens's 5 mm steps (the status parser stores raw x 5 in the record,
+  notes/25), or mm / 5 (E130's help, "value/5[mm]"). Two values tell them apart: `bb8` (3000) lands at 3 m, 15 m or
+  0.6 m; `3a98` (15000) at 15 m, 75 m (beyond the lens: infinity) or 3 m.
+- The record: `0xa1c00608` points at E118's static buffer `0xa1c00640` (om-emu fact `lens_record.static`), so the
+  focus distance is the u32 mm at `0xa1c0064c` (notes/29: `0xffffffff` = infinity). One 512-byte dump from `a1c00600`
+  holds the pointer (+0x08) and the distance (+0x4c).
+
+Setup (the user): dev card in; an electronic lens (the 12-40 with its clutch **forward**, not pulled back); AF mode
+MF; focus set near by hand (so a move to 3 m or infinity shows); Wi-Fi on for U_SHELL. Don't touch the ring during
+the run. Each command waits for the shell (`--wait`, 4 s by default), which also gives the lens time to move.
+
+```
+python cc_profiles/ushell.py "file memdump F0 a1c00600 512" "lens focus 3 bb8" "file memdump F1 a1c00600 512" "lens focus 3 3a98" "file memdump F2 a1c00600 512" "lens focus 3 ffffffff" "file memdump F3 a1c00600 512"
+```
+
+Seven commands, each 30 characters or less, one connection; nothing is written outside the card's four new dump files
+(F0..F3, to be deleted by the user later). Read back: each file's u32 at +0x08 (`a1c00640`) and +0x4c (the distance,
+mm). Watch also: whether the lens visibly moves and where the focus scale / a half-press distance bar ends up.
+
+| dump | after | distance at +0x4c | lens moved? |
+|---|---|---|---|
+| F0 | nothing (near by hand) | | |
+| F1 | `3 bb8` (3000) | | |
+| F2 | `3 3a98` (15000) | | |
+| F3 | `3 ffffffff` (infinity) | | |
+
+If F1..F3 equal F0, the record may not refresh while nothing asks for it: repeat with a half-press after the run and
+read the bar, or add the clutch-forward S-AF case. If the lens does not move at all, rethink step 1 before any code.

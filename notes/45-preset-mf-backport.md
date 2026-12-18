@@ -1109,3 +1109,24 @@ a fresh camera or anything foreign reads as infinity. The screen's entry reads i
 Open: whether a stock "settings changed" step has to run for the save to happen at all (the bar also calls
 `0x602d70dc`, which writes the changed setting's id into property `0x8b5`; our element has no id). If the distance
 does not survive while the AF mode does, that is the first thing to look at.
+
+## 27. The power switch on the screen, found (2026-12-18; om-emu E118 + L6n = X, code = D)
+
+**om-emu as a test.** om-emu does not model the E-M5 II's power-off (`power_runs` needs facts E118 lacks): the
+lever's off runs one step and then the session closes. That one step is enough: its record shows the GUI's move.
+Stock live view (`0x0108`), the AF bar (`0x0407`), the SCP (`0x0403`) and the main menu (`0x1102`) each go to the
+black screen `0x0104` within the step, on UI_IN `0x0202000c` (`EV_POWER_SW_OFF`) (X). Our screen stayed at `0x0205`:
+the camera's bug, reproduced.
+
+**The message.** The debug API refuses once the session is off, so a diagnostic build (om-emu only, not kept) had
+`premf_hook` write every message on our panel to the firmware's error log (`0x600241ae`, `0x7e000000 | code`), which
+the step's record keeps: at the power-off our screen gets **`0x9734`** (a dial step logs `0x9032`, as a check). The
+AF bar's children route `0x9734` to handler 59, `0x60cb7375` = `PostEventToCA(14, 3)` and return `0x0104` (D), what
+`premf_menu` does; SS_REC's code list has no `0x9734`, so our copy of it dropped the message. (`0x9033`, §23, is the
+switch moving, not the power-off.)
+
+**The fix.** `0x9734` -> MENU (handler 20, `premf_menu`) in our state's own code list, now 38 codes at `0x603fa480`
+with its index rows at `0x603fa5b0` (moved up from `0x603fa440` / `0x603fa570` to give the screen room). X, fresh
+boot: the power-off from the Preset MF screen goes to `0x0104` like the stock states, and a second diagnostic marker
+in `premf_exit` showed the exit hook running in that step, so PreMF is written back before shutdown. To confirm on
+the camera: the camera turns off with the screen open, and comes back in P-MF.

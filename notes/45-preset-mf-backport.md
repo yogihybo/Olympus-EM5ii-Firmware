@@ -715,7 +715,7 @@ A second item covers x 640..719 with the same image: the stock descriptor word f
 640,439,80,42 (X: full width, as Color Creator). The descriptor's image list is at +56 (`0x60e15e04` =
 {`0xffff`,0,7,0,7,0,4153,0}), not +12.
 
-**Built (patch space, run-time addresses; the sec1 tail is `0xff` from `0x603f8128` to `0x60411000`, 100 KB):**
+**Built (om-emu RAM pokes, run-time addresses; see §19 for where they moved and why this space is om-emu only):**
 
 | What | Where |
 |---|---|
@@ -731,5 +731,66 @@ is not in the stock image, so this needs om-emu booted on our patched main (`--m
 config) with the PreMF pieces built into the patch. That is where the prototype moves from scratch pokes to a
 source file.
 
-Before the camera can use the 100 KB `0xff` tail, it needs checking that the tail is loaded into RAM there. So far
-every byte there has come from om-emu pokes.
+**Correction (§19):** `0x603f8128..0x603f8800` is the L6 blob's sec1 tail, and `0x603f8800..0x60411000` is the
+sec1→sec2 gap, which the camera does not load at boot (notes/22). om-emu loads it, so it serves the prototype only.
+
+## 19. Step 5: the distance bar and target marker on the screen (2026-12-18; om-emu E118 + L6n, RAM pokes only = X, code = D)
+
+The Preset MF screen now shows the live-view distance bar (labels, focus box, depth of field, as last drawn) and a
+**target marker**. The marker is 3 px wide and the full height of the bar, in palette entry 47 (229, 255, 0), the
+colour of the stock bars' end arrows. It sits at the saved distance (X; `build/premf-marker.png` at 3 m,
+`premf-marker-inf.png` at infinity). MENU returns to live view with its own bar and no marker. The half-press
+afterwards is clean (X).
+
+**om-emu on our patched main.** The bar's code is ours, so om-emu now boots `build/L6n-ph2/main.decoded.bin` (the
+`om-emu-e118-l6n` config; patched main sha256 `dd2f81b0…`, as flashed). The L6n bar draws in om-emu's live view
+after the first half-press (X).
+
+**Where the prototype lives.** §16–18's pokes at `0x603f8130..0x603f8f00` worked on stock but crashed L6n at its
+first half-press. The fault was in `CreateInstance` reading `0x020001f8`, and the same build without the pokes did
+not crash (X). `0x603f8128..0x603f8800` is the L6 blob (`build_and_patch.py`: `BLOB_BASE`, `TAIL_END`). Beyond it,
+`0x603f8800..0x60411000` is the sec1→sec2 gap, which is **not loaded at boot on the camera** (notes/22). om-emu loads
+the whole image, so the gap stays usable for om-emu tests: still `0xff` after 40 minutes' running, apart from our
+pokes (X). The prototype moved up by `0x1000`:
+
+| What | om-emu address |
+|---|---|
+| panel case + descriptor | `0x603f9130` |
+| state descriptor and tables, `premf_menu`, `premf_goto` | `0x603f91b8`, `0x603f9308`, `0x603f9330` |
+| test route (parent 4 copy) | `0x603f9340..0x603f9ae0` |
+| `premf_ctor` | `0x603f9d00` |
+| `premf_enter`, `premf_build`, `premf_xt`, `premf_colour`, items | `0x603f9e00..0x603fa18c` |
+
+Where it goes on the camera is a separate space question.
+
+**The bar on our panel.** `premf_build` repeats `hud_update`'s widget loop on panel 240, with `hud_dof`'s own state
+(P + 7360) and data: the 12 `hud_items`, `create_hud_widget`, `SetHandle` / `SetText8013`, then `render` and
+`set_vis_all`. It stores our panel in `S_PANEL`. `hud_update` runs only on Panel 10 (vtable check), and back there
+`S_PANEL` no longer matches, so it rebuilds its own widgets with no extra code (X). Nothing is drawn if the bar has
+no buffers yet (`S_BUF` = 0: the bar hasn't run since power-on) or the state has no `HUDB` magic. The bar keeps
+live view's position (x 160..560, y 398), just above the bottom strip.
+
+**Preset MF fields** follow `hud_dof`'s block. P + 7360..8015 is free (`probe_guievt.s`); the plugin markers start
+at P + 8160.
+
+| Offset (from P + 7360) | What |
+|---|---|
+| +124 | `PMF1` once set up this boot (`hud_dof` zeroes only +0..+123) |
+| +128 | saved distance, u16 in the lens's 5 mm units, `0xffff` = infinity (set to infinity on first use) |
+| +130 | target while the screen is open (= saved on entry) |
+| +132 | marker x on the bar, `0x10000000` = none (set by `premf_xt`, cleared by `premf_menu`) |
+
+In the real build, `hud_dof`'s once-per-boot zeroing could cover these fields if 0 means "no marker" and
+"infinity", which saves the separate magic.
+
+**The marker is drawn into the bar's bitmap.** `premf_colour(d0 = x, d1 = row)` returns 47 for x in xt-1..xt+1 and
+otherwise jumps to `colour`. `mdr` still holds `render`'s return, so `colour`'s `retf` goes straight back.
+`render`'s two `call colour` (`0x60d94e45`, `0x60d94e60`) are repointed to it in om-emu RAM. The real build would add
+the test to `colour` itself, or call through a pointer. `premf_xt` converts the target to mm (×5; `0xffff` → `-1`)
+and calls `pos_of`. It needs a 4-byte frame of its own, because `pos_of`'s call writes the return slot at `(sp)`.
+
+Prototype sources (scratch): `premf_screen.s`, `premf_state.s`, `premf_ctor.s`, `premf_panel.s`, `build_all.sh`,
+`poke_all.sh`, `afbar_route.mjs`, `marker_poke.mjs`.
+
+**Next:** the main dial moves the target along §12's stops (`premf_xt`, then `render` and `SetHandle`); OK saves it
+(+128) and MENU leaves it; a readout of the target ("3.5 m", "∞"); then the half-press through `hud_hook`.

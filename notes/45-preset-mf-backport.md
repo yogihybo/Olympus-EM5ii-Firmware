@@ -849,3 +849,41 @@ marker hook); `pmf.mjs T B` prints the fields; `keys.mjs` takes `md+N` / `sd-N` 
 
 **Next:** a readout of the target ("3.5 m", "∞") on the screen; the half-press (take the lens's own distance) through
 `hud_hook`; then step 6, the drive on OK.
+
+## 21. Step 5: the half-press takes the lens's distance (2026-12-18; om-emu E118 + L6n, RAM pokes only = X, code = D)
+
+On the Preset MF screen a half-press sets the target to the lens's own focus distance. The marker moves there and
+the screen stays open, so OK can save it or the dial can adjust it. The half-press does not move the lens; only OK
+will (step 6). Results (X; `build/halfpress-8m.png`, not committed):
+
+| Lens record +12 | Target after the half-press |
+|---|---|
+| 8000 mm (om-emu's lens) | 8 m: the marker on the bar's focus box; then one dial step nearer = 7 m, OK saved 7 m |
+| 1502 mm (written into the record) | 1.5 m (rounded to 5 mm units) |
+| `0xffffffff` | infinity |
+
+MENU afterwards kept the saved 7 m. In live view the half-press still reaches the bar as before (X).
+
+**The half-press never reaches the state machine** (`0x9000` is not in SS_REC's codes; §17), so it is taken in
+front of the filter. In 0x0205 the half-press is `0x9000` and its release `0x9001`, both seen by `hud_hook` (X).
+`premf_hook` sits at the filter's hook site (`0x60bb43dc`, `jmp hud_hook` repointed in om-emu RAM). With panel 240
+up (`(0x615f7be0)` = 240) it calls `premf_take` on `0x9000` and swallows `0x9001`. Both leave without the filter,
+with `d0` = 1 (consumed), through `hud_hook`'s exit (`0x60d94b37`, which L6l sends on to `arrow_post`, then
+`EVF_RESUME`). Every other message jumps to `hud_hook` unchanged. In the real build this test goes at the top of
+`hud_hook`, next to the message-pointer store §20 needs.
+
+**`premf_take`**: `LensInfoGet(0)` (0 without an electronic lens, then nothing happens), record +12 in mm; `-1`
+gives `0xffff` (infinity), otherwise (mm + 2) / 5, capped at `0xfffe`. Then `premf_xt`, `render` and `SetHandle`, as
+the dial. Both functions are in `premf_screen.s` (`0x603fa05a`, `0x603fa08e`); `hook_poke.mjs` repoints the site and
+`setup.sh` now runs it.
+
+**Open:**
+- **The focus box doesn't follow the ring while the screen is open.** `hud_update` only runs on Panel 10, so the
+  bar's white box shows the distance from when the screen opened. A user focusing by eye on the MF ring wants it to
+  move. Fix: on the live-view tick (`0xf001`) with panel 240 up, re-read the lens and redraw when it changes (the
+  same test `hud_update` makes).
+- **Swallowing the half-press in the GUI may not stop the camera app's own S1 (AF, metering).** To check on the
+  camera, with §12's open question about a stuck S1 state.
+- **Physical dial direction** (§20).
+
+**Next:** the focus box following the ring, the target readout ("3.5 m", "∞"), then step 6 (the drive on OK).

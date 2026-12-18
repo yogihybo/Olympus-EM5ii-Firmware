@@ -572,3 +572,43 @@ Not traced (not needed to build): E143's own `0x0205` enter hook and panel numbe
 descriptor on a spare slot, then from the debug API `showpanel(slot, 1)` from the live view. Pass = a blank panel
 over the live image (the shooting info gone) and a return to panel 10 with `showpanel(10, 1)`. Then the state
 tables and hooks.
+
+## 16. Step 5: blank panel prototype (2026-12-18; om-emu E118, RAM pokes only = X)
+
+**Result: a panel of our own works.** `showpanel(240, 1)` from the live view gives a blank screen with the shooting
+info gone; `showpanel(10, 1)` brings the live view back; repeated round trips balance on the heap (4 malloc / 4 free,
+the same as Color Creator's 129 <-> 10); afterwards Fn2 still opens Color Creator (`0x0202`, panel 129) and MENU
+returns to `0x0108`. The GUI state stays `0x0108` while 240 shows, so keys still go to the live view: the state of §14
+is still needed.
+
+**One more table than §15 said: the object factory.** `CreateInstance` (`0x50bbb5e8`, D) looks the object id up in a
+hash table at **`0x60df49c8`**: 512 x `{u32 id, u32 constructor}`, slot = `id & 511`, linear probing, an empty slot =
+unknown id (returns null). The panel jump table `0x60df59c8` follows it. 265 slots are used. With only the §15 edits,
+`CreateInstance(0x60f0, ...)` returned null and the screen did not change.
+
+**Every panel id has its own class.** Each constructor stub (57 B, D) allocates the object, calls its class init, sets
+the id and the descriptor, and jumps to the factory's shared exit `0x50bbf141`. Color Creator's class init
+(`0x50be4ce1`) calls the **base panel init `0x50bc9728`** (method table `0x60df7a04`, fields to +791; ~250 callers),
+installs its own method table `0x60e163cc` and creates its 13 items itself: with `0x60f0` registered to Color
+Creator's constructor, panel 240 came up as a full Color Creator clone (X). With a constructor that calls only the
+base init, the panel is blank (X).
+
+**The prototype (patch space = the blank sec1 tail, run-time addresses):**
+
+| What | Where | Bytes |
+|---|---|---|
+| Panel case: GetGScreen, `mov 0x60f0,d0`, `mov premf_desc,a1`, `jmp 0x60be0e5c` | `0x603f8130` | 26 (+2 pad) |
+| `premf_desc`: panel 129's 44-byte descriptor (`0x60df33c0`) with id `0x60f0` | `0x603f814c` | 44 |
+| `premf_ctor`: `malloc(800)`, `call 0x60bea748,[],4` (base init), set id (`0x60bb5365`), set descriptor (`0x60bb95d7,[a2,a3],12`), `jmp 0x60be0161` | `0x603f8178` | 61 |
+| Jump table slot 240 -> `0x603f8130` | `0x60df5d88` | 4 (data edit) |
+| Hash slot `0x109` = `{0x60f0, 0x603f8178}` (first empty slot from `0xf0`) | `0x60df5210` | 8 (data edit) |
+
+Object id `0x60f0` is free (ids in use run `0x6000`-`0x60ee`). Code 131 B; data edits 12 B in the main image.
+
+**Not checked in om-emu:** the live image under the panel (om-emu has no sensor feed; the screen was already dark).
+To check on the camera with the first RAM test of the screen.
+
+**Next:** our state `0x0205` (§14) whose enter hook calls `showpanel(240, 1)` and adds the items, with MENU -> `0x0108`;
+then the items themselves (first a title text and the bottom bar, reusing the distance bar's `CreateInstance` +
+`GPanel_AddChild` + `OnCreate` sequence, which worked on panel 240 in this test with Color Creator's item
+descriptors).

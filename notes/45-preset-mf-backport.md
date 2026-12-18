@@ -1186,3 +1186,51 @@ main: only our windows differ. 16 slices, in load order:
 Dry run (X): a fresh boot with only these 16 written: P-MF chosen through the SCP and the bar, the screen from INFO,
 four dial steps to 15 m, OK: calls with 15 m in live view; MF and back to P-MF: 15 m; playback and menu round trips;
 no fault.
+
+## 29. Camera tests 3-5: the half-press turns things into MF (2026-12-18; camera = C, om-emu = X, code = D)
+
+**Test 3 (`build/premf-ram3`, P-MF = {290 1, 1019 1, 1024 0}) (C).** Selecting P-MF and OK on the screen drive the
+lens; the power switch now works from the screen (§27). But a live-view half-press in P-MF ran AF: the camera reads
+1019 as "AF on half-press", as in S-AF+MF.
+
+**Test 4 (`premf-ram4`): P-MF on MF's own values.** P-MF became `{290 1, 1019 0, 1024 0}` plus our flag **2001**,
+a fourth member of 290's group (member row `0x60346726` -> `{2001, 2000}`, as §24's first version), now kept in
+the store: property `0xe22` element 4, "PM" + 0 / 1, read and written by hooks in the getter and setter wrappers
+(`0x602d6bcd` -> `premf_get`, `0x602d6c2e` -> `premf_set`; the setting-changed notice skips ids over 1045, D).
+The screen's enter clears it with the other members and its exit sets it. C: no AF in live view any more, and
+the focus ring works as in MF; but a half-press turned the SCP's P-MF into MF, and on the screen the half-press
+ran no AF and the marker went back to the old preset.
+
+**Test 5 (`premf-ram5-diag`): a readout in the P-MF label.** At each message in live view or on the screen,
+the label became `D` + one digit each for 290, 1019, 1024, 2001, 1016, 1518, then the group and a count (C):
+
+| When | Label | Reading |
+|---|---|---|
+| P-MF, before a half-press | `D100100 9` | as set |
+| after a live-view half-press | `D100000 2` | the group rewritten as MF (flag 0), 1016 = 0 |
+| on the screen, after a half-press | `D100010 2` | **1016 = 1, 1518 = 0**: `startMFsetting` ran from the screen's S-AF |
+| S-AF chosen, half-press (with and without a P-MF drive before) | `D000000 0` | no change: neither the drive nor a plain S-AF half-press does it |
+
+**The camera's temporary MF (D).** `startMFsetting` (`0x6076f662`, camera-app method +96, shell command `B25`;
+log "startMFsetting()") reads the AF group: MF (2) -> saves 2 in 1518, sets S-AF; anything else -> saves it in
+1518, sets **MF**; then 1016 = 1 or 2. `endMFsetting` (`0x6076ec61`) does nothing unless one is active
+(`0x6076f047`), else puts 1518 back and clears 1016. Its neighbours `getLensMfMode` / `setLensMfMode` only read and
+write setting 599, which stock code sets from a lens property (`0x02021019`): the lens's MF / clutch state, not a
+control. What calls `startMFsetting` on the screen's half-press was not found (om-emu models no AF, so it does not
+happen there).
+
+**User's decisions (I).** P-MF as the OM-1's: the lens goes to the preset on selection, power-on and lens attach,
+the half-press does nothing more, and **the focus ring is inactive**. The screen keeps **real AF**: the half-press
+focuses, the bar's marker takes that distance, OK saves it.
+
+**Changes (X, not yet on the camera; slices `build/premf-ram7`, 22, dry run passed):**
+- **The flag only clears from a chooser.** `premf_set` ignores 2001 := 0 unless the panel is the AF bar (190), the
+  SCP (27) or a menu (211+). X: a stock group write of MF in live view, and the return from playback (which also
+  rewrote the group), keep P-MF; choosing MF in the bar clears it.
+- **The ring (a candidate).** `api_rec_Exec_Lens_Mf_Drive` (`0x602e8e3b`, its one caller `0x607ac390` from
+  `0x608516b5`, which scales a step with floating point) is hooked: in P-MF it returns 0 without driving
+  (`premf_mfd`). Whether it is the ring's path or the remote's MF drive is for the camera to show.
+- **The screen's AF.** `startMFsetting` is hooked (`premf_mfs`): with panel 240 up it returns 0 and changes
+  nothing, so the screen's S-AF stays for the half-press; elsewhere the stock code runs. X: called with the
+  screen up, 7 steps, S-AF and 1016 unchanged.
+- The `D…` readout is still in the label for the next test.

@@ -887,3 +887,225 @@ the dial. Both functions are in `premf_screen.s` (`0x603fa05a`, `0x603fa08e`); `
 - **Physical dial direction** (§20).
 
 **Next:** the focus box following the ring, the target readout ("3.5 m", "∞"), then step 6 (the drive on OK).
+
+## 22. Step 5 + 6: the lens drive on OK, and the whole prototype as a camera RAM test (2026-12-18; om-emu = X, code = D)
+
+**OK drives the lens.** `premf_ok` saves the target, then, with an electronic lens (`LensInfoGet(0)` != 0), posts
+one async DST_ABS request exactly as the U_SHELL `lens focus` handler does (`0x60155b40..0x60155b61`, D):
+`alloc(96)` (`0x6016cf69`, `call [d2,d3,a2],28`, returns `a0`), {callback `premf_done`, 0, u16 3, u32 mm},
+`post` (`0x6016a696`, `call [a2,a3],12`). mm = target x 5, or `0xffffffff` for infinity; the post divides by 5
+again for the lens (§8). `premf_done` (called by the done-handler with `calls`, `a0` = the request) frees it
+(`0x6016d02c`, `call [d2,d3],20`) behind an 8-byte frame. The GUI task never waits.
+
+om-emu can check only up to the post: E118 there has S-LENS, not the lens driver, so the request pool
+(`0x6182dd20`, base `(0x6182dd1c)`) is never set up and `alloc` returns 0 (error `0x14009004`). Probes (X): `premf_ok`
+reached the alloc with 96 and 4000 mm for a 4 m target, got 0, and left cleanly through MENU with the target
+saved. On the camera the pool is the shell's, which step 1 used.
+
+**The marker only on panel 240.** P is not cleared at boot, so before the first visit `premf_colour` would read
+garbage. It now draws the marker only while `(0x615f7be0)` = 240. It may use `d1` because both of render's call
+sites set `d1` from `d2`, and it restores it before `colour` (X: no marker in live view before or after a visit).
+
+**The camera RAM test.** The gap is not boot-loaded, but RAM test 2 already ran code there after `memload`
+(notes/22), so the prototype can run on the camera without a flash. Six slices (`build/premf-ram`, gitignored; made by
+scratch `mkslices.mjs` from an om-emu that ran `setup.sh`). Each image sector was checked against the flashed L6n
+main (`build/L6n-ph2/main.decoded.bin`): only these bytes differ.
+
+| File | Where (uncached) | Bytes | What |
+|---|---|---|---|
+| PA | `a03f9000` | 5120 | the gap: panel case and descriptor, SS_REC copy + handlers, the AF bar's route copy, ctor, screen |
+| PB | `a0df5200` | 512 | object factory slot `0x60df5210` = {`0x60f0`, `premf_ctor`} (5 B differ) |
+| PC | `a0df5c00` | 512 | panel jump table slot 240 (`0x60df5d88`) -> `premf_case` (3 B) |
+| PD | `a0f39a00` | 512 | GUI parents 2 (SS_REC, `0x60f39ab8`) and 4 (the AF bar, `0x60f39ac0`) -> our copies (6 B) |
+| PE | `a0d94e00` | 512 | render's two `colour` calls -> `premf_colour` (6 B) |
+| PF | `a0bb4200` | 512 | the GUI event filter's hook site -> `premf_hook` (4 B), last |
+
+**Dry run (X).** A fresh om-emu boot with these six slices written and nothing else:
+- the screen opens from the AF bar's INFO;
+- the dial steps the target (infinity -> 20 m in 3 steps);
+- a half-press takes the lens's 8 m, and one more step gives 7 m;
+- OK saves 7 m; MENU after two more steps keeps 7 m;
+- live view shows no marker, before or after;
+- no fault.
+
+**The batch** (the user runs it; dev card in D: with PA..PF at the root, U_SHELL enabled):
+1. L6n as flashed, the 12-40 with its clutch **forward**, AF mode **MF**, Wi-Fi on. Open the Menu (as notes/22).
+2. One connection:
+   ```
+   python cc_profiles/ushell.py "file memload PA a03f9000 5120" "file memload PB a0df5200 512" "file memload PC a0df5c00 512" "file memload PD a0f39a00 512" "file memload PE a0d94e00 512" "file memload PF a0bb4200 512"
+   ```
+   Each status should read `0x0000`.
+3. Leave the Menu. Open playback and come back, and open and close the Menu once more: the hook site and `render`
+   run all the time, and `memload` writes through the uncached alias, so stale I-cache lines must go (notes/16b).
+4. Half-press once in live view (the bar needs its buffers before the screen can show it).
+
+**The test** (SCP -> the AF mode cell -> OK opens the AF bar -> **INFO** opens Preset MF; the test route, not yet
+the real entry):
+
+| # | Do | Expect / note |
+|---|---|---|
+| 1 | open the screen | title, Exit MENU / Set OK, the bar with the marker at infinity |
+| 2 | one dial click each way | which way is nearer (om-emu can't tell) |
+| 3 | focus near by hand, half-press | the marker jumps to the focus box; note any AF, beep or metering, and whether the next half-press is normal |
+| 4 | a few clicks, OK | back to live view; **the lens moves to the target**; a half-press puts the bar's box there |
+| 5 | open again, change, MENU | starts at the saved distance; MENU leaves it and does not drive |
+| 6 | dial to infinity, OK | the lens goes to infinity |
+| 7 | after the test | playback, a shot, Color Creator: as before |
+
+If the marker never shows or a half-press on the screen does nothing, the I-cache is the first suspect (step 3 again).
+A power cycle removes everything. The dev card's PA..PF are left for the user to delete.
+
+**Result (X, 2026-12-18, the camera, L6n flashed, the 12-40): PASS.** The six memloads all read `status = 0x0000`
+(PA needed one retry, as RM did in RAM test 2; log `build/premf-ram/ushell-run1.log`, gitignored). The user
+reported that every check worked: the screen, the dial, the half-press taking the lens's distance, **OK driving
+the lens to the target** (and to infinity), MENU leaving without a drive, and the camera as before afterwards.
+This is the first time the lens drive has run from patch code on the camera, and the first run of the screen,
+state and hook on the camera. **The dial turned the wrong way** (the user). `premf_dial` now negates message +12 (`not`, `inc`), so on the camera a
+clockwise turn should move the marker right, towards infinity. om-emu dry run on a fresh boot with the rebuilt slices
+only (`build/premf-ram2`): om-emu `md+1` now stays at infinity, `md-1` x3 reaches 20 m, then the half-press and OK
+work as before (X). Only PA and PF changed (`premf_hook` moved 4 bytes to `0x603fa070`); PB..PE are the same. To
+check on the camera.
+
+**Next:** the real way in (PreMF as the AF list's sixth record, with its own storage, the MF icon and a label, in
+place of the AF bar's INFO route); then the rest of step 6 (drive on selecting PreMF, power-on, lens attach); then
+camera placement with the space findings, for a flash.
+
+## 23. After the camera test: layout, half-press, power (2026-12-18; om-emu E118 + L6n = X, code = D)
+
+**Bottom bar (the user's mock-up 2).** All controls in one row at the bottom: Exit MENU at the left,
+`@A01D@Distance  @A020@Lens` (the dial icon, then the half-press icon) in the middle, Set OK at the far right (x 616).
+
+**Half-press with an unknown distance.** On the camera a half-press on the screen always took the target to infinity
+(the user). The handler now leaves the target alone when the lens's distance reads as unknown, instead of treating
+that as infinity. Why the camera's lens reported no distance there is still open (om-emu's stand-in lens gives 8 m).
+
+**Power switch (on hold, the user).** With the screen open the camera does not turn off; it must be left first (the
+user). E118's event map is at `0x60de19b8` (D): `0x9033` (`EVT_KEY_POWER_ON`, the switch moving) is index 2,
+`0x903f` (`EVT_KEY_POWER_OFF`) index 3. The AF bar handles `0x9033` (handler 58: `PostEventToCA(14,3)`), SS_REC does
+not, so our state dropped it. Our state now has its own code list: the 35 stock codes + `0x9033` and `0x9030` (the
+mode dial), both routed as MENU (the list at `0x603fa400`, its index rows at `0x603fa530`). Posting `0x9033` from the
+screen now returns to live view (X), but om-emu's power switch still leaves the screen up, so the switch reaches the
+state as some other message, not yet captured: om-emu ends the session as it powers off.
+
+Staged as `build/premf-ram4` (gitignored, not yet on a card): PA is now 5632 B (`file memload PA a03f9000 5632`);
+PB..PF as before. Superseded by §24's AF-mode build before any camera run.
+
+## 24. Step 4 for real: PreMF as the sixth AF mode (2026-12-18; om-emu E118 + L6n, RAM pokes only = X, code = D)
+
+All in a second patch block, `premf_af.s`, linked at `0x603fa600` after the screen's code, plus tables placed after
+it at load (`premf_af_poke.mjs`); up to `0x603fb500` in all.
+
+**The setting.** The AF mode is group 290 (§10): a descriptor at `0x603ad020` (+4 records, +8 values, +12 byte
+count), records of 5 x 64 B at `0x6039fa20`, each holding its members' values. The members come from 34-byte rows
+`{u16 group, u16 member[16]}` (`0x60346520`, 95 rows, found by `0x602a6b22`); 290's row at `0x6034671e` lists
+290, 290, 1019, 1024, then **2000, which ends the list** (it is not a member: a member written there is skipped, X).
+PreMF adds member **2001** in place of that 2000 (`0x60346726`: `{2001, 2000}`; writing at `0x60346724` overwrote
+1024 and made 2001 follow the tracking value, X). Our records are the five stock ones copied plus
+`{1, 0, 0, 1}` (raw 290 = 1, MF, with the flag 2001 = 1: §10), the values `[0,1,2,3,5,9]` (9 = PreMF, as E143), and the
+descriptor's +4/+8 point at the copies with +12 = 384.
+
+Setting 2001 does not exist in the store, so the getter and setter wrappers are hooked (`0x602d6bcd` -> `premf_get`,
+`0x602d6c2e` -> `premf_set`, D): id 2001 reads and writes one byte, `premf_flag`; every other id re-runs the stock
+code they replaced and goes on (`0x602d6bd2`, `0x602d6c35`). om-emu's `prop_get` stand-in passes these ids to the
+native code, so the hooks run there too (X). Choosing P-MF gives group 9 and flag 1; any other mode clears the flag
+(X). **The flag is RAM only: PreMF comes back as MF after a power cycle** (next to fix).
+
+**The bar.** Key 11's item lists (`0x60f64184`: +4 icons A, +8 icons B, +12 n, +36 labels, +40 n; rows of 12 B
+`{u32 value, u16 kind 3 image / 4 string, u16 id, ptr}`) are copied with a sixth row each: image 4400, string 3300.
+Setting 290's own icon lists (`0x60f6c6f4`) and the SCP's short names (`0x60f9f278`, the three `{ptr, 7}` records in
+`0x60f9f400..500` -> 8) are extended the same way; neither changed anything visible, but they keep the lists
+consistent.
+
+**Images and strings without touching the stock tables.** The image lookup `0x60bc57a3` (a0 = table + 4 x id; the
+only reader of the table, D) is hooked: 4400 and 4401 return our own entries (records `{0x0e, w, h, 8, 0, size,
+bitmap}` with RLE type 3 bitmaps, uncached pointers), anything else the stock lookup. GetString `0x60bc57e0` is
+hooked in front of L6's `osd_name_hook` (`0x605f6440`): 3300 = "Preset MF@A028@" (the INFO hint), 3301 = "P-MF".
+
+**The icons** are drawn from scratch (our own bytes): the bar's P-MF, 50 x 38, white with grey anti-aliasing and an M
+with sloped sides (image 4400), and a thin P-MF for the SCP, 64 x 48, in the SCP's thin font colours (image 4401).
+
+**The SCP cell** is an image item (descriptor `0x60ec3cc4` = {mode 2, count 5, list `0x60ec0b7c`}, entries
+`{ffff,0,7,0,7,0,image,0}`: 3330, 3327, 3329, 3331, 3328). Its index comes from a code no table maps PreMF to, so
+the list is copied with a sixth entry (4401) and the item's set-index function `0x60cd8fa0` (about 700 callers) is
+hooked: when the item's list (+136) is our copy and the flag is set, the index is 5. Every other call costs one
+compare (X: P-MF in the cell; C-AF+TR shows the stock image again).
+
+**The top-left icon of the bar screen** (descriptor `0x60f03204`, list `0x60f02608`: 406, 407, 405, 408, 399). Its
+1-based code is 0 for a mode the stock table lacks, and 0 hides the icon before the list is used (`0x60c53a6c`, D).
+The list is copied with a sixth entry (4400); a hook at `0x60c53a6c` turns code 0 into 6 while the flag is set, and
+otherwise hides as stock (X: P-MF shows; C-AF+TR as stock).
+
+**INFO only on P-MF.** The AF bar's INFO now goes to `premf_info` instead of straight to the screen. It opens the
+Preset MF screen only when the flag is set **and** setting 262 is 290 (the bar showing is the AF mode's; inferred
+from the values seen there, I); otherwise it jumps to the stock INFO handler (`0x60cb7ddd`) with the registers it
+came in with. X: P-MF highlighted -> `0x0205`; another AF mode, or the ISO bar with PreMF set -> stock (`0x0403`).
+The test route (INFO with Color Creator -> the screen, §22) is removed; Color Creator's routing matches stock (X).
+
+**Revised: PreMF kept by the stock store (same day).** Member 2001 and its RAM byte are gone. PreMF is now the
+record `{290 = 1, 1019 = 1, 1024 = 0}`: MF with the S-AF+MF flag set, a combination no stock record makes (S-AF+MF is
+`{0, 1, 0}`), so the group read tells them apart and both values sit in the camera's own settings store (1019's byte
+at `0xa1b526d3`, X). No getter or setter hooks and no member-row edit any more; `premf_on` (raw 290 = 1 and
+1019 = 1, through the stock getter `0x602d6bc4`) replaces the flag in the three hooks. Every direct stock read of
+1019 (`0x60afcd4c`, `0x60afcdf6`, `0x60afce3b`, `0x60afd093`, `0x60b46f62`, `0x60b4ac7d`, D) saves or restores
+290 / 1019 / 1024 together; the `mov 1019,d1` sites are line numbers passed to an allocator, not reads. The AF
+system may still read 1019 through a table (not checked): to watch on the camera in MF. Fresh boot (X): P-MF ->
+1, 1, 0, group 9, the SCP cell and bar icon show P-MF, INFO opens the screen; S-AF+MF -> 0, 1, 0, group 3, INFO
+stock; MF -> 1, 0, 0, group 2; P-MF again -> group 9; C-AF+TR -> 2, 0, 1, group 5. om-emu keeps no settings over
+a power cycle on E118, so survival is for the camera to show. **The distance is still in patch RAM.**
+
+**Still to do:** keep the preset distance across a power cycle; new slices (PA grows to `0x603fb500`, plus the hooked and edited
+stock sectors) and a camera RAM test; the rest of step 6; the power switch (on hold).
+
+## 25. The screen's half-press runs AF (2026-12-18; om-emu E118 + L6n, RAM pokes only = X, code = D)
+
+**Why the camera's half-press gave infinity.** `premf_take` read the lens record's distance (+12) on the half-press
+and swallowed both the press and its release, so AF never ran; the lens reads -1 until AF has run (notes/29), which
+§23's fix now keeps out. In PreMF (MF underneath) a half-press would not run AF anyway.
+
+**Now (the user: AF on the screen, the result becomes the distance):**
+- `premf_enter` switches the AF mode to S-AF (290, 1019, 1024 = 0) through the bar's own member write `0x602a6050`
+  (`0x602d70dc` posts the property notice, then the setter `0x602d6c17`), and sets `premf_saf`.
+- The half-press (`0x9000`) is no longer consumed: `premf_hook` passes it to L6's `hud_hook`, which runs the stock
+  event filter for every message and only draws on panel 10, so the camera app gets it as in live view.
+- The release (`0x9001`) first runs `premf_take` (the distance AF left the lens at), then goes on as well.
+- `premf_exit`, our state's child-5 exit hook (its slot in `ss_exit` was 0), writes PreMF back (1, 1, 0) when
+  `premf_saf` is set, whichever way the screen is left (MENU, OK, the power switch's `0x9033`, the mode dial).
+
+X (fresh boot): the screen sets group 0 (S-AF); after a half-press the marker is at the stand-in lens's 8 m; MENU
+and OK each leave group 9 (PreMF). om-emu does not model AF: a half-press in live view in S-AF posts no lens request
+there either, so whether AF runs from the screen is for the camera to show. **If the camera is switched off with the
+screen up and the exit hook does not run, S-AF is what gets saved** (the power-off issue, on hold).
+
+Layout: the screen code grew to `0x603fa414`, so the state's code list moved to `0x603fa440` / `0x603fa570` and the
+AF block to `0x603fa700` (its tables now end at `0x603fb5e0`); `build_all.sh` checks the screen's end.
+
+## 26. The preset distance in the settings store (2026-12-18; om-emu E118 + L6n = X, code = D)
+
+**How the store is built (D, X).** A setting's table entry (`0x603c612c + 4 x id`) is {u16 descriptor, u16 index}.
+The descriptor is (property << 4) | type: bits 0-2 the element size (1, 2, 4), bit 3 signed. Properties are arrays:
+the table at `0xa1be81f4` (8 B each: +0 the descriptor, +2 the element count, +4 the object) - read by `0x60076bc6`
+(d0 descriptor, d1 index, a0 object or 0; `call [d2,d3],12`), written by `0x60076c9d` (the same plus a1 = value;
+`call [d2],28`), which is what the setter `0x602d6c2e` ends in; the write stores the object and a second copy
+(`0x6008095d`). Ids can share a property: 290 is `0xc02`[1], and the movie AF mode 25, 537, 291 and 540 are its
+elements 0, 2, 3, 4 (these change with the mode dial, X). 1932 properties have objects; only 666 hold settings.
+
+**Where the settings live.** Every settings property is packed, with only 1-3 byte alignment gaps, into one arena
+from `0x61b3cac8` (X). The store handles `0x61b3cac0` + 128 KiB as one block: `0x6007654f` passes exactly that
+address and size to `0x6007676b`, `0x600763fc` clears its header, and `0x60076b60` classifies addresses by that range
+(D). The AF mode (290, 1019, 1024) is in it, and it survives a power cycle on the camera.
+
+**The slot: property `0xe22`, element 3** (u32 at `0x61b5297c`, inside the block). `0xe22` has 5 elements; settings
+name only 0-2 (851, 852, 853); the only direct loads of its descriptor `0xe224` (`0x6055605a`, `..65`, `..71`) read
+elements 0, 1, 2 (D); elements 3 and 4 were 0 at mode-dial positions 0-7 (X; om-emu stops at position 8, the movie
+position, on an SCPU command it does not model). Other spare elements (`0x919`[2,3], `0xed0` / `0xed1`[6..9],
+`0xf63`) are fallbacks; `0x8f2`[0] = 2000 and `0x981`[0] = 540 hold defaults, so something uses them.
+
+**Use.** The value is `0x504d0000 | distance` (5 mm units, `0xffff` = infinity): "PM" in the top half, so the zero of
+a fresh camera or anything foreign reads as infinity. The screen's entry reads it through `0x60076bc6` into
+`S_PMF_SAVED`; OK (`premf_ok`) writes it through `0x60076c9d` as well as to `S_PMF_SAVED`. X, fresh boot: the element
+0 -> the screen at infinity; 4 dial steps and OK -> `0x504d0bb8` (15 m); reopened at 15 m; 2 steps and MENU -> still
+15 m. om-emu cannot keep settings over a power cycle on E118, so the camera has to show that the distance comes back.
+
+Open: whether a stock "settings changed" step has to run for the save to happen at all (the bar also calls
+`0x602d70dc`, which writes the changed setting's id into property `0x8b5`; our element has no id). If the distance
+does not survive while the AF mode does, that is the first thing to look at.

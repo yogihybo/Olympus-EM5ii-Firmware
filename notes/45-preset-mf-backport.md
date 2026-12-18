@@ -477,3 +477,51 @@ Cautions:
 black at alpha 140), as the bar's own track.
 
 **The title** "Preset MF distance" has no stock string; it is ours (ASCII through SetText8013, as the bar's labels).
+
+## 14. Step 5 revised: a screen state of our own, as the OM-1 (2026-12-18; D unless tagged)
+
+**Decision (user, 2026-12-18):** set mode is a **GUI state and screen of its own**, as the OM-1's `0x0205`
+SS_REC/ID_ST_DISTANCE_SETTING, not the live view in image-only mode (§13 stays as a fallback). E118's SS_REC has four
+children (`0x0201` DIRECT_PREPARE, `0x0202` SETVAL, `0x0203` OSD_OFF, `0x0204` CURSOR); E143 added the fifth
+(om-emu state names, X).
+
+**How a GUI state is defined (menu task, `0x50ba4dd5..0x50ba4ecb` + `0x50ba4f2a`; tables read live in om-emu, X).**
+The machine `*0x615e9970` (byte 0 parent, byte 1 child, +4 a pointer to an array of per-parent descriptors, index
+parent - 1). A parent's descriptor:
+
+| offset | field | SS_REC (parent 2), descriptor `0x60f871c4` |
+|---|---|---|
+| +0 (u8) | number of children (the dispatcher refuses a child above it) | 4 |
+| +2 / +6 (u16) | number of key codes | 35 |
+| +8 | handler-index table: one row of n codes per child, u8 (u16 if +28 is set) | `0x60f87118` (4 x 35 B) |
+| +12 | handler pointers (index from the row) | `0x60f870c8` (20) |
+| +16 | key codes {u32 message id, u32 index}, stride 8 | `0x60f86fb0` |
+| +20 / +24 | enter / exit hooks, one per child | `0x60f871a4` / `0x60f871b4` |
+| +28 (u8) | the row width flag | 0 |
+
+SS_REC's 35 codes include the main / sub dial (`0x9032` / `0x9031`), OK `0x900c`, MENU `0x900e`, INFO `0x9014`, the
+arrows, and their OFFs; not the half-press (`0x9000`; taken before the keymap). Enter hooks: `0x60ccd78b`,
+`0x60ccd05a`, `0x60ccd40c`, `0x60ccd60c`; exit: `0x60ccd9cf`, `0x60ccd456`, 0, `0x60ccd6c0`.
+
+**So the state `0x0205` is data plus our handlers:** child count 4 -> 5; the index table copied to patch space with a
+fifth 35-byte row (our keys -> new handler indices, the rest -> the stock "ignore"); the handler table extended with
+ours; the enter / exit arrays with a fifth entry (our enter hook builds and shows the screen; our exit hook takes it
+down). A handler returns the next state (0 = stay; e.g. `0x0108` to go back to the live view). The state's name
+(om-emu only) is not needed by the camera.
+
+**The screen.** A stock setting screen is a "screen builder" object; the Color Creator one (`0x50c56373`, notes/41
+§16 on the `plugin-structure` branch) runs its init methods (a3 + 4, a null-ended list), calls `0x50b94a2c(179,
+a3 + 32, 82, ...)`, and shows its panel with `showpanel(129, 1)` (`0x50ccc90c`; the current panel id at
+`0x615f7be0`). The GUI shows one panel at a time over the live image (§13). **Open, and the next trace:** where
+`showpanel` gets the panel for an id (a resource layout table, so a new panel needs resource data; or objects
+registered at run time, so our enter hook can make one with CreateInstance / GPanel_AddChild as the HUD already
+does), and what E143's `0x0205` shows (its panel id and builder; om-emu E143: AF bar -> PreMF -> INFO).
+
+**Plan for step 5 (revised):**
+1. Trace `showpanel`'s id lookup on E118, and E143's `0x0205` enter hook and panel.
+2. Choose the panel route: reuse a stock panel id whose content we replace, a new panel registered at run time, or
+   a new resource panel.
+3. om-emu prototype with RAM pokes: the fifth SS_REC child (tables in a scratch area), an enter hook that shows a
+   panel, and the AF bar's INFO -> `0x0205`. Pass = the state is entered, a blank screen over the live image,
+   MENU returns to `0x0108`.
+4. Then the content (title, bar, marker, readout, Exit [MENU] / Set [OK]) and the keys, as §12.

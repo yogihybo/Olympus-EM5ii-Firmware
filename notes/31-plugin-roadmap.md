@@ -2,6 +2,10 @@
 
 Status: **planned, not started** (2026-12-08). The current flashed build is L6i (notes/23).
 
+**Revised 2026-12-18:** the feature block may come from internal flash instead of the card; see
+§"Revision: one feature block, hooks only in the image" at the end. Steps L7/L7a below stand as the card-based
+plan until that route is proven.
+
 Numbering (2026-12-12): these steps were first named L6j / L6k; they are the **plugin layer, L7** in
 notes/23 and docs/TECHNICAL.md, so they are now **L7** and **L7a**. L6j is the Color Creator WB unlock
 (notes/39). The parked L7 build in `flash_ladder.py` (`.plug` in the unloaded gap) is superseded by this plan.
@@ -143,3 +147,64 @@ with Fujifilm's MF distance bar. Chosen layout:
 
 New features (battery %, the focus meter, a Caduceus menu row: notes/25) go into the plugin, and only
 need a firmware step when they need a new hook site.
+
+## Revision: one feature block, hooks only in the image (2026-12-18)
+
+**Goal (user's choice).** All feature code, tables, icons and strings live together in one block. The flashed
+image keeps only what has to be there: hook jumps, small trampolines and the loader, plus the direct edits that
+are cheaper than a hook. With no block loaded the camera behaves exactly as stock.
+
+**Where the block comes from.** Two candidates, the same block format for both:
+
+- *Internal flash* (proposed by another agent, checked against notes/33, 34, 36): the block sits in the 0xFF tail
+  of the update file (flash `0x41418000`, 32 KiB-aligned, 12 KiB past sec8's empty slot, well before the non-FF
+  data near the end). The updater writes the whole 21,364,736-B block, tail included (notes/34 §12), and boot
+  never copies it, so the loader reads it with `sub_60073bd2` in mode `0x1xx` (NAND read `0x6011da4b`) into a
+  heap block. No card dependency, no card-write crash risk (notes/29), any time after boot; but every feature
+  change is a firmware update again.
+- *`PLUGIN.BIN` on the card* (steps L7/L7a above): read on the first half-press like `LOOKS.BIN`; feature changes
+  are a new file, deleting it turns features off.
+
+**Safety rule for the flash route.** In `sub_60073bd2` the mode alone picks the operation: `0x0xx` writes
+(`0x6011dad3`), `0x2xx` erases (`0x6011dced`). The mode is a constant in the loader and in every probe, and om-emu
+must show the call reaching `0x6011da4b` and never the write or erase path before anything runs on the camera.
+The read must land in a heap block, never image RAM.
+
+**No pointers into the block from the image.** The block's address is only known at run time and the image can't
+be written then, so a stock data pointer can't be repointed at it. Each pointer edit becomes a hook on the code
+that reads it: the hook returns our table when the block is loaded, the stock one otherwise. Code pointers (panel
+slots, object factories) may point at fixed trampolines in the caves. This also removes the boot-order problem:
+before the loader runs, every hook falls through to stock.
+
+| Preset MF today (pointer edited) | As a hook |
+|---|---|
+| GUI parents 2 and 4 -> our state and AF-bar copies | the function that looks up a GUI parent |
+| AF group descriptor -> our records / values | the AF group's record and value lookup |
+| key 11's lists, setting 290's icon lists, SCP names | the readers of those lists |
+| SCP cell list, top-left icon list | already covered by the `premf_idx` hook; drop the list edits |
+| panel slot 240, object-factory slot | code pointers: fixed trampolines |
+
+Open: find those readers and count the hooks (some may share one lookup function).
+
+**Hook shape.** Each hook site jumps to a trampoline in the caves: if the block is loaded, call the block's entry
+for that hook (an entry table in the block header); if not, run the replaced stock instructions and return.
+
+**Which patches move.**
+
+| Patch | Moves? | Why |
+|---|---|---|
+| Distance bar (`hud_dof`) | yes, first | about 2.5 KB in caves; frees `aud` (981 B) for the loader and trampolines |
+| Screenshot (`shot_bmp`) | yes | about 4.5 KB over eight caves, all freed |
+| Preset MF | built in the block from the start | about 6.6 KB; never fitted the caves (largest free fragment 121 B) |
+| Look builder (PEN-F colour engine, `LOOKS.BIN` reader) | mostly | builder code moves; its hook stays; look data stays in `LOOKS.BIN` |
+| UP opens the wheel (L6k), arrow hint (L6l), MENU on the wheel (L6m) | probably not | a few bytes each, mostly changed branches; trampolines would cost more |
+| WB in Color Creator (L6j/L6n) | no | changed numbers in the stock rule table, no code |
+| Loader, trampolines, hook jumps | no | they are the part that must be in the image |
+
+**Order.** (1) om-emu: the loader's read path and mode check; (2) a read-only RAM probe on the camera that also
+runs code from the heap block; (3) the loader plus the distance bar in the block, RAM test, ladder step, flash;
+(4) Preset MF built into the block; (5) the screenshot code when it is next changed; (6) the look builder last,
+as the core feature. Working features move only when they are next changed, not all at once.
+
+**Trade-off.** One block, one build, one CRC, and the caves left for hooks; but one loader bug takes every moved
+feature out at once (they fall back to stock), so the loader gets the most testing.

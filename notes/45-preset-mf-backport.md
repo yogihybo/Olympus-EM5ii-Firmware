@@ -1130,3 +1130,59 @@ with its index rows at `0x603fa5b0` (moved up from `0x603fa440` / `0x603fa570` t
 boot: the power-off from the Preset MF screen goes to `0x0104` like the stock states, and a second diagnostic marker
 in `premf_exit` showed the exit hook running in that step, so PreMF is written back before shutdown. To confirm on
 the camera: the camera turns off with the screen open, and comes back in P-MF.
+
+## 28. Step 6: when the lens is driven (2026-12-18; om-emu E118 + L6n = X, code = D)
+
+**One rule for every trigger.** `premf_tick` (`premf_af.s`) runs on each GUI message, from `premf_ev`, which the
+event filter's hook site now jumps to before `premf_hook`. In live view (panel 10) with the still AF mode in use
+(setting 262 = 290; movie has its own AF setting, 25), when PreMF is set and `LensInfoGet(0)` reports an
+electronic lens, it reads the saved distance from the store (§26) and posts one DST_ABS request (`premf_drive`,
+§22's code moved out of `premf_ok`). A byte, `premf_armed`, stops repeats: the drive sets it once posted, and it
+falls to 0 when PreMF, the lens or the still AF mode goes, and on every exit from the Preset MF screen. So:
+
+| Event | Why it drives |
+|---|---|
+| PreMF chosen in the AF bar or the SCP | PreMF was off, armed 0; drives back in live view, not while the bar's cursor passes (the bar writes the mode as the cursor moves, X) |
+| OK on the screen | `premf_ok` only saves; `premf_exit` clears armed, so the drive goes to the new distance back in live view |
+| MENU on the screen | the same, to the saved distance (a half-press on the screen may have moved the lens) |
+| lens attached | the lens check was 0, armed 0 |
+| power-on, wake | armed starts at 0 (wake: only if the lens reads as absent while asleep; to see on the camera) |
+| no request free | armed stays 0 and the next message tries again |
+
+No drive with no electronic lens, in another AF mode, in movie, in menus, playback or the AF bar. The clutch is not
+checked: with the 12-40's clutch back the lens is in its own MF and a request should do nothing (to see).
+
+**Timing.** The check runs per message, and om-emu shows no timer messages in idle live view (a diagnostic build
+logged only inputs, e.g. `0xf001` for Fn3), so after power-on or a lens attach the drive may wait for the first
+button, dial or half-press. If the camera shows the same, a half-press in PreMF would start the drive just before
+a shot; a lens-ready event is the fix to look for then.
+
+**om-emu (X).** om-emu's E118 has no lens request pool (§22), so `alloc` returns 0 and each check retries; a
+probe counts `premf_drive` calls and reads the distance. Fresh boot, setup: S-AF, no calls; cursor onto P-MF in the
+bar, none; OK to live view, calls with infinity (nothing saved). With armed set by hand (a posted request): no
+calls in live view; the screen at 20 m + OK, calls with 20 m; the screen + a dial step + MENU, calls with the saved
+20 m; MF selected, armed 0 and no calls; P-MF again, 20 m. Not in om-emu: movie (mode dial 8 is unmodelled), a lens
+attach, the camera's own power-on (the slices load after boot; armed 0 stands in for it).
+
+**Sizes.** state 461 B (the drive moved out), screen 1608 B (end `0x603fa448`, under the code list at
+`0x603fa480`), af 3188 B at `0x603fa700`, its tables after it to `0x603fb6e0`.
+
+**RAM-test slices** (`build/premf-ram3`, gitignored, scratch `mkslices.mjs`). The prototype now also edits stock data
+and four jump sites (§24), so each edited image sector is its own slice, every one checked against the flashed L6n
+main: only our windows differ. 16 slices, in load order:
+
+| File | Where (uncached) | Bytes | What |
+|---|---|---|---|
+| PA, PG | `a03f9000`, `a03fa400` | 5120 each | the gap: all our code and tables (RAM only) |
+| Q0, Q1 | `a0df5200`, `a0df5c00` | 512 | object factory slot, panel slot 240 |
+| Q2 | `a0f39a00` | 512 | GUI parents 2 and 4 |
+| Q3 | `a0d94e00` | 512 | render's colour calls |
+| Q4 | `a03ad000` | 512 | the AF group descriptor |
+| Q5, Q6, Q7 | `a0f64000`, `a0f6c600`, `a0f9f400` | 512 | key 11's lists, setting 290's icon lists, the SCP name records |
+| Q8, Q9 | `a0ec3c00`, `a0f03200` | 512 | the SCP cell and top-left icon descriptors |
+| QA, QB, QC | `a0bc5600`, `a0cd8e00`, `a0c53a00` | 512 | jumps: image lookup and GetString, set-index, icon code |
+| PF | `a0bb4200` | 512 | the event filter's hook site -> `premf_ev`, last |
+
+Dry run (X): a fresh boot with only these 16 written: P-MF chosen through the SCP and the bar, the screen from INFO,
+four dial steps to 15 m, OK: calls with 15 m in live view; MF and back to P-MF: 15 m; playback and menu round trips;
+no fault.

@@ -525,3 +525,50 @@ does), and what E143's `0x0205` shows (its panel id and builder; om-emu E143: AF
    panel, and the AF bar's INFO -> `0x0205`. Pass = the state is entered, a blank screen over the live image,
    MENU returns to `0x0108`.
 4. Then the content (title, bar, marker, readout, Exit [MENU] / Set [OK]) and the keys, as §12.
+
+## 15. Step 5: how a panel is made, and where ours goes (2026-12-18; om-emu E118 = X, code = D)
+
+**Panels are made at run time from descriptors in the main image; no resource data.** Probes while Fn2 opened the
+Color Creator screen (X):
+- `showpanel(129, 1)` (`0x50ccc90c`, d0 = panel number, d1 = 1).
+- `CreateInstance` (`0x50bbb5e8`; run-time `0x60bdc608`, the factory the distance bar uses) with d0 = `0x6071`
+  (object id), d1 = GScreen (`0x619bf8dc`), a1 = **panel descriptor `0x60df33c0`**: the panel object, the one GScreen
+  + 412 then points at (§13).
+- 13 more `CreateInstance` calls for its children (kind `0x8003`, one `0x8010`), each from an 88-byte item
+  descriptor (`0x60e15f48`, `0x60e15fa0`, ...), added by code after the panel exists (callers `0x50b941e3`,
+  `0x50b9a38f`).
+
+**The panel switch (D).** The function around `0x50bbf195..0x50bbfe6d` takes a panel number d3 in 0..253 and jumps
+through the table **`0x60df59c8` (254 words)**. Each case is the same 5 instructions: `call 0x50bbb5d1`
+(GetGScreen), `mov a0,d1`, `mov (8,sp),a0`, `mov <object id>,d0`, `mov <descriptor>,a1`, then the shared
+`call CreateInstance` at `0x50bbfe3c` (run-time `0x60be0e5c`). Slot 129 is Color Creator's (`0x50bbf872`, object
+`0x6071`, descriptor `0x60df33c0`); slot 10 is the live view's (object `0x600a`).
+
+**100 slots are spare** (they jump to the default `0x50bbfe5e`, D): 1, 2, 3, 7, 8, 14, 20-23, 26, 29, 34, 40, 48,
+78-94, 100-105, 113, 115, 122-128, 136, 137, 140, 143, 145, 146, 148-157, 159-162, 166, 167, 169, 172, 185, 187,
+189, 191-200, 208-210, 213-218, 221-226, 240.
+
+**Panel descriptor** (44 bytes, D/X): `{u16 object id, u16 next id?, ptr 0x60df1874, 7, 0, 1, 0xfffe, 0x1f, 0x1f, 0,
+100, 100}` (the fields after the pointer are layout/flags, not decoded). It does not list children. The next
+descriptor in the image starts right after it (`0x6072`, `0x6073`, ...: a packed array).
+
+**So our screen needs:**
+1. **A panel:** one spare slot's jump-table word -> our 5-instruction case (our object id, our descriptor: a copy of
+   129's 44 bytes with our id), in patch space. Data edit + a few bytes of code.
+2. **A state:** `0x0205` as §14 (SS_REC's tables in patch space with a fifth child).
+3. **Enter hook:** `showpanel(ours, 1)`; then add our items (title, bar, marker, readout, Exit [MENU] / Set [OK])
+   to the new panel with the factory and GPanel_AddChild, as `hud_update` does on Panel 10; keep the target.
+   **Exit hook:** nothing to free if the GUI destroys the panel's children when it shows another panel (to check);
+   otherwise hide ours.
+4. **Handlers:** dial (target), OK (save, drive, return `0x0108`), MENU (return `0x0108`), half-press in the global
+   filter (`hud_hook`) while the state is `0x0205` (take the lens distance).
+5. **Entry:** INFO on PreMF in the AF bar returns `0x0205` instead of going back to the SCP (§12's routes A / B,
+   now to the new state).
+6. **Live image:** check that the image keeps running under our panel (it does under 129).
+
+Not traced (not needed to build): E143's own `0x0205` enter hook and panel number; the panel descriptor's fields.
+
+**Next: an om-emu prototype with RAM pokes** in the blank sec1 tail (`0x603f8128`, 1752 B of `ff`): our case code and
+descriptor on a spare slot, then from the debug API `showpanel(slot, 1)` from the live view. Pass = a blank panel
+over the live image (the shooting info gone) and a return to panel 10 with `showpanel(10, 1)`. Then the state
+tables and hooks.

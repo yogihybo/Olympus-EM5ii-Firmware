@@ -612,3 +612,57 @@ To check on the camera with the first RAM test of the screen.
 then the items themselves (first a title text and the bottom bar, reusing the distance bar's `CreateInstance` +
 `GPanel_AddChild` + `OnCreate` sequence, which worked on panel 240 in this test with Color Creator's item
 descriptors).
+
+## 17. Step 5: the state 0x0205 works (2026-12-18; om-emu E118, RAM pokes only = X, code = D)
+
+**Result (X):** live view -> OK (SCP `0x0403`) -> OK on AF Mode (AF bar `0x0407`) -> INFO -> **`0x0205`, panel 240**
+(blank); OK and the arrows are ignored; MENU -> **`0x0108`, panel 10** (the live view with its info). Three cycles
+in a row; afterwards the SCP, the Fn2 screen (`0x0202`) and a half-press all work; the GUI task idle, no errors.
+
+**How the dispatcher works (D, `0x50ba4db0`; corrects §14).** For a message, the code's index `x` (codes table,
++16) and the current child `c` give the handler index `idx[x * children + (c - 1)]` (one row per *code*, one column
+per child). The handler (via `calls`) returns the next state `(parent << 8) | child`, 0 = stay. On a change: the old
+child's exit hook, then the new state's enter hook. Codes not in the parent's list never reach a handler (dropped).
+The descriptor's +4 (u16) is the handler count. Handlers 0-2 of SS_REC are `clr d0; retf` (ignore).
+
+**Leaving a screen for the live view is a handshake with the camera app (X, from the GUI's own log lines, read by
+probing the log function `0x50cc9ab3` and decoding its format string).** The stock exits (the AF bar's half-press
+`0x60cb7cf9`, Color Creator's MENU) do `PostEventToCA(14, 3)` (`0x50ccc796`, run-time `0x60ced7b6`) and return
+**`0x0104`** (SsCommon_StBlackScreen), not `0x0108`. The camera app answers with `0xf000`
+(`guiEventFilter::check_Rec_Disp_Event`), whose `0x0104` handler moves to `0x0108`; its enter hook rebuilds the rec
+info and the camera app's display path calls `showpanel(10)`. Returning `0x0108` directly, or `0x0104` without the
+post, leaves the GUI waiting with our panel up and the keys dead (X; first two attempts).
+
+**What was built (patch space, after §16's panel; run-time addresses):**
+
+| What | Where |
+|---|---|
+| SS_REC descriptor copy: 5 children, 22 handlers, our index table / handler table / enter / exit arrays; stock codes table | `0x603f81b8` |
+| enter `[4 stock, premf_enter]`, exit `[4 stock, 0]` | `0x603f81d8`, `0x603f81ec` |
+| handlers `[20 stock, premf_menu (20), premf_goto (21)]` | `0x603f8200` |
+| index table 35 x 5 (child 5 = Color Creator's column with handler 5, the builder key passer, -> 1 ignore; MENU -> 20) | `0x603f8258` |
+| `premf_enter`: `showpanel(240, 1)` | `0x603f8308` |
+| `premf_menu`: `PostEventToCA(14, 3)`; return `0x0104` | `0x603f831a` |
+| `premf_goto`: return `0x0205` | `0x603f832e` |
+| Parent table entry 2 (`0x60f39ab8`) -> our descriptor | data edit, 4 B |
+
+```
+premf_enter:	add -12,sp; mov 240,d0; mov 1,d1; call SHOWPANEL(0x60ced92c),[d2,d3,a2,a3],80; ret [],12
+premf_menu:	add -4,sp; mov 14,d0; mov 3,d1; call POST_CA(0x60ced7b6),[d2,d3,a2],48; mov 0x0104,d0; ret [],4
+premf_goto:	mov 0x0205,d0; retf [],0
+```
+
+**The test entry** (to be replaced by step 5's real gate): SS_MENU_LV (parent 4: 20 children, 72 codes, 118
+handlers) copied with a 119th handler = `premf_goto`, and INFO (`0x9014`) in child 7 (the AF bar) pointed at it.
+It needs to be in place before the AF bar opens (poking while the bar was open did not take). The copy is 1.5 KB
+(`0x603f8340..0x603f8ae0`; the sec1 tail is `0xff` up to at least `0x603f9000`); the real entry will be a gate in
+`hud_hook` or a wrapper on the one handler (§12), not a table copy.
+
+**Ignored for now:** the half-press in `0x0205` (`0x9000` is not in SS_REC's codes; §12's set route takes it in
+`hud_hook`); the system events in child 5's row (power, mode dial, playback: Color Creator's handlers 3, 4, 6, 7, 8,
+9, 12, 13 kept as they are; to test).
+
+Prototype sources (scratch, not committed): `premf_panel.s`, `premf_ctor.s`, `premf_state.s`, and the poke scripts.
+
+**Next:** the screen's content on panel 240 (title, bar, marker, readout, Exit [MENU] / Set [OK]) from the enter
+hook, then the dial and OK handlers.

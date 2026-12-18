@@ -666,3 +666,70 @@ Prototype sources (scratch, not committed): `premf_panel.s`, `premf_ctor.s`, `pr
 
 **Next:** the screen's content on panel 240 (title, bar, marker, readout, Exit [MENU] / Set [OK]) from the enter
 hook, then the dial and OK handlers.
+
+## 18. Step 5: the screen's title and bottom bar (2026-12-18; om-emu E118, RAM pokes only = X, code = D)
+
+Panel 240 now shows "Preset MF" at the top left and the stock bottom bar, "Exit [MENU]" on the left and "Set [OK]"
+on the right, the same layout as Color Creator (X; screenshot `build/premf-screen5.png`, not committed).
+The panel's own constructor builds the items, so the enter hook stays one `showpanel` call.
+
+**Items are built in the panel constructor, not the enter hook.** `showpanel(240, 1)` does not create the panel
+right away. Right after the call, `GScreen+412` still holds the old panel (`0x61a0b75c` = live view), and items
+added to it go when that panel is taken down (X; probe in `premf_enter`). Stock classes build their items in their
+constructor, and ours now does the same: `premf_ctor` calls `premf_build(a0 = new panel)` after its set id / set
+descriptor, then the stock `CreateInstance` tail. Three exit and re-entry cycles from the AF bar ran clean, and the
+SCP and the half-press worked afterwards (X).
+
+**Text colour comes from the class init, not `showpanel`.** At first the labels drew yellow and broken up. The
+palette choice in `showpanel` (`0x50cccb06..0x50cccb82`, by panel number) gives nothing to panels 65 and up, 129
+included. Color Creator's palette comes from its class init `0x50be4ce1`, which calls:
+
+| Call | Run-time | What |
+|---|---|---|
+| `0x50cb8a7b(4)` | `0x60cd9a9b` | palette 4 ("Shooting") |
+| `0x50ba93d8()` | `0x60bca3f8` | the draw control |
+| `0x50ba955a(1)` | `0x60bca57a` | draw mode 1 |
+
+`premf_ctor` makes the same three calls after the base init (X: white text, as stock). The class init also writes
+Color Creator's vtable `0x60e163cc`, which differs from the base panel's `0x60df7a04` in slots 0, 91, 100, 102, 103
+and 106. Slot 106 (`0x50be4d6d`) is its item builder, and slot 91 (`0x50be4e67`) calls `0x50ccd44c(0xfff8, 1, 2)`
+and `0x50cccbcd`, which draw the colour wheel (X: calling them on our panel put the wheel up; it cleared on exit).
+We keep the base vtable.
+
+**Labels.** The bottom labels are text items (class `0x8010`, as Color Creator's "Quit [MENU]"). Each is created
+with `CreateInstance`, `GPanel_AddChild`, `OnCreate` and `SetVisible`, plus two fields copied from the stock label:
+item +32 = `0x0101` and +132 = 22, the font and style. Without these the text came out broken up.
+
+| Text | How |
+|---|---|
+| Exit [MENU] | `SetStringId` `0x60bf3968`, string 913 |
+| Set [OK] | `SetStringId`, string 197 |
+| Preset MF | `TEXT_SETTER` `0x60bf4071` with our own UTF-16 string, called with `[d2,d3,a2,a3],24` as in `cc_stub.s` |
+
+E118 has no "Preset MF" string, so the title is ours. `SetText8013` (`0x60bef5d0`) with an 8-bit string left the
+title blank; `TEXT_SETTER` with UTF-16 works (X).
+
+**The strip is 640 px.** The stock strip item `0x60e161b0` has a 720-wide rect, but its image (resource 4153) is
+640 px and the item doesn't stretch it. Text draws fine past x 640, so nothing clips the panel; its rect is 800 x 600.
+A second item covers x 640..719 with the same image: the stock descriptor word for word, with id `0x303` and rect
+640,439,80,42 (X: full width, as Color Creator). The descriptor's image list is at +56 (`0x60e15e04` =
+{`0xffff`,0,7,0,7,0,4153,0}), not +12.
+
+**Built (patch space, run-time addresses; the sec1 tail is `0xff` from `0x603f8128` to `0x60411000`, 100 KB):**
+
+| What | Where |
+|---|---|
+| `premf_ctor` (§16 plus palette / draw calls and `premf_build`), 94 B | `0x603f8d00` (hash entry `0x60df5214` -> here) |
+| `premf_enter` (`showpanel(240, 1)`), `premf_build` and its item table, 648 B | `0x603f8e00` |
+| items: strip, strip x 640, Exit, Set, title | table `{descriptor, kind 0 plain / 1 string id / 2 wide text, argument}` |
+
+`premf_goto` moved to `0x603f831c` when the enter hook left `premf_state.s`.
+
+**Next: the bar and marker.** The design (§12) reuses the live-view distance bar, so this means `hud_dof`'s renderer: an
+RLE bitmap built at run time into a `scheap_phyalloc` buffer and handed to an image item with `SetHandle`. Its code
+is not in the stock image, so this needs om-emu booted on our patched main (`--main`, as the `om-emu-e118-l6n`
+config) with the PreMF pieces built into the patch. That is where the prototype moves from scratch pokes to a
+source file.
+
+Before the camera can use the 100 KB `0xff` tail, it needs checking that the tail is loaded into RAM there. So far
+every byte there has come from om-emu pokes.

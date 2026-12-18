@@ -794,3 +794,58 @@ Prototype sources (scratch): `premf_screen.s`, `premf_state.s`, `premf_ctor.s`, 
 
 **Next:** the main dial moves the target along §12's stops (`premf_xt`, then `render` and `SetHandle`); OK saves it
 (+128) and MENU leaves it; a readout of the target ("3.5 m", "∞"); then the half-press through `hud_hook`.
+
+## 20. Step 5: the main dial, OK and MENU (2026-12-18; om-emu E118 + L6n, RAM pokes only = X, code = D)
+
+On the Preset MF screen the main dial moves the target marker along §12's stops, OK saves the target, and MENU leaves
+without saving (X; `build/dial-3m.png`, not committed):
+
+| Test (om-emu dial steps) | Result |
+|---|---|
+| from infinity, 1 step farther | stays at infinity |
+| 1 step nearer, then 11 more | 30, 25, 20, 15, 12, 10, 8, 7, 6, 5, 4, 3.5 m |
+| OK | saved 3.5 m, back to live view with its own bar, no marker |
+| back in | target starts at the saved 3.5 m |
+| 3 steps nearer (2 m), MENU | saved still 3.5 m; back in at 3.5 m |
+
+No faults, and the half-press afterwards is clean (X).
+
+**Event codes in 0x0205** (seen in `hud_hook` before the filter, X): main dial `0x9032`, sub dial `0x9031`, OK
+`0x900c` (press) / `0x900d` (release), MENU `0x900e`, INFO `0x9014`. In SS_REC all four (dial, sub dial, OK, MENU)
+go to handler 5 in child 2 (`0x60ccd287`, the key passer). It hands the code to a controller object at
+`*(0x615f7724)` (`0x50c40d8e`), not to the panel.
+
+**Where the direction is.** The message (`0x6123671c` here, on the GUI task's stack) carries no direction when it
+is made (`GESetEvent [0x9032] [0x0]`, the same bytes for both ways, X). `guiEventFilter::changeEventMainDial`
+(`0x50ccb74d`) reads the dial count and writes the direction to **message +12**: -1, 1, or 2 for a fast turn (log
+`changeEventMainDial number=%d`). om-emu's
+`detents: +1` comes out as -1 (nearer) and `-1` as +1 (farther); the camera's physical direction is to check.
+
+**The handler gets no message.** The dispatcher calls handlers with `a0` = the machine, `d0` = the code, and its own
+`d1` / `a1` (0 and 1 here; X: reading `(12,a1)` faulted at address `0xd`). The message pointer sits at `(32,sp)` on
+handler entry: the slot where the dispatcher saved its caller's register (X, both directions). The prototype reads
+it there and acts only if the message's first word equals `d0`. The real build should not rely on that: `hud_hook`
+already reads `(a3)` (the message) before the filter, so it can store the pointer in the state for our handler.
+
+**Built (om-emu, run-time addresses):**
+
+| What | Where |
+|---|---|
+| SS_REC copy: 24 handlers (22 `premf_dial`, 23 `premf_ok`) | `0x603f91b8` (handlers `0x603f9200`, index `0x603f9260`) |
+| child 5's column: `0x9032` -> 22, `0x900c` -> 23, MENU -> 20, the rest as §17 | index table |
+| `premf_menu` / `premf_ok` / `premf_goto` | `0x603f9310` / `0x603f9338` / `0x603f9358` |
+| test route (parent 4 copy), moved up | `0x603f9400..0x603f9ba0` |
+| `premf_dial` and the 31 stops (u16, lens 5 mm units; 62 B) | `0x603f9f95` |
+
+`premf_dial`: target -> the first stop above it (farther) or the last stop below it (nearer). A value between
+stops goes to the next stop that way; infinity and 0.25 m are the ends. Then `premf_xt`, `render` and
+`SetHandle` on the bar widget. It returns 0 (stay). A fast turn (2) is one stop, as 1. `premf_ok` copies the target
+(+130) to the saved distance (+128) when the fields are set up, then exits as MENU (`PostEventToCA(14, 3)`, return
+`0x0104`, marker cleared). The lens drive on OK is step 6.
+
+Setup for a fresh om-emu (scratch): `setup.sh T B` (pokes, test route, one half-press so the bar has buffers, and the
+marker hook); `pmf.mjs T B` prints the fields; `keys.mjs` takes `md+N` / `sd-N` for the dials (om-emu ids `main` /
+`sub`).
+
+**Next:** a readout of the target ("3.5 m", "∞") on the screen; the half-press (take the lens's own distance) through
+`hud_hook`; then step 6, the drive on OK.

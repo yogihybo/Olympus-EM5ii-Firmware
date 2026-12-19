@@ -8,8 +8,22 @@ What changed in each version, newest first. Every version was flashed and tested
 **Which version do I have?** The builder prints the version when it runs. The camera can't show it: *Setup › Firmware* reads
 **Body 4.1 CC** for every version. If the AF Mode bar has **P-MF**, you have 1.1 or newer.
 
-**Numbering:** the second number goes up for new features (1.1 → 1.2); a third number is for fixes only (1.1.1). The build name in brackets is the one used in the
+**Numbering:** the second number goes up for new features (1.1 → 1.2); a third number is for fixes and small additions (1.1.1). The build name in brackets is the one used in the
 [technical docs](docs/TECHNICAL.md#4-flash-ladder).
+
+## 1.1.1 (2026-12-19, build L6r)
+
+**Fixed**
+- Preset MF and the Fn lever: with the lever set to switch AF modes, the camera stayed in P-MF in both positions, and S-AF couldn't be chosen in the second one.
+  Each position now has its own AF mode again. Reported in [issue 4](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues/4).
+- The touch screen no longer focuses in P-MF. A tap moves the AF frame only, as in MF, and the touch shutter takes the picture at your saved distance.
+
+**New**
+- P-MF can be chosen in both lever positions, each with its own saved distance. Flicking the lever moves the lens from one distance to the other.
+  Your distance from 1.1 is kept for the lever-up position.
+
+**Known**
+- An AF-ON button still focuses in P-MF and moves the lens off the saved distance. Flick the Fn lever away and back, or press INFO on P-MF and then MENU, to return to it.
 
 ## 1.1 (2026-12-19, build L6o)
 

@@ -26,6 +26,11 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
 
 ## What's new
 
+**Version 1.1.1 (19 December 2026)**
+- **Fixed:** if your Fn lever switches AF modes, the camera no longer gets stuck in P-MF. Each lever position has its own AF mode again.
+- **P-MF in both lever positions**, each with its own saved distance: flick the lever to move the lens from one to the other.
+- The touch screen and touch shutter no longer refocus in P-MF.
+
 **Version 1.1 (19 December 2026)**
 - **Preset MF (P-MF):** a new AF mode that keeps the lens at a distance you saved ([how to use it](#preset-mf)).
 - The focus distance bar is there straight after power-on, with or without looks on the card.
@@ -255,6 +260,11 @@ You need a lens with electronic focus; it works for stills (movie mode has its o
    blue span.
 
 - To focus normally again, choose another AF mode. Your distance is kept for next time.
+- If your Fn lever switches AF modes, each position can have P-MF with its own distance: choose P-MF and set the distance once with the lever up and once
+  with it down. Flicking the lever then moves the lens from one distance to the other.
+- A tap on the screen moves the AF frame but doesn't focus, and the touch shutter takes the picture at your distance.
+- A button set to AF-ON still focuses and moves the lens off your distance. To go back, flick the Fn lever away and back (if yours switches AF modes), or press
+  **INFO** on P-MF and then **MENU**.
 - If you press the shutter the moment the camera is on, that first press may still autofocus as S-AF.
 
 ## Make and share looks

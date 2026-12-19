@@ -24,47 +24,64 @@
 	.global	premf_enter
 premf_enter:
 	add	-12,sp
-	mov	290,d0				/* AF runs on the half-press: S-AF while the screen is up (the bar's */
-	clr	d1				/* member write, 0x602a6050: notice + setter); premf_exit puts PreMF back */
-	call	AF_W,[d2,d3],12
-	mov	1019,d0
-	clr	d1
-	call	AF_W,[d2,d3],12
-	mov	1024,d0
-	clr	d1
-	call	AF_W,[d2,d3],12
-	mov	2001,d0				/* and our PreMF flag (premf_af.s), so the group reads as S-AF */
-	clr	d1
-	call	AF_W,[d2,d3],12
-	bset	2,(PMF_FL)			/* flags in .bss: bit 1 = S-AF is ours to undo, bit 0 = armed (premf_af.s) */
+	bclr	4,(PMF_FL)			/* PMF_FL: premf_af.s. Bit 2 = the side this screen sets, the AF mode in use */
+	call	premf_on,[],4
+	cmp	2,d0
+	bne	1f
+	bset	4,(PMF_FL)
+1:	clr	d0				/* AF runs on the half-press: S-AF while the screen is up; premf_exit puts PreMF back */
+	call	premf_mode,[d2,d3,a2],20
+	bset	2,(PMF_FL)			/* bit 1 = S-AF is ours to undo */
 	mov	PANEL,d0
 	mov	1,d1
 	call	SHOWPANEL,[d2,d3,a2,a3],80
 	call	AF_START,[d2,d3,a2,a3],96	/* auto release on (the SCP turned it off): the camera runs AF on S1 */
 	ret	[],12
 
-/* exit hook (any way out: MENU, OK, the power switch, the mode dial): PreMF again (S-AF's raw 290 = 0, 1019 = 0, 1024 = 0, our flag 2001 = 1) */
+/* premf_mode(d0 = PreMF's flag): the screen's side := S-AF's three zeros and the flag, through the bar's member write
+   (0x602a6050: notice + setter). call [d2,d3,a2],20 */
+premf_mode:
+	mov	d0,d3
+	mov	mode_ids,a2
+	btst	4,(PMF_FL)
+	beq	1f
+	add	8,a2
+1:	mov	3,d2
+2:	movhu	(a2),d0
+	add	2,a2
+	clr	d1
+	call	AF_W,[d2,d3],12
+	add	-1,d2
+	bne	2b
+	movhu	(a2),d0
+	mov	d3,d1
+	call	AF_W,[d2,d3],12
+	ret	[d2,d3,a2],20
+	.balign	2
+mode_ids:
+	.hword	290, 1019, 1024, 2001, 537, 538, 539, 2002
+
+/* premf_side: d0 = the side this screen sets (1 = lever up, 2 = lever down). call [],0 */
+	.global	premf_side
+premf_side:
+	mov	1,d0
+	btst	4,(PMF_FL)
+	beq	1f
+	inc	d0
+1:	retf	[],0
+
+/* exit hook (any way out: MENU, OK, the power switch, the mode dial): PreMF again, on the side it was entered from */
 	.global	premf_exit
 premf_exit:
 	add	-12,sp
 	call	AF_END,[d2,d3,a2],40		/* auto release off again; live view turns it on itself */
-	bclr	1,(PMF_FL)			/* re-arm the live-view drive (premf_tick): OK's new distance, or the saved one
+	bclr	9,(PMF_FL)			/* re-arm the live-view drive (premf_tick): OK's new distance, or the saved one
 					   after MENU (a half-press here may have moved the lens) */
 	btst	2,(PMF_FL)
 	beq	1f
 	bclr	2,(PMF_FL)
-	mov	290,d0
-	clr	d1
-	call	AF_W,[d2,d3],12
-	mov	1019,d0
-	clr	d1
-	call	AF_W,[d2,d3],12
-	mov	1024,d0
-	clr	d1
-	call	AF_W,[d2,d3],12
-	mov	2001,d0
-	mov	1,d1
-	call	AF_W,[d2,d3],12
+	mov	1,d0
+	call	premf_mode,[d2,d3,a2],20
 1:	clr	d0
 	ret	[],12
 
@@ -165,16 +182,9 @@ premf_build:
 	movhu	d0,(S_PMF_SAVED,a2)
 	mov	PMF_MAGIC,d0
 	mov	d0,(S_PMF_MAGIC,a2)
-7:	mov	PROP_DESC,d0			/* the saved distance from the settings store: property 0xe22, element 3 */
-	mov	PROP_IX,d1			/* (no setting names it; the 128 KiB store block 0x61b3cac0, saved whole) */
-	mov	0,a0
-	call	PROP_READ,[d2,d3],12
-	mov	d0,d1				/* "PM" in the top half, else never set: infinity */
-	lsr	16,d1
-	cmp	0x504d,d1
-	beq	8f
-	mov	0xffff,d0
-8:	movhu	d0,(S_PMF_SAVED,a2)
+7:	call	premf_side,[],0			/* the saved distance of this side, from the settings store */
+	call	premf_dist,[],4
+	movhu	d0,(S_PMF_SAVED,a2)
 	movhu	(S_PMF_SAVED,a2),d0		/* target := saved; marker at its bar x */
 	movhu	d0,(S_PMF_TGT,a2)
 	call	premf_xt,[],0

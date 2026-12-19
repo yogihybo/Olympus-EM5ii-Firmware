@@ -6,7 +6,7 @@ Starts from the L6n recipe: the distance bar's code and data leave the image (th
 the first, which holds the loader and the stubs) and go into one E11X block with Preset MF. The image gets the loader,
 the stubs, eleven hook jumps, the panel and constructor slots, the AF group's member row and the HLS exit jump.
 
-  python -I cc_profiles/ext/make_ext.py            # build/ext/: image.bin (with the block in the flash tail), L6o.json
+  python -I cc_profiles/ext/make_ext.py            # build/ext/: image.bin (with the block in the flash tail), L6r.json
                                                    # and ram/: the RAM-test slices + commands.txt
 The RAM test can't put the block in flash, so its loader reads the block from the blank section gap at RAM_SRC instead:
 the same code but for the address of one call. Never flashes; build/ is gitignored."""
@@ -25,14 +25,14 @@ import make_wb_unlock as l6j   # noqa: E402
 import build_hud_dof as hud    # noqa: E402
 MN = Path(r"C:\msys64\opt\mn10300\bin")
 OUT, OBJ = ROOT / "build/ext", CC / "build/ext"
-BASE_STEP, STEP = "L6n", "L6o"
+BASE_STEP, STEP = "L6n", "L6r"      # built from L6n; L6o was the first with the block
 FLASH_BASE, EXT_FLASH, EXT_SIZE = 0x40300020, 0x41418000, 16384
 RAM_SRC, RAM_COPY = 0x603F9000, 0x603FD000     # blank gap, not boot-loaded: RAM tests only
 STATE = 0xA1C18AF4
 S1A, S1B = 0x603B9C69, 0x603B9CD8              # sec1 help texts (110 B each, notes/28)
 S1_KEEP, S1_OFF, S1_LEN = b"api\n\0", 7, 110
 ARROW_POST, HUD_JMP = 0x60644A00, 0x60D94AF0
-HASH, PANEL_SLOT, MEMBERS, HLS_EXIT, SHOT_TRY = 0x60DF49C8, 0x60DF5D88, 0x60346726, 0x603F8158, 0x6064A5D8
+HASH, PANEL_SLOT, MEMBERS, MEMBERS2, HLS_EXIT, SHOT_TRY = 0x60DF49C8, 0x60DF5D88, 0x60346726, 0x60346E74, 0x603F8158, 0x6064A5D8
 # load order of the sections (notes/23), as in flash_ladder.py
 load_index = lambda a: next(n for n, hi in enumerate((0x601D7000, 0x603F8800, 0x6068F800, 0x60A5F800, 0x60FE2800), 1) if a < hi)
 sha = lambda b: hashlib.sha256(b).hexdigest()
@@ -56,7 +56,7 @@ CONST = dict(EXT_BLOCK=1, PMF_ID=4400, STR_LABEL=3300, STR_CELL=3301, FLAG_ID=20
 ALIAS = dict(BSS_PACK_PTR="hud_ptr", RENDER="render", COLOUR="colour", POS_OF="pos_of", CREATE_W="create_hud_widget",
              SET_VIS_ALL="set_vis_all", HUD_ITEMS="hud_items", HUD_HOOK="hud_hook", PREMF_HOOK="premf_hook",
              GOTO="premf_goto", BUILD="premf_build")
-IMG_FW = dict(STATE=STATE, EVENT_FILTER=0x60CEC1D1, ARROW_POST=ARROW_POST, IMG_BACK=0x60BC57A9, IMG_ID=0x60BC57AD, OSD_NEXT=0x605F6440,
+IMG_FW = dict(STATE=STATE, GETTER_W=0x602D6BC4, EVENT_FILTER=0x60CEC1D1, ARROW_POST=ARROW_POST, IMG_BACK=0x60BC57A9, IMG_ID=0x60BC57AD, OSD_NEXT=0x605F6440,
               IDX_BACK=0x60CD8FA6, IDX_OUT=0x60CD8FC7, LV_BACK=0x60C53A71, BAR_BACK=0x60C7DF27, HLS_NEXT=SHOT_TRY, GET_BACK=0x602D6BD2,
               SET_BACK=0x602D6C35, LOCK_BACK=0x6047D4FA, JUDGE_MF=0x6047E22C, JUDGE_NOT=0x6047E23C, IS_MFS=0x6076F047,
               MFS_BACK=0x6076F667, SCHEAP_PHYALLOC=0x60023452, SCHEAP_PHYFREE=0x60023491)
@@ -71,6 +71,7 @@ for _a, _, _b in SITES:                        # nothing may return into the mid
     for _t in (*FW.values(), *IMG_FW.values()):
         assert not _a < _t < _a + 5, f"{_t:#x} is inside the hook site {_a:#x}"
 REC_AT = 0x60E161B8
+TOUCH = 0x606E80EF                             # getTouchAction: call GETTER_W,[],4 (7 B), sent to t_touch
 
 
 def run(*a):
@@ -191,12 +192,15 @@ def main():
         for a, name, want in SITES:
             want = bytes.fromhex(want) if isinstance(want, str) else want
             put(a, jmp(a, s[name]) + (b"\xcb\xcb" if name == "t_gui" else b""), want)
+        put(TOUCH + 1, struct.pack("<i", s["t_touch"] - TOUCH), struct.pack("<i", 0x602D6BC4 - TOUCH) + b"\0\4")
+        assert old[off(TOUCH)] == 0xDD
         slot = 0x60F0 & 511
         while struct.unpack_from("<I", stock, off(HASH + 8 * slot))[0]:
             slot = (slot + 1) & 511
         put(HASH + 8 * slot, struct.pack("<II", 0x60F0, s["t_ctor"]), bytes(4))
         put(PANEL_SLOT, struct.pack("<I", s["t_case"]), stock[off(PANEL_SLOT):off(PANEL_SLOT) + 4])
         put(MEMBERS, struct.pack("<HH", 2001, 2000), struct.pack("<H", 2000))
+        put(MEMBERS2, struct.pack("<HH", 2002, 2000), struct.pack("<HH", 2000, 0))
         r2["edits"] += [{"addr": hex(a), "new": b.hex()} for a, b in new]
         img = bytearray(clean)
         taken = set()
@@ -283,9 +287,9 @@ def main():
     assert k > 0 and blob[:used].count(rec) == 1, "the stock widget record"
     r2["stock_copies"].append({"to": hex(base + t + k), "from": hex(REC_AT), "len": 80, "what": "widget record in the feature block"})
     r2["edits"] += [{"addr": hex(base + t), "new": blob[:k].hex()}, {"addr": hex(base + t + k + 80), "new": blob[k + 80:used].hex()}]
-    r2["notes"] = ("L6o = L6n with the distance bar moved into a feature block in the flash tail, together with Preset MF (P-MF), an AF mode "
+    r2["notes"] = ("L6r = L6n with the distance bar moved into a feature block in the flash tail, together with Preset MF (P-MF), an AF mode "
                    "that keeps the lens at a saved distance. The image keeps a loader and guarded hooks; without a valid block they do "
-                   "what the stock code did (notes/31, 45, 46). RAM-tested and flashed 2026-12-19: PASS.")
+                   "what the stock code did (notes/31, 45, 46). Against L6o: P-MF follows the Fn lever and is offered in both its positions, each with its own distance; the touch screen neither focuses nor, as a shutter, refocuses (notes/45 §33-35).")
     update = l6j.repack.reconstruct([l6j.repack.replace_payload(oem, bytes(img))])
     assert l6j.repack.parse(update)[0].payload == bytes(img) == l6j.build(r2, oem, penf)
     r2["patched_main_sha256"], r2["update_sha256"] = sha(img), sha(update)

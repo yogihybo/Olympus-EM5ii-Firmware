@@ -122,8 +122,8 @@ No executable code is loaded from the SD card in the flashed build (see [`notes/
 | `sec4` (`aud` text) | `0x60d94af0..0x60d94d5c` | `620 / 981 B` | Feature block (L6o): the loader `ext_load` and the stubs of the GUI-side hooks (`t_gui`, `t_img`, `t_str`, `t_idx`, `t_lvcode`, `t_bar`, `t_case`, `t_ctor`) |
 | `sec1` (`api dbglvl prm` text) | `0x603b9c70..0x603b9c94` | `36 / 103 B` | Feature block (L6o): the setting getter's stub |
 | `sec1` (`api dbglvl all` text) | `0x603b9cdf..0x603b9d05` | `38 / 103 B` | Feature block (L6o): the setting setter's stub |
-| flash tail (not boot-loaded) | `0x61139000..0x6113b580` (flash `0x41418000`) | `9,600 B` | The [feature block](#the-feature-block-l6o) itself; runs from a 16,384-B heap block, never from here |
-| `sec2` (`mvr ctrl` text) | `0x6064ac20..0x6064acc0` | `160 / 301 B` | Feature block (L6o): the stubs of the three focus hooks, and `t_hls`, which starts the loader |
+| flash tail (not boot-loaded) | `0x61139000..0x6113b6b8` (flash `0x41418000`) | `9,912 B` | The [feature block](#the-feature-block-l6o) itself; runs from a 16,384-B heap block, never from here |
+| `sec2` (`mvr ctrl` text) | `0x6064ac20..0x6064acdf` | `191 / 301 B` | Feature block (L6o): the stubs of the three focus hooks and of the touch hook (L6q), and `t_hls`, which starts the loader |
 
 L6i to L6n kept the distance bar in `aud`, `mvr ctrl` and five more help texts (`movp`, `mvr out`, `mdet`, `---rec write commands---`,
 `sync upd osdm`); since L6o those five hold their stock text again and are free.
@@ -145,6 +145,8 @@ Stock data changed in place (no free space used):
 | `0x60ccd89b` | `beq 0x60ccd8b0` → `nop nop` | L6m: the Color Creator screen always saves the current picture mode to setting 1512, so MENU no longer switches to Natural |
 | `0x603f8158` | `hls_hook`'s exit `jmp` → `t_hls` | L6o: starts the feature block's loader once live view is up, then goes on to hook 20 |
 | `0x60346726` | ids `2000, 0` → `2001, 2000` | L6o: AF mode setting 290's member row, so the stock getter and setter leave P-MF's own value alone |
+| `0x60346e74` | ids `2000, 0` → `2002, 2000` | L6q: the same for setting 537, the AF mode with the Fn lever down |
+| `0x606e80ef` | `call` `0x602d6bc4` → `t_touch` | L6q: `getTouchAction`'s read of the AF mode in use; P-MF answers as MF, so a tap doesn't focus |
 | `0x60df5d88` | `0x60be0e7e` → `t_case` | L6o: panel slot 240 (unused in stock), the Preset MF screen's panel |
 | `0x60df5210` | `0` → `{0x60f0, t_ctor}` | L6o: object-factory slot for that panel's class |
 
@@ -173,7 +175,7 @@ Control**, which turns 12 per-colour saturation values into TruePic's 12-sector 
 - **Checked:** `verify_om_emu.mjs` runs the PEN-F's own selector in the emulator on the unmodified PEN-F 3.1
   image with the same saturation values, and requires the E-M5 II's 12-sector records to match it byte for byte
   (plus the Caduceus hue/lightness), for v4 and v3 looks.
-- **How it reaches users:** the bytes are never shipped. `patch/L6o.json` holds copy instructions, and
+- **How it reaches users:** the bytes are never shipped. `patch/L6r.json` holds copy instructions, and
   `em5ii_patch.py` copies them from the user's own official PEN-F file, which is why the install needs it. A
   clean-room replacement would remove that dependency (see Other Planned Work).
 
@@ -289,12 +291,20 @@ P-MF is S-AF's own record plus a fourth member, our setting 2001, which the stoc
 | 1024 (tracking) | 0 | 0 |
 | 2001 (ours: P-MF) | 0 | **1** |
 
-So any stock code that doesn't ask us sees an ordinary S-AF. Four table changes add the sixth mode:
+So any stock code that doesn't ask us sees an ordinary S-AF.
+
+**Two AF modes (L6q).** With the Fn lever set to switch AF modes, the camera keeps a second stills AF mode for the lever-down position: the group 537, 538, 539, with the same five records. Setting
+536 says which group is in use (0 = 290, lever up; 1 = 537, lever down). Our flag there is setting 2002, and P-MF has a distance of its own. The code calls the two **side 1** (up) and **side 2** (down).
+L6o tested 290 whatever the lever said, and so stayed in P-MF in both positions; L6p offered P-MF with the lever up only.
+
+These table changes add the sixth mode:
 
 | Stock table | Change | How |
 |---|---|---|
 | member row of group 290, `0x6034671e` | `2000` (end) → `2001, 2000` at `0x60346726` | edited in the image |
+| member row of group 537 | `2000` (end) → `2002, 2000` at `0x60346e74` | edited in the image |
 | group descriptor `0x603ad020`, records `0x6039fa20` (5 × 64 B) | copy with a sixth record and value 9 | `ext_attach`: 290's node in the settings hash (`0x618655ac`) points at it |
+| group descriptor `0x603ad4bc` (537) | copy that uses the same six records | `ext_attach`, 537's node |
 | setting-bar records `0x60f63f48` (52 × 52 B) | copy; record 11 (the AF mode) gets a sixth icon and label | `ext_bar` returns it |
 | image lists of the AF icons, `0x60ec0b7c` (Super Control Panel), `0x60f02608` (live view) | copies with a sixth entry | `premf_idx` puts them in the icon object |
 
@@ -303,23 +313,25 @@ So any stock code that doesn't ask us sees an ordinary S-AF. Four table changes 
 
 | What | Where | Format | Written by | Read by |
 |---|---|---|---|---|
-| P-MF on or off | property `0xe22`, element 4 | `"PM"` (`0x504d`) in the top half + 0 / 1 | `premf_set` | `premf_get` |
-| preset distance | property `0xe22`, element 3 | `"PM"` + distance in 5 mm units; `0xffff` = ∞ | `premf_ok` | `premf_tick`, `premf_build` |
+| lever-up distance | property `0xe22`, element 3 | `"PM"` (`0x504d`) in the top half + distance in 5 mm units; `0xffff` = ∞ | `premf_save` | `premf_dist` |
+| P-MF on or off, both sides, and the lever-down distance | property `0xe22`, element 4 | `"PM"` + 16 bits: bit 0 = setting 2001, bit 1 = setting 2002, bits 2–15 = the distance in 5 mm units (0 = ∞; 82 m and over is saved as ∞) | `premf_set`, `premf_save` | `premf_get`, `premf_dist` |
 
+L6o and L6p used the same two elements with only bit 0 of element 4, so an update keeps the saved distance.
 Without the `"PM"` tag the mark reads as off and the distance as ∞, which is the state of a camera that never used P-MF. After going back to stock firmware, a
 camera left in P-MF is simply in S-AF.
 
 **Getter and setter rules:**
 
-- `premf_get` (id 2001) returns 1 only if the saved mark is 1 **and** 290 is 0. During the camera's own temporary MF, the mode therefore reads as MF.
-- `premf_set` (id 2001) always accepts a 1. It accepts a 0 only while a chooser is on screen: the AF bar (panel 190), the Super Control Panel (27) or a menu (211
+- `premf_get` (ids 2001 and 2002) returns 1 only if the saved mark is 1 **and** the group's AF mode (290 or 537) is 0. During the camera's own temporary MF, the mode therefore reads as MF.
+- `premf_set` (ids 2001 and 2002) always accepts a 1. It accepts a 0 only while a chooser is on screen: the AF bar (panel 190), the Super Control Panel (27) or a menu (211
   and up). The camera also rewrites the group by itself, for example on return from playback, and that must not switch P-MF off.
 - Every other setting id runs the stock code unchanged.
-- `premf_on` is the one test all the other routines use: 290 = 0 and 2001 = 1, both through the stock getter `0x602d6bc4`.
+- `premf_on` is the one test all the other routines use: it reads 536, then 2001 or 2002, through the stock getter `0x602d6bc4`, and returns the side that is in P-MF (1 or 2), or 0. `premf_still` is the
+  same for stills only (setting 44 = 0).
 
 #### Driving the lens
 `premf_tick` runs on every GUI message and goes on only in live view (panel 10). The conditions are: stills (setting 44 = 0), P-MF on, and an electronic lens attached (`LensInfoGet(0)`, the
-bar's own test). When they all hold and the lens has not been driven yet, it reads the saved distance and calls `premf_drive`:
+bar's own test). When they all hold and the lens has not been driven yet, it reads the side's saved distance and calls `premf_drive`:
 
 | Step | Stock routine | Detail |
 |---|---|---|
@@ -328,8 +340,8 @@ bar's own test). When they all hold and the lens has not been driven yet, it rea
 | post it | `0x6016a696` | asynchronous, as the debug shell's `lens focus` does (`0x60155b40`); the GUI never waits |
 | free it | `0x6016d02c` | from `premf_done`, when the lens is done |
 
-"Already driven" is bit 0 of the flag byte `0xa1c18afa`. It is 0 at power-on, and is cleared when P-MF is switched off, the lens is removed, the camera goes to movie, or the
-setting screen closes. So each of these leads to one drive: selecting P-MF, power-on, attaching a lens, and leaving the setting screen with OK or MENU.
+"Already driven" is bit 0 (side 1) or bit 3 (side 2) of the flag byte `0xa1c18afa`. Both are 0 at power-on, and are cleared when P-MF is not on, the lens is removed, the camera goes to movie, or the
+setting screen closes; driving one side clears the other's. So each of these leads to one drive: selecting P-MF, power-on, attaching a lens, moving the Fn lever, and leaving the setting screen with OK or MENU.
 
 #### Holding the distance
 The focus task (state at `*0xa1c1ce60`) copies the settings it needs before every half-press. Byte `+6` is the AF mode, and byte `+5` is the lock byte, from setting 65. With the lock byte at 1,
@@ -345,25 +357,34 @@ the stock handler `release_ready_start` (`0x60471ff2`) starts no AF on a half-pr
 The focus ring is only switched on when the mode byte says MF, which is why P-MF is built on S-AF. Setting 65 itself is never written. A third hook,
 `premf_mfs`, skips the camera's temporary MF (`startMFsetting`) while the setting screen is up; a half-press there would otherwise turn S-AF into MF.
 
+**Touch (L6q).** For a tap on live view the GUI (`0x60d02478`) asks `getTouchAction` (`0x606e80a1`) what to do: 2 = move the AF frame and focus, 1 = move the frame only, 0 = target AF (C-AF tracking). The
+answer is 1 when setting 25, the AF mode in use, is MF. Its read of setting 25 goes through `premf_touch`, which says MF while P-MF is on, so a tap in P-MF moves the frame only.
+
+**Touch shutter (L6r).** The focus task gets a type with every half-press (its state byte 56): 1 = the shutter button, 4 = the touch shutter. `0x60245a44` fills it in, turning the capture code's 5 into 4. In the
+half-press handler `release_ready_start` (`0x60471ff2`) the type 4 branch (`0x60472abe`) starts AF in S-AF and C-AF without looking at byte 5, the one that holds the lens for type 1. So while P-MF is on, `premf_lock`
+also turns type 4 into 1: the touch shutter then takes the shutter button's path from start to end. It runs after the handler has stored the type and before it reads it.
+
+**Not held:** a button set to AF-ON still focuses (`lock_start`, `0x6046d1d0`, has no hook).
+
 #### The setting screen
-**INFO** in a setting bar goes to `premf_info`. It opens the screen (`premf_goto`) only if P-MF is on and the open bar is the AF mode's (setting 262 = 290); otherwise the stock
+**INFO** in a setting bar goes to `premf_info`. It opens the screen (`premf_goto`) only if P-MF is on and the open bar is the AF mode's (setting 262 = 290, in both lever positions); otherwise the stock
 INFO handler (`0x60cb7ddd`) runs.
 
 The screen is a new GUI state, `0x0205`: a fifth child of the shooting state group, whose tables (`0x60f871c4`) are copied and extended. It shows panel 240, object `0x60f0`, over live view.
 
 | Event | Code | Routine | What it does |
 |---|---|---|---|
-| open | | `premf_enter` | sets the group to plain S-AF so real AF can run, shows panel 240 (`0x60ced92c`), and turns half-press AF on (`0x60b939c5`) |
+| open | | `premf_enter` | sets the group to plain S-AF so real AF can run, notes the side it was opened from (bit 2 of the flag byte), shows panel 240 (`0x60ced92c`), and turns half-press AF on (`0x60b939c5`) |
 | panel created | | `premf_case` → `premf_ctor` → `premf_build` | creates the panel, its texts and button hints, and the distance bar's 12 widgets; reads the saved distance as the target |
 | main dial | `0x9032` | `premf_dial` | next of 30 stops from 0.25 to 30 m, then ∞; clockwise = farther |
 | half-press | `0x9000` | stock | the camera's own AF |
 | half-press released | `0x9001` | `premf_hook` → `premf_take` | the target becomes the lens's reported distance, rounded to 5 mm; unchanged if the lens reports none |
-| OK | `0x900c` | `premf_ok` | saves the target, then leaves as MENU does |
+| OK | `0x900c` | `premf_ok` | saves the target for that side, then leaves as MENU does |
 | MENU | `0x900e` | `premf_menu` | leaves: tells the camera app (`PostEventToCA(14, 3)`, `0x60ced7b6`), then state `0x0104`, which leads back to live view |
 | power switch, mode dial | `0x9033`, `0x9734`, `0x9030` | `premf_menu` | the same; without these the camera would not switch off from the screen |
 | close (any way) | | `premf_exit` | half-press AF off (`0x60b93c2c`), P-MF back on, and the lens is driven to the saved distance again |
 
-`premf_enter` and `premf_exit` write the group's four members through the bar's own member write, `0x602a6050`. `premf_xt` turns the target into a position on the bar's scale, and
+`premf_enter` and `premf_exit` write the side's four group members through the bar's own member write, `0x602a6050`. `premf_xt` turns the target into a position on the bar's scale, and
 `premf_colour` draws the 3-px target mark over the bar. The target and its position are in the bar's state block, from offset 124.
 
 #### Icons and texts
@@ -395,6 +416,7 @@ number for this mode.
 | `premf_lock` at `0x6047d4f0` | settings copy `0x6047d4d0` | 13 |
 | `premf_judge` at `0x6047e226` | release judgement `0x6047e20a` | 2 (`0x60246f88`, `0x60480089`) |
 | `premf_mfs` | `startMFsetting` `0x6076f662` | 1 (`0x60746121`) |
+| `premf_touch` at `0x606e80ef` | `getTouchAction` `0x606e80a1` | 2 (`0x60d025a8`, `0x60d03026`, through the API table) + 1 debug command |
 
 `premf_info`, the screen's handlers, `premf_enter` and `premf_exit` are not hooks: the stock GUI calls them through our copies of its state tables. `premf_case` and `premf_ctor` are reached through
 panel slot 240 and an object-factory slot.
@@ -406,7 +428,8 @@ panel slot 240 and an object-factory slot.
 #### Status
 **Verified.** om-emu (booted firmware: the AF bar, the Super Control Panel, the live-view icon, the screen, dial, OK, MENU, mode changes, the AF lock), RAM tests
 on the camera for each part, two RAM tests of the whole block, then the flash on 2026-12-19: the mode, the screen with real autofocus and the hold against
-half-press and focus ring work, and the saved distance comes back after power-off and on.
+half-press and focus ring work, and the saved distance comes back after power-off and on. L6q, flashed the same day: both lever positions with their own distances, also after
+power-off, and no focusing on a tap in P-MF (S-AF and C-AF still do). L6r, flashed the same day: the touch shutter in P-MF takes the picture without refocusing.
 
 **Not confirmed on the camera yet:** the lens returning to the preset after a lens change, and the first half-press
 after power-on with P-MF saved: if the block has not loaded by then, that press focuses as S-AF. Stills only: movie mode has its own AF mode setting, which has no P-MF.
@@ -438,8 +461,8 @@ If any check fails, the state word becomes 1 and the camera goes on without the 
 | 1 | tried, no valid block: stays on the stock path |
 | else | the block's address |
 
-**Format** (`E11X`): a 32-byte header (magic, size, relocation table, CRC-32, `ext_init`), then 13 entries of 16 B (11 hooks and the two panel slots), then code, icons, texts and the
-relocation table. 9,600 B are stored; 6,372 B of tables are built behind them at load, which leaves 412 B of the heap block.
+**Format** (`E11X`): a 32-byte header (magic, size, relocation table, CRC-32, `ext_init`), then 14 entries of 16 B (12 hooks and the two panel slots), then code, icons, texts and the
+relocation table. 9,912 B are stored; 6,396 B of tables are built behind them at load, which leaves 68 B of the heap block (L6r).
 
 **Hook shape.** Each hook site jumps to a small stub in the image. If the state word holds an address, the stub jumps to its entry in the block; if
 not, it runs the stock instructions it replaced and goes back. A stub sits in a section that boot loads no later than its hook's
@@ -453,12 +476,13 @@ not, it runs the stock instructions it replaced and goes back. A stub sits in a 
 | `ext_bar` | `0x60c7df22` | sec4 | the AF Mode bar's record, with P-MF added |
 | `premf_get`, `premf_set` | `0x602d6bcd`, `0x602d6c2e` | sec1 | the AF mode setting |
 | `premf_lock`, `premf_judge` | `0x6047d4f0`, `0x6047e226` | sec2 | no AF on half-press; release without focus |
+| `premf_touch` | `0x606e80ef` | sec3 | a tap doesn't focus |
 | `premf_mfs` | `0x6076f662` | sec3 | no temporary MF on the setting screen |
 | `premf_case`, `premf_ctor` | panel slot 240, factory slot | sec4 | the setting screen's panel |
 
 The loader (`ext_load`), `ext_init` and `ext_attach` are described above; what each Preset MF routine does is under
-[Preset MF](#preset-mf-p-mf-l6o). Two stock tables need no hook, because the camera keeps a pointer to them in memory: the GUI parent table (`*0x615e9970` + 4) and setting 290's
-record in the settings hash. `ext_attach` points both at our copies, and only while they still hold the stock address.
+[Preset MF](#preset-mf-p-mf-l6o). Two stock tables need no hook, because the camera keeps a pointer to them in memory: the GUI parent table (`*0x615e9970` + 4) and the records of settings 290
+and 537 in the settings hash. `ext_attach` points them at our copies, and only while they still hold the stock address.
 
 **Checked:** [`verify_flash_ext.mjs`](../cc_profiles/verify_flash_ext.mjs) (33/33: the loader, all its failure paths, and the built image's own loader on its own block);
 om-emu on the booted firmware with a good block, a blank area and a block with one wrong byte (the last two: stock behaviour);
@@ -560,7 +584,7 @@ Not a hook: **L6j** changes data only, the group count of three setting-restrict
 
 ### Verification Status
 - **Offline real-ISA MN103 emulation ([`cc_profiles/verify_om_emu.mjs`](../cc_profiles/verify_om_emu.mjs)):** **`134/134 PASS`** using `om-emu` with the entire firmware mapped `K_ROM` (read-only) against unmodified official `LOOKS.BIN` v4 (`v0.36.1`) and v3 (`v0.33a`) — covering loader frames & CRC rejections, 12-sector H/S/L, 3×3 matrices, WB shifts, all 7 base curves, split toning, tone curves, Live View idempotence, EXIF, SCP/Menu & Wheel OSD, all 10 B&W linear-RGB mono presets (`R == G == B` bit-exact), hardware grain combiners 35/36, composable Grain+Bloom/Halation/Clarity combiners 11/12, grain-aware Noise Filter, the gated pool hook in both boot and post-half-press states, and SDRAM-pool / Live View fail-safe guards. The 134 cases include the one-shot pool switch and the playback look name (L6g) (`ap_post`). `verify_stubs.mjs` and `verify_pool_hook.mjs` check the entry stubs (3,072 cases each) and the pool hook (133,128 cases per state) against stock; `verify_fwver.mjs` checks the Firmware screen value (7/7); `verify_plugin.mjs` checks the parked plugin layer (24/24).
-- **Flashed on the camera:** every feature group was then flashed one at a time and passed (flash ladder L3–L6o, section 4). The user patch rebuilds the L6o update byte for byte.
+- **Flashed on the camera:** every feature group was then flashed one at a time and passed (flash ladder L3–L6r, section 4). The user patch rebuilds the L6r update byte for byte.
 - **Feature block (L6o):** `verify_flash_ext.mjs` 33/33, `ext/preflash.py` all checks, om-emu with a good, a missing and a damaged block, two camera RAM tests, then the flash ([The Feature Block](#the-feature-block-l6o)).
 - **L6j (data only):** [`cc_profiles/verify_wb_cc_rule.mjs`](../cc_profiles/verify_wb_cc_rule.mjs) runs the camera's own restriction engine (`0x602a2a77`) in `om-emu` on the firmware bytes: stock refuses a non-Auto WB in Color Creator only, the patched image allows it (`PASS`, 8/8 cases). Then om-emu's player (WB cell opens in Color Creator), a RAM test of the 512-B sector with before/after dumps, and the flash.
 - **On-device zero-flash RAM verification (real E-M5 II 4.1):** **100% of Tier 0, Tier 1, and Tier 2 verified live on real hardware** (full log and quantitative JPEG analysis in [`notes/19-caduceus-on-device-verification.md`](../notes/19-caduceus-on-device-verification.md)) — including Wheel OSD, EXIF, B&W Mono (`R == G == B`), Grain-aware NR (`0 / -1 / -2`), Hardware Fine/Film Grain, Red Halation (`CineStill800`), Amber Bloom (`Polaroid`), Clarity (`Atrophy`), and clean Live View across all modes.
@@ -644,8 +668,8 @@ python -I cc_profiles/make_l6m.py --build build/L6m --ram-slices
 python -I cc_profiles/make_l6n.py --build build/L6n --ram-slices
 
 # L6o (the feature block: distance bar and Preset MF) on top of the L6n recipe: assembles the block and the stubs, and
-# writes the image, the recipe L6o.json and the RAM-test slices into build/ext/; then check the loader, build the
-# update file and the two ways back into build/L6o/ and run every pre-flash check:
+# writes the image, the recipe L6r.json and the RAM-test slices into build/ext/; then check the loader, build the
+# update file and the two ways back into build/L6r/ and run every pre-flash check:
 python -I cc_profiles/ext/make_ext.py
 node cc_profiles/verify_flash_ext.mjs
 python -I cc_profiles/ext/preflash.py
@@ -656,8 +680,8 @@ python cc_profiles/make_ram_test_files.py --looks caduceus-ep7/releases/v0.36.1/
 python cc_profiles/make_ram_test_files.py --delta-base cc_profiles/build/ladder/L6f/block0.decoded.bin   --delta-target cc_profiles/build/ladder/L6g/block0.decoded.bin --enable-last 0x60BD9C4D --out <dir>
 ```
 
-### The user patch (`em5ii_patch.py`, `patch/L6o.json`)
-The recipe holds only this project's bytes (378 edits, 19,021 B), seven copies of a stock 88-B image descriptor (the UP arrows), one of an 80-B widget record (in the feature block), five copy instructions for the
+### The user patch (`em5ii_patch.py`, `patch/L6r.json`)
+The recipe holds only this project's bytes (380 edits, 19,372 B), seven copies of a stock 88-B image descriptor (the UP arrows), one of an 80-B widget record (in the feature block), five copy instructions for the
 1,482 B of E-M5 II menu tables the screenshot build extends (picker names and help, row value cells, two
 setting value lists; copied within the user's own E-M5 II file), and two copy instructions for the
 544 B reused from PEN-F 3.1 (the 12-sector table builder, 504 B with one pointer fixed up, and the
@@ -696,7 +720,7 @@ It prints `http://127.0.0.1:PORT/?t=TOKEN` (this computer only). The E-M5 II por
 
 ## 4. Flash Ladder
 
-The features above were first verified in volatile RAM over Wi-Fi `U_SHELL`, then flashed **one feature group at a time**, following upstream Caduceus's incremental rules. L6o is the current complete build. Full record: [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md).
+The features above were first verified in volatile RAM over Wi-Fi `U_SHELL`, then flashed **one feature group at a time**, following upstream Caduceus's incremental rules. L6r is the current complete build. Full record: [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md).
 
 ### Flash Ladder (main-only SD update, `DCOLYMP/E1184100.BIN` + `OK + Power`)
 Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profiles/flash_ladder.py) before it goes near the camera: region/stock-site audit, byte equality with the RAM-tested image, container round trip, **restore file == official block 0**, the camera's **own updater validator run in om-emu** (accepts; corrupted copies rejected `0x3211` / `0x3202`), static store audit, **boot load-order audit**, and the freed-string audit. It writes an update file only with `--emit Lk --i-understand-brick-risk`.
@@ -724,6 +748,9 @@ Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profile
 | L6m | MENU on the wheel keeps Color Creator (stock skip branch, 2 B); the wheel label keeps "Quit [MENU]" before the look name (hook 26) | **PASS** — om-emu, RAM test of the four sectors, then flashed 2026-12-13: label "Quit [MENU] 01: Velvia"; MENU keeps Color Creator, or returns to the earlier mode after Fn2 |
 | L6n | WB unlocked in RAW Data Edit's Color Creator (two rule records, 2 B); then the distance bar hidden with a manual lens (lens-connection gate) and its transparent placeholder (no "P" flash) | **PASS** — om-emu (real engine on the images and the booted firmware), RAM test of the sector, then flashed 2026-12-13: WB changed on a RAW saved a new JPEG with that WB. Gate and placeholder: verify_hud_dof 18/18, om-emu lens picker on the booted firmware, RAM tests of the bar's sectors, then flashed 2026-12-16 (update `8920666cdbf98f5e…`): bar hidden with a manual lens, back with an electronic one, no "P" |
 | L6o | the feature block in the flash tail, with its loader; the distance bar moved into it; Preset MF, a sixth AF mode with its own setting screen | **PASS** — om-emu (good, missing and damaged block), RAM tests of Preset MF's parts and two of the whole block, then flashed 2026-12-19 (update `6fbd1fcca12d4446…`): normal start, the bar in live view straight after power-on, P-MF holds the lens, the saved distance comes back after power-off and on |
+| L6p | Preset MF follows the Fn lever: `premf_on` tests 536, the AF mode in use; 2 B in the block and its CRC | **PASS** — om-emu (`premf/levertest.mjs` 7/7), all pre-flash checks, then flashed 2026-12-19 (update `8172fb672ee738dc…`): the lever switches between P-MF and S-AF |
+| L6q | P-MF in both Fn lever positions, each with its own distance; no touch focusing in P-MF | **PASS** — om-emu (`premf/levertest.mjs` 21/21, `premf/touchtest.mjs` 8/8), all pre-flash checks, then flashed 2026-12-19 (update `38a8d38b333147f0…`): both distances, power-off and on, taps, half-press |
+| L6r | the touch shutter doesn't refocus in P-MF: `premf_lock` treats it as the shutter button; only the block changes | **PASS** — om-emu (`premf/touchshoottest.mjs` 16/16, `touchtest.mjs` 8/8, `levertest.mjs` 21/21), all pre-flash checks, then flashed 2026-12-19 (update `fdf8477edce68792…`) |
 | L7 | plugin layer | replaced by L6o's feature block |
 
 The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BIN` loads. Since L6e the first half-press in Color Creator makes the same call stock makes on a Picture Mode change, so grain / bloom get their 196 MB pool with no extra step (notes/24). Powering on in another mode and switching to Color Creator later uses the stock switch. Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).
@@ -740,7 +767,7 @@ The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BI
 - **Custom-menu tab or info row** (fenykl): a "Caduceus" row or tab drawn by the stock menu code: pack loaded, pack name and version, later settings such as grain on/off. Row records, cells and labels are mapped ([`notes/27`](../notes/27-button-function-screenshot.md) §4); the tab records and a place to keep settings are still to find.
 - **Boot-region / inter-section free space: closed (2026-12-10).** The 0xFF runs in the boot-loaded head (incl. fenykl's 18,240 B at `0x6005b8c0`) are addressed by the firmware (runtime buffers), and the gaps between sections never load: the updater writes them to flash, but the copy hardware applies its own per-section limits and nothing in block 0 controls them (flash test C1, [`notes/34`](../notes/34-empty-space-load-test-plan.md) §11–12). More space comes from the feature block, which a loader reads from the flash tail.
 - **Wi-Fi upload with a send button** (idea from a photojournalist on Reddit; [`notes/25`](../notes/25-backport-candidates.md) §J): join a phone hotspot or press network as a client and send pictures to a small receiver on a laptop or phone, so two bodies can share one network. The Wi-Fi chip is a Broadcom **BCM43362** (2.4 GHz only, 802.11b/g/n, one antenna); its firmware is built with `apsta` (client mode as well as access point) and `idsup` (WPA2 handled in the chip). The camera has the matching pieces: `wlanapi_connect_infrastructure`, a DHCP client and an HTTP client. Missing: the upload itself (no FTP protocol code; an HTTP POST fits what exists) and a Button Function for "send", set up like Screenshot. First step: a RAM-only test that joins a hotspot (network name and password from a card file) and reports its address.
-- **Feature code outside the firmware: done** as the [feature block](#the-feature-block-l6o) (L6o), in flash instead of a `PLUGIN.BIN` on the card. The screenshot code (≈ 4.5 KB over eight help texts) moves into it when it is next changed, and possibly the look builder later ([`notes/31`](../notes/31-plugin-roadmap.md)). The current 16 KB heap block has 412 B left, so the next feature needs a second one or a tighter build.
+- **Feature code outside the firmware: done** as the [feature block](#the-feature-block-l6o) (L6o), in flash instead of a `PLUGIN.BIN` on the card. The screenshot code (≈ 4.5 KB over eight help texts) moves into it when it is next changed, and possibly the look builder later ([`notes/31`](../notes/31-plugin-roadmap.md)). The current 16 KB heap block has 68 B left, so the next feature needs a second one or a tighter build.
 
 ---
 

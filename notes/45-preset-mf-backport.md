@@ -1348,7 +1348,7 @@ the block missing or damaged are in notes/31 ("Built"). The camera RAM test of t
 **Flashed (L6o, 2026-12-19): PASS.** Preset MF works from flash, and the saved distance is restored after power-off and on, so the save
 slot (§28-29) and the drive at power-on are proven on the camera. Details and what is still unreported: notes/31 "Built".
 
-## 33. P-MF and the Fn lever (2026-12-19; issue 4; om-emu = X, code = D; not yet on the camera)
+## 33. P-MF and the Fn lever (2026-12-19; issue 4; om-emu = X, code = D, camera = C)
 
 Report (clarence-35, L6o, AF-ON on Fn1, lever up = AF, lever down = MF): stuck in P-MF, S-AF could not be chosen; AF-ON and touch AF
 move the lens off the preset.
@@ -1364,4 +1364,44 @@ again when the lever comes back. Size unchanged; against L6o 2 bytes of the bloc
 `cc_profiles/premf/levertest.mjs`: 7 of 7 (the lever moved with the camera's own setter `0x602a296d`, so setting 25, the mode in
 use, follows). om-emu has no E118 lever input and no focus task, so the lever itself and AF are for the camera.
 
-**Open:** AF-ON (`lock_start` `0x6046d1d0`) and touch AF in P-MF; which physical lever position is 536 = 0.
+**Open:** AF-ON (`lock_start` `0x6046d1d0`) and touch AF in P-MF.
+
+**Flashed (L6p, 2026-12-19): PASS (C).** The lever switches between P-MF and S-AF. 536 = 0 is the lever up: P-MF is offered there and not with the lever down.
+
+## 34. P-MF with the Fn lever down, and touch (L6q, 2026-12-19; om-emu = X, code = D; flashed, PASS)
+
+**Both AF modes.** 537's group (descriptor `0x603ad4bc`, members 537 / 538 / 539 / 2000) has the same five records and values as
+290's, so its copy (`w_afdesc2`) shares our extended ones; member 2000 becomes 2002 (row `0x60346e74`). Flags and the second distance
+share property `0xe22` element 4: "PM", bit 0 = 2001, bit 1 = 2002, bits 2-15 = the lever-down distance in 5 mm units (0 = infinity;
+82 m and over is saved as infinity). An L6o / L6p store reads the same: bits 0 and 1 only. `premf_on` gives the side in use (1 up, 2 down), each side
+has its own driven bit (`PMF_FL` bits 0 and 3), and the Preset MF screen keeps the side it was entered from (bit 2).
+`levertest.mjs` 21 of 21 (X).
+
+**Touch.** `getTouchAction` (`0x606e80a1`) answers a tap on live view: 2 = move the AF frame and focus, 1 = the frame only, 0 = target AF
+(C-AF tracking). It gives 1 when setting 25 is MF (`0x606e8176`); the tap handler (`0x60d02478`) goes by that answer alone (D). Its read
+of 25 (`0x606e80ef`) now goes through `premf_touch`, which says MF in P-MF stills. `touchtest.mjs` 8 of 8, called by itself (X): om-emu's
+tap handler takes every tap as outside the AF area. Touch shutter takes another way: §35.
+
+**Camera (2026-12-19, update `38a8d38b333147f0…`):** all working: both lever positions with their own distances, power-off and on, taps, half-press. Touch shutter still refocused (§35); AF-ON still focuses (no decision yet).
+
+**Space:** block 9,904 + 6,396 B, 68 B left; `.s2` stubs 191 of 301 B.
+
+## 35. Touch shutter (L6r, 2026-12-19; om-emu = X, code = D; flashed, PASS)
+
+**Cause (D).** Every half-press reaches the focus task with a type (message byte 37, state byte 56). The way there:
+- The capture code (`0x608405ad`) passes 0 or 4; `0x607acd0c` adds one, so `Take_Start_Shoot_Ready` gets 1 or 5 (`0x602eb4d4` lets 2 to 5 through, anything else is 1).
+- `0x60245a44` fills the message (base `0x618489c4`): 5 gives 4, 2 gives 3, the rest 1. It sends id `0x300` to the focus queue `0x60041154`. The dispatcher adds one to every id
+  before its table lookup, so `release_ready_start` is listed there as `0x301`.
+- In `release_ready_start` type 1 looks at state byte 5 (`premf_lock`'s 1 = no AF). Type 4 (`0x60472abe`) does not: it starts AF whenever the mode byte is S-AF or C-AF.
+
+That the touch shutter is the 4 in `0x608405ad` was not read from the code alone; it follows from the camera, where L6r stopped it refocusing.
+
+**Fix.** `premf_lock` runs inside the settings snapshot (`0x6047d4d0`), after the handler stored the type and before it reads it. In P-MF it now also turns 4 into 1. MF's branches for types 1 and 4 make the same
+calls and meet at `0x60472d1a`, so nothing the touch shutter needs is lost, and the later messages (ready end, take) see type 1 too.
+
+**Tests.** `touchshoottest.mjs` 16 of 16 (X): the handler run by itself with types 1 and 4, four AF modes, both lever positions; S-AF and C-AF focus, MF and P-MF don't. `touchtest.mjs` 8 of 8, `levertest.mjs` 21 of 21.
+**Camera (update `fdf8477edce68792…`):** PASS ("working perfectly").
+
+**Space:** block 9,912 + 6,396 B, 68 B left; stubs unchanged.
+
+**AF-ON stays as it is:** it still focuses in P-MF. Asked for in issue 4: a button that returns the lens to the preset. It needs room in the block first.

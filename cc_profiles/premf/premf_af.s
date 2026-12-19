@@ -1,7 +1,10 @@
 # Preset MF as an AF mode: S-AF's own values (290, 1019, 1024 = 0) plus our flag, setting 2001 = 1 (premf_get / premf_set
-# keep it in the settings store; premf_on tests it). The P-MF icons and label under new image and string ids, and the SCP
+# keep it in the settings store; premf_on tests it). The same for the camera's second AF mode, in use with the Fn lever down
+# (537, 538, 539 = 0 and 2002 = 1), with a distance of its own. "Side" below: 1 = lever up, 2 = lever down.
+# PMF_FL bits: 0 / 3 = the lens was driven for side 1 / 2, 1 = the Preset MF screen's S-AF is ours to undo, 2 = it is side 2's. The P-MF icons and label under new image and string ids, and the SCP
 # cell / bar-screen icon / INFO hooks.
 	.text
+	.global premf_dist, premf_save, premf_touch
 	.global premf_ev, premf_tick, premf_drive, premf_get, premf_set, premf_lock, premf_judge, premf_mfs, premf_img, premf_on, premf_rec, premf_str, premf_idx, premf_scpl, premf_lvl, premf_info, premf_lvcode
 premf_img:                       # d0 = image id; returns a0 = &table entry (callers load the record from it)
 	mov d0,d1
@@ -64,32 +67,112 @@ premf_idx:                       # image item set-index 0x60cd8fa0 (call [d2,a2]
 1:	mov a2,a0
 	jmp IDX_BACK
 9:	jmp IDX_OUT
-premf_on:                        # d0 = 1 when the AF mode in use is PreMF, else 0; call [],4. Uses d0, d1, a0, a1 (the getter keeps
-	mov 536,d0               # d2, d3, a2, a3). 536 = 1: the Fn lever has the second AF mode (537) in use, which PreMF is not
+premf_still:                     # premf_on for stills only (setting 44 = 0, the stock test of 0x60ccd9dc; movie has its own AF mode)
+	mov 44,d0
 	call GETTER_W,[],4
 	cmp 0,d0
-	bne 0f
-	mov FLAG_ID,d0           # (1 only with raw 290 = 0: premf_get)
-	call GETTER_W,[],4
+	beq premf_on
+	clr d0
+	ret [],4
+premf_touch:                     # getTouchAction's read of the AF mode in use (setting 25; 0x606e80ef, a call X,[],4): MF's 1 in
+	call premf_still,[],4    # P-MF, so a tap moves the AF frame and doesn't focus, as in MF
 	cmp 0,d0
-	beq 0f
+	beq 1f
 	mov 1,d0
 	ret [],4
-0:	clr d0
+1:	mov 25,d0
+	jmp GETTER_W
+premf_on:                        # d0 = the side whose AF mode is in use and is PreMF (1 or 2), else 0; call [],4. Uses d0, d1, a0, a1
+	add -4,sp                # (the getter keeps d2, d3, a2, a3). Setting 536: 0 = 290 is in use, 1 = 537
+	mov 536,d0
+	call GETTER_W,[],4
+	cmp 0,d0
+	beq 1f
+	mov 1,d0
+1:	inc d0
+	mov d0,(4,sp)
+	add FLAG_ID-1,d0         # (1 only with raw 290 or 537 = 0: premf_get)
+	call GETTER_W,[],4
+	cmp 0,d0
+	beq 2f
+	mov (4,sp),d0
+2:	add 4,sp
 	ret [],4
-premf_get:                       # the getter wrapper 0x602d6bcd (d0 = setting id): PreMF's flag, setting 2001, a fourth
-	mov d0,d1                # AF-group member after 290 / 1019 / 1024 (the store has no 2001): read from the settings
-	exthu d1                 # store, property 0xe22 element 4 ("PM" + 0 / 1; no tag = 0). PreMF is S-AF's own {0, 0, 0}
-	cmp FLAG_ID,d1           # plus this flag, which reads 0 while 290 is not S-AF, so the camera's temporary MF (an Fn
-	bne 1f                   # button; notes/45 §29) reads as MF and not as a mix no mode has
-	mov PROP_DESC,d0
+premf_word:                      # d0 = our 16 bits in property 0xe22 element 4 ("PM" + them; no tag = 0): bits 0 and 1 = the
+	mov PROP_DESC,d0         # flags of side 1 and 2, bits 2-15 = side 2's distance (5 mm units; 0 = infinity). call [],4
 	mov FLAG_IX,d1
 	mov 0,a0
 	call PROP_READ,[d2,d3],12
-	cmp 0x504d0001,d0
-	bne 0f
+	mov d0,d1
+	lsr 16,d1
+	cmp 0x504d,d1
+	beq 1f
+	clr d0
+1:	exthu d0
+	ret [],4
+premf_put:                       # element 4 := "PM" + d0. call [],4
+	add 0x504d0000,d0
+	mov d0,a1
+	mov FLAG_IX,d1
+	mov PROP_DESC,d0
+	mov 0,a0
+	call PROP_WRITE,[d2],28
+	ret [],4
+premf_dist:                      # d0 = a side -> d0 = its saved distance, 5 mm units, 0xffff = infinity or never set. call [],4
+	cmp 2,d0
+	beq 2f
+	mov PROP_DESC,d0         # side 1: property 0xe22 element 3, "PM" + distance
+	mov PROP_IX,d1
+	mov 0,a0
+	call PROP_READ,[d2,d3],12
+	mov d0,d1
+	lsr 16,d1
+	cmp 0x504d,d1
+	bne 8f
+	exthu d0
+	ret [],4
+2:	call premf_word,[],4
+	lsr 2,d0
+	bne 9f
+8:	mov 0xffff,d0
+9:	ret [],4
+premf_save:                      # d0 = a side, d1 = its new distance. call [d2],8
+	mov d1,d2
+	cmp 2,d0
+	beq 2f
+	mov d2,a1
+	add 0x504d0000,a1
+	mov PROP_DESC,d0
+	mov PROP_IX,d1
+	mov 0,a0
+	call PROP_WRITE,[d2],28
+	ret [d2],8
+2:	cmp 0x3fff,d2            # 82 m and over: infinity
+	bcs 3f
+	clr d2
+3:	asl2 d2
+	call premf_word,[],4
+	and 3,d0
+	or d2,d0
+	call premf_put,[],4
+	ret [d2],8
+premf_get:                       # the getter wrapper 0x602d6bcd (d0 = setting id): PreMF's flags, settings 2001 and 2002, a fourth
+	mov d0,d1                # AF-group member after 290 / 1019 / 1024 and 537 / 538 / 539 (the store has neither), from
+	exthu d1                 # premf_word. PreMF is S-AF's own {0, 0, 0} plus this flag, which reads 0 while 290 (537)
+	cmp FLAG_ID,d1           # is not S-AF, so the camera's temporary MF (an Fn button; notes/45 §29) reads as MF and
+	beq 2f                   # not as a mix no mode has
+	cmp FLAG_ID+1,d1
+	bne 1f
+2:	add -(FLAG_ID-1),d1
+	mov d1,d3
+	call premf_word,[],4
+	and d3,d0
+	beq 0f
 	mov 290,d0
-	call GETTER_W,[],4
+	cmp 1,d3
+	beq 3f
+	mov 537,d0
+3:	call GETTER_W,[],4
 	cmp 0,d0
 	bne 0f
 	mov 1,d0
@@ -101,28 +184,31 @@ premf_get:                       # the getter wrapper 0x602d6bcd (d0 = setting i
 	mov d0,(4,sp)
 	exthu d2
 	jmp GET_BACK
-premf_set:                       # the setter 0x602d6c2e (d0 = id, d1 = value): 2001 into the store as "PM" + 0 / 1
+premf_set:                       # the setter 0x602d6c2e (d0 = id, d1 = value): 2001 and 2002 into premf_word's bits 0 and 1
 	mov d0,d2
 	exthu d2
 	cmp FLAG_ID,d2
+	beq 2f
+	cmp FLAG_ID+1,d2
 	bne 1f
-	mov d1,a1
-	cmp 0,a1
-	bne 2f
+2:	add -(FLAG_ID-1),d2
+	mov d1,d3
+	cmp 0,d3
+	bne 3f
 	movhu (0x615f7be0),d0    # a clear counts only from a chooser: the AF bar (panel 190), the SCP (27) or a menu (211
 	cmp 190,d0               # and up; our screen's enter runs while the bar is up). Elsewhere it is the camera rewriting
-	beq 0f                   # the group as MF (a live-view half-press, the return from playback: notes/45 §29), and
+	beq 3f                   # the group as MF (a live-view half-press, the return from playback: notes/45 §29), and
 	cmp 27,d0                # P-MF's own values are MF's, so the flag stays
-	beq 0f
+	beq 3f
 	cmp 211,d0
-	bcc 0f
+	bcc 3f
 	ret [d2,d3,a2],20
-2:	mov 1,a1
-0:	add 0x504d0000,a1
-	mov PROP_DESC,d0
-	mov FLAG_IX,d1
-	mov 0,a0
-	call PROP_WRITE,[d2],28
+3:	call premf_word,[],4
+	or d2,d0
+	cmp 0,d3
+	bne 4f
+	xor d2,d0
+4:	call premf_put,[],4
 	ret [d2,d3,a2],20
 1:	mov d1,a2                # the 7 bytes the jmp replaced
 	mov d0,d2
@@ -133,16 +219,17 @@ premf_set:                       # the setter 0x602d6c2e (d0 = id, d1 = value): 
 premf_lock:                      # the focus task's settings snapshot (0x6047d4f0: a0 = its state / clr d1 / movbu d0,(5,a0)), taken
 	mov (0xa1c1ce60),a0      # before every half-press: byte 5 is setting 65, 1 in stock AEL/AFL mode 3, where S-AF's half-press
 	movbu d0,(5,a0)          # and shutter press run no AF (0x604723aa, the branch MF takes). In P-MF it is 1, so the lens stays
-	mov 44,d0                # on the preset; the mode byte stays S-AF, so the focus ring is off. Stills only (setting 44 = 0, the
-	call GETTER_W,[],4       # stock test of 0x60ccd9dc). On the Preset MF screen P-MF's flag is off: AF runs.
-	cmp 0,d0
-	bne 1f
-	call premf_on,[],4
+	call premf_still,[],4    # on the preset; the mode byte stays S-AF, so the focus ring is off. On the Preset MF screen P-MF's
+                                 # flag is off: AF runs.
 	cmp 0,d0
 	beq 1f
 	mov (0xa1c1ce60),a0
 	mov 1,d0
 	movbu d0,(5,a0)
+	movbu (56,a0),d1         # byte 56 is what started the half-press. 4, the touch shutter, runs AF in S-AF whatever byte 5
+	cmp 4,d1                 # says (0x60472abe); as 1, the shutter button, it is held too. release_ready_start stores it before
+	bne 1f                   # this copy and reads it after
+	movbu d0,(56,a0)
 1:	clr d1
 	jmp LOCK_BACK
 premf_judge:                     # may the shutter release without focus (0x6047e226: movbu (6,a0),d1 / cmp d2,d1 / bne; d2 = 1,
@@ -172,8 +259,8 @@ premf_ev:                        # the GUI event filter's hook site (jmp, a3 = t
 premf_tick:                      # Step 6, the drive (notes/45 §6): on every GUI message, in live view (panel 10; the AF bar
 	mov d0,(8,sp)            # applies the cursor's mode as it moves, so not there) with the still AF mode in use
 	mov d1,(12,sp)           # (setting 44 = 0; movie has its own): when PreMF is set and an electronic lens is on,
-	mov a0,(16,sp)           # drive it once to the saved distance. premf_armed falls to 0 when either goes, or on
-	mov a1,(20,sp)           # leaving the Preset MF screen, so selecting PreMF, a lens attach, power-on (armed starts
+	mov a0,(16,sp)           # drive it once to that side's distance. The driven bits fall to 0 when either goes, or on
+	mov a1,(20,sp)           # leaving the Preset MF screen, so selecting PreMF, the Fn lever, a lens attach, power-on (they start
 	mov mdr,d0               # at 0) and OK / MENU on the screen each drive once. Keeps every register.
 	mov d0,(24,sp)
 	.ifdef EXT_BLOCK
@@ -182,32 +269,32 @@ premf_tick:                      # Step 6, the drive (notes/45 §6): on every GU
 	movhu (0x615f7be0),d0
 	cmp 10,d0
 	bne 9f
-	mov 44,d0
-	call GETTER_W,[],4
-	cmp 0,d0
-	bne 8f
-	call premf_on,[],4
+	call premf_still,[],4
 	cmp 0,d0
 	beq 8f
+	mov d0,d2
 	clr d0
 	call LENS_INFO,[d2],8
 	cmp 0,a0
 	beq 8f
-	btst 1,(PMF_FL)
-	bne 9f
-	mov PROP_DESC,d0         # the saved distance (property 0xe22 element 3, "PM" + 5 mm units; no tag = infinity)
-	mov PROP_IX,d1
-	mov 0,a0
-	call PROP_READ,[d2,d3],12
-	mov d0,d1
-	lsr 16,d1
-	cmp 0x504d,d1
+	mov 1,d3                 # this side's driven bit
+	cmp 1,d2
 	beq 1f
-	mov 0xffff,d0
-1:	exthu d0
-	call premf_drive,[d2,d3,a2,a3],24   # arms when posted; if not (no request free), the next message tries again
+	mov 8,d3
+1:	movbu (PMF_FL),d0
+	and d3,d0
+	bne 9f
+	mov d2,d0
+	call premf_dist,[],4
+	call premf_drive,[d2,d3,a2,a3],24
+	cmp 0,d0                 # no request free: the next message tries again
+	beq 9f
+	movbu (PMF_FL),d0
+	and 0xf6,d0
+	or d3,d0
+	movbu d0,(PMF_FL)
 	bra 9f
-8:	bclr 1,(PMF_FL)
+8:	bclr 9,(PMF_FL)
 9:	mov (24,sp),d0
 	mov d0,mdr
 	mov (8,sp),d0
@@ -217,8 +304,8 @@ premf_tick:                      # Step 6, the drive (notes/45 §6): on every GU
 	ret [d2,d3,a2,a3],44
 premf_drive:                     # d0 = distance in 5 mm units (0xffff = infinity): one async DST_ABS request, posted as the
 	mov d0,d2                # U_SHELL `lens focus` handler 0x60155b40 does (notes/45 §8, §22): alloc(96), {callback,
-	mov -1,d3                # 0, u16 3, u32 mm}, post; mm = units x 5, or -1 for infinity. d0 = 1 when posted (and
-	cmp 0xffff,d2            # premf_armed set), else 0. call [d2,d3,a2,a3],24. The GUI task never waits.
+	mov -1,d3                # 0, u16 3, u32 mm}, post; mm = units x 5, or -1 for infinity. d0 = 1 when posted,
+	cmp 0xffff,d2            # else 0. call [d2,d3,a2,a3],24. The GUI task never waits.
 	beq 1f
 	mov d2,d3
 	asl2 d3
@@ -236,7 +323,6 @@ premf_drive:                     # d0 = distance in 5 mm units (0xffff = infinit
 	mov d3,(12,a0)
 	call LENS_POST,[a2,a3],12
 	mov 1,d0
-	bset 1,(PMF_FL)
 	ret [d2,d3,a2,a3],24
 0:	clr d0
 	ret [d2,d3,a2,a3],24

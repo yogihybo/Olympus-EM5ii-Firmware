@@ -89,7 +89,7 @@ t_set:	GO	7				/* 0x602d6c2e */
 	jmp	SET_BACK
 
 	.section .s2, "ax"
-	.global	t_lock, t_judge, t_mfs, t_hls
+	.global	t_lock, t_judge, t_mfs, t_hls, t_touch
 t_lock:	GO	8				/* 0x6047d4f0 */
 	mov	(0xa1c1ce60),a0
 	clr	d1
@@ -118,3 +118,5 @@ t_hls:	mov	(STATE),d1
 	mov	(8,sp),d0
 	add	12,sp
 1:	jmp	HLS_NEXT
+t_touch: GO	13				/* in place of getTouchAction's call of the settings getter, 0x606e80ef */
+	jmp	GETTER_W

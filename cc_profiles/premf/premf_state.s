@@ -55,12 +55,9 @@ premf_ok:
 	bne	9f
 	movhu	(7360+130,a2),d2
 	movhu	d2,(7360+128,a2)
-	mov	PROP_DESC,d0			/* and into the settings store (property 0xe22, element 3), "PM" + distance */
-	mov	PROP_IX,d1
-	mov	0,a0
-	mov	d2,a1
-	add	0x504d0000,a1
-	call	PROP_WRITE,[d2],28
+	call	premf_side,[],0			/* and into the settings store, for the side the screen was entered from */
+	mov	d2,d1
+	call	premf_save,[d2],8
 9:	add	8,sp
 	movm	(sp),[d2,d3,a2,a3]
 	bra	premf_menu

@@ -45,6 +45,7 @@ ext_entries:
 	ENTRY	premf_mfs			/* 10 startMFsetting */
 	PLAIN	premf_case			/* 11 panel 240 */
 	PLAIN	premf_ctor			/* 12 object 0x60f0 */
+	ENTRY	premf_touch			/* 13 what a tap on live view does */
 
 	.text
 /* copy d0 bytes from a1 to a0 (d0 > 0); a0 and a1 end past the data */
@@ -137,6 +138,8 @@ ext_init:
 	movhu	d0,(w_afdesc+12)
 	COPY	w_afrec, 0x6039fa20, 320
 	PUT	1, w_afrec+320+12
+	COPY	w_afdesc2, w_afdesc, 20		/* 537's group, the Fn lever's second AF mode: its five records are 290's */
+	PUT	(0x603ad4bc), w_afdesc2
 
 	/* the setting bar: 52 records of 52 B, number 11 (the AF mode) with a sixth icon and label */
 	COPY	w_bar, 0x60f63f48, 2704
@@ -164,7 +167,7 @@ ext_init:
 	clr	d0
 	ret	[d2,d3,a2,a3],20
 
-/* ext_attach: on every GUI event, in the GUI task, before the event is handled: the two pointers the camera keeps in RAM to
+/* ext_attach: on every GUI event, in the GUI task, before the event is handled: the three pointers the camera keeps in RAM to
    tables of which we have a longer copy. Checked each time, so a rebuild by the camera is followed. Uses d0, d1, a0, a1 */
 	.global	ext_attach
 ext_attach:
@@ -176,24 +179,29 @@ ext_attach:
 	bne	1f
 	mov	w_mach,d0
 	mov	d0,(4,a0)
-1:	mov	(w_node),a0			/* the AF group's node {descriptor, next} in the settings hash */
+	.macro	NODE node, id, stock, ours	/* a group's node {descriptor, next} in the settings hash */
+	mov	(\node),a0
 	cmp	0,a0
 	bne	3f
-	mov	(0x618655ac+4*(290 & 127)),a0
+	mov	(0x618655ac+4*(\id & 127)),a0
 2:	cmp	0,a0
 	beq	4f
 	mov	(a0),d0
-	cmp	0x603ad020,d0
+	cmp	\stock,d0
 	beq	3f
 	mov	(4,a0),a0
 	bra	2b
 3:	mov	(a0),d0
-	cmp	0x603ad020,d0
+	cmp	\stock,d0
 	bne	4f
-	mov	a0,(w_node)
-	mov	w_afdesc,d0
+	mov	a0,(\node)
+	mov	\ours,d0
 	mov	d0,(a0)
-4:	retf	[],0
+4:
+	.endm
+1:	NODE	w_node, 290, 0x603ad020, w_afdesc
+	NODE	w_node2, 537, 0x603ad4bc, w_afdesc2
+	retf	[],0
 
 /* 0x60c7df22 (call X,[d2,d3,a2],12; d0 = table id, a1 = &count; a0 = the records): table 0 is the setting bar's */
 ext_bar:
@@ -249,6 +257,7 @@ hud_ptr:	.long	w_hud - 7360		/* the bar's BSS_PACK_PTR: its state no longer sits
 work:
 w_hud:		.space	160			/* hud_dof's state + Preset MF's fields (premf_screen.s) */
 w_node:		.space	4
+w_node2:	.space	4
 w_mach:		.space	76
 w_ss:		.space	32
 w_ss_hnd:	.space	96
@@ -258,6 +267,7 @@ w_p4:		.space	32
 w_p4_hnd:	.space	476
 w_p4_idx:	.space	1440
 w_afdesc:	.space	20
+w_afdesc2:	.space	20
 w_afrec:	.space	384
 w_bar:		.space	2704
 w_ta:		.space	72

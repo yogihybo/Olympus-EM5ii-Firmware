@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""preflash.py — L6o's update file and its checks (notes/23 rules, notes/31). Run make_ext.py first. Never flashes.
+"""preflash.py — L6r's update file and its checks (notes/23 rules, notes/31). Run make_ext.py first. Never flashes.
 
-Writes build/L6o/SD card/DCOLYMP/E1184100.BIN, "build/L6o/back to L6n/DCOLYMP/..." and "build/L6o/restore stock/...".
+Writes build/L6r/SD card/DCOLYMP/E1184100.BIN, "build/L6r/back to L6q/DCOLYMP/..." and "build/L6r/restore stock/...".
 With a folder of RAM-tested slices as argument, also lists what differs from them."""
 import hashlib
 import json
@@ -15,7 +15,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_ext as X             # noqa: E402
 import flash_ladder as F         # noqa: E402
-ROOT, OUT = X.ROOT, X.ROOT / "build/L6o"
+ROOT, OUT = X.ROOT, X.ROOT / "build" / X.STEP
+PREV = "L6q"                     # the step on the camera now
 repack, sha = X.l6j.repack, X.sha
 bad = 0
 
@@ -32,8 +33,9 @@ def node(script, *a):
 
 
 def main():
-    r = json.loads((X.OUT / "L6o.json").read_text())
+    r = json.loads((X.OUT / f"{X.STEP}.json").read_text())
     old_r = json.loads((ROOT / "patch/L6n.json").read_text())
+    prev_r = json.loads((ROOT / "patch" / f"{PREV}.json").read_text())
     sy = json.loads((X.OUT / "symbols.json").read_text())["image"]
     base = int(r["base"], 16)
     off = lambda a: a - base
@@ -43,14 +45,21 @@ def main():
     chk("the recipe rebuilds the image", sha(img) == r["patched_main_sha256"] and img == (X.OUT / "image.bin").read_bytes())
     chk("the base rebuilds as L6n", sha(old) == old_r["patched_main_sha256"])
 
+    prev = X.l6j.build(prev_r, oem, penf)
+    chk(f"{PREV} rebuilds as flashed", sha(prev) == prev_r["patched_main_sha256"])
+    tail = X.EXT_FLASH - X.FLASH_BASE
+    d = [i - tail for i in range(len(img)) if img[i] != prev[i]]
+    d = [i for i in (j + tail for j in d) if not tail <= i < tail + X.EXT_SIZE]
+    chk(f"against {PREV}, nothing outside the block differs", not d, str([hex(base + i) for i in d[:8]]))
+
     # every changed byte is one we mean to change
     t = X.EXT_FLASH - X.FLASH_BASE
     spans = [(off(a), off(a) + n) for a, n in [(getattr(X.hud, f"CAVE{i}_STR"), getattr(X.hud, f"CAVE{i}_LEN")) for i in range(1, 8)]]
     spans += [(off(a), off(a) + X.S1_LEN) for a in (X.S1A, X.S1B)] + [(off(a), off(a) + 7) for a, _, _ in X.SITES]
-    spans += [(off(X.PANEL_SLOT), off(X.PANEL_SLOT) + 4), (off(X.MEMBERS), off(X.MEMBERS) + 4), (off(0x60DF5210), off(0x60DF5210) + 8), (t, t + X.EXT_SIZE)]
+    spans += [(off(X.PANEL_SLOT), off(X.PANEL_SLOT) + 4), (off(X.MEMBERS), off(X.MEMBERS) + 4), (off(X.MEMBERS2), off(X.MEMBERS2) + 4), (off(X.TOUCH), off(X.TOUCH) + 5), (off(0x60DF5210), off(0x60DF5210) + 8), (t, t + X.EXT_SIZE)]
     diff = [i for i in range(len(img)) if img[i] != old[i]]
     stray = [hex(base + i) for i in diff if not any(a <= i < b for a, b in spans)]
-    chk("only the caves, the hook sites, three table slots and the flash tail differ from L6n", not stray, f"{len(diff)} bytes {stray[:5]}")
+    chk("only the caves, the hook sites, four table slots and the flash tail differ from L6n", not stray, f"{len(diff)} bytes {stray[:5]}")
     chk("the bar's five other caves are stock again", all(img[off(getattr(X.hud, f"CAVE{i}_STR")):][:getattr(X.hud, f"CAVE{i}_LEN")] ==
         stock[off(getattr(X.hud, f"CAVE{i}_STR")):][:getattr(X.hud, f"CAVE{i}_LEN")] for i in (2, 4, 5, 6, 7)))
     chk("the section gaps are blank (no RAM-test code)", all(b == 255 for b in img[off(0x603F8800):off(0x60411000)]))
@@ -74,15 +83,15 @@ def main():
     restore = repack.reconstruct([oem])
     chk("container: size and round trip", len(cont) == 21364736 and repack.parse(cont)[0].payload == img)
     chk("restore file is the official main block", restore == off4[:len(restore)] and sha(restore) == r["restore_sha256"], sha(restore)[:16])
-    back = repack.reconstruct([repack.replace_payload(oem, old)])
-    chk("the way back to L6n is the file flashed before", sha(back) == old_r["update_sha256"], sha(back)[:16])
+    back = repack.reconstruct([repack.replace_payload(oem, prev)])
+    chk(f"the way back to {PREV} is the file flashed before", sha(back) == prev_r["update_sha256"], sha(back)[:16])
     u = F.updater(cont)
     chk("the camera's updater accepts it", u["ret"] == "0x0000" and u["done"], f"ret {u['ret']}")
     flip = bytearray(cont)
     flip[64 + t + 5000] ^= 1
     chk("the updater rejects one wrong bit in the block", F.updater(bytes(flip))["ret"] == "0x3211")
     if bad == 0:
-        for name, b in (("SD card", cont), ("back to L6n", back), ("restore stock", restore)):
+        for name, b in (("SD card", cont), (f"back to {PREV}", back), ("restore stock", restore)):
             p = OUT / name / "DCOLYMP"
             p.mkdir(parents=True, exist_ok=True)
             (p / "E1184100.BIN").write_bytes(b)

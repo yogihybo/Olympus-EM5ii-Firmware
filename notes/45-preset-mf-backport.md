@@ -1234,3 +1234,43 @@ focuses, the bar's marker takes that distance, OK saves it.
   nothing, so the screen's S-AF stays for the half-press; elsewhere the stock code runs. X: called with the
   screen up, 7 steps, S-AF and 1016 unchanged.
 - The `D…` readout is still in the label for the next test.
+
+## 30. Camera tests 6-8: AF on the screen still missing (2026-12-19; camera = C, om-emu = X, code = D)
+
+The prototype's source is now in `cc_profiles/premf/`.
+
+**Test 6 (`premf-ram7`) (C).** P-MF now survives the half-press and playback (§29's chooser rule). The focus ring still
+moves the lens: `api_rec_Exec_Lens_Mf_Drive` is not its path. The screen's half-press runs no AF, but it does take the
+lens's distance: after S-AF in live view, opening the screen and half-pressing moves the marker to the subject. So
+**focus in S-AF, open the screen, half-press, OK** already sets the preset by AF.
+
+**Test 7 (`premf-ram8`) (C): no AF.** It called `0x60b939c5` on the press and `0x60b93c2c` on the release, as the stock
+AF Fine Tune state does. That was a misreading: they are `startCtrlReleaseSubAppModuleRelease` / `endCtrlRelease...`,
+and the log strings say AUTO_RELEASE_ENABLE / DISABLE. They allow the camera's automatic release; they start no AF.
+The flag is `0x61983c58`. X: opening the SCP clears it, it stays 0 through the AF bar, live view sets it again.
+
+**Test 8 (`premf-ram9`) (C): no AF.** Auto release on for as long as the screen is open (enter / exit hooks; X: the flag
+is 1 there). So auto release being off is not the (only) reason.
+
+**Image stores removed.** The builds up to ram8 kept `premf_saf`, `premf_armed`, `premf_req` and the test readout inside
+our code block, i.e. CPU stores into image RAM, which notes/22 rules out. No crash was seen. ram9 keeps two bits in the
+`.bss` byte `0xa1c18afa` (bit 0 armed, bit 1 S-AF to undo; no direct reference in the image) and drops the readout; X: no
+byte of `0x603f9000..0x603fc000` changes in use. Branch `flash-ext-loader` uses the same byte as its latch: one must move.
+
+**Seen on the way:**
+- The GUI task looks keys up in a table per state (`0x60ba4554`; notes/42). In live view the half-press goes to
+  `0x60dc9068` (handler `0x60ba3bb4`), in AF Fine Tune to `0x60dd5590` / `0x60dd57c0` (`0x60b98c34`), on our screen to the
+  menus' `0x60dccfcc`: event 4, no handler (X). Not shown to be what stops AF.
+- `startMFsetting`'s GUI caller is `0x60b9b63f`, which toggles the temporary MF.
+- The AF bar applies a mode with the same member writes and notices as `premf_enter`, then 65, 924 (1 for the C-AF modes)
+  and sometimes 15260; it never calls `api_rec_Control_Focus` (`0x602e3ead`) (X).
+- The focus sequence copies its ring action (`set_ring_action`, `0x60223241`) from property `0x98b1`, setting 978. It is 4
+  in every AF mode (X); what the values mean is not known.
+- om-emu runs no AF in live view either, so it can't settle this. The camera's `fcs seq hist` may (output over U_SHELL
+  not tried).
+
+**Next (the user's go-ahead): P-MF on S-AF's values** (290 = 0, 1019 = 0, 1024 = 0, flag 2001 = 1), nothing else changed.
+AF did run on the screen in test 3, when P-MF was raw MF with 1019 = 1 (AF allowed), and not once it was plain MF: the
+half-press may use the mode from before the screen opened (I). S-AF should also leave the ring dead. The cost: a live-view
+half-press runs AF and moves the lens off the preset until that is blocked without blocking the shutter
+(`api_rec_Judge_Af_Enable`, `0x602e899a` on, is a candidate, not tried).

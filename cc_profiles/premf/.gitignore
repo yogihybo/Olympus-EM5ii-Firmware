@@ -1,0 +1,4 @@
+# build outputs (build_all.sh)
+*.o
+*.elf
+*.bin

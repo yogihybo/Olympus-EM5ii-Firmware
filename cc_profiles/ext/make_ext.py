@@ -236,14 +236,14 @@ def main():
     order = [first] + [x for x in secs if x in code_secs and x != first] + sites + last
     cmds, files = [], []
 
-    def out(name, a, b):
+    def out(a, b):
+        name = "XB" + ab[len(files)]           # unused on the dev card (E2, F0, ... are old test files there)
         (ramd / name).write_bytes(b)
         c = f"file memload {name} {(a & 0x1FFFFFFF) | 0xA0000000:x} {len(b)}"
         assert len(c) <= 30, c
         cmds.append(c)
         files.append({"name": name, "addr": hex(a), "len": len(b)})
     ab = "0123456789ABCDEFGHIJKLMNOPQRSTUV"
-    k = 0
     pieces, o = [], 0
     end_blob = (used + 511) & ~511
     for ln in (5120,) * 4:
@@ -255,11 +255,11 @@ def main():
         left = min(5120, end_blob - o)
         for z in (5120, 2048, 1024, 512):
             while left >= z:
-                out("E" + ab[k], RAM_SRC + o, gap[o:o + z])
-                k, o, left = k + 1, o + z, left - z
-    out("E" + ab[k], RAM_COPY, gap[RAM_COPY - RAM_SRC:RAM_COPY - RAM_SRC + 512])
-    for j, x in enumerate(order):
-        out("F" + ab[j], x, ram[off(x):off(x) + 512])
+                out(RAM_SRC + o, gap[o:o + z])
+                o, left = o + z, left - z
+    out(RAM_COPY, gap[RAM_COPY - RAM_SRC:RAM_COPY - RAM_SRC + 512])
+    for x in order:
+        out(x, ram[off(x):off(x) + 512])
     (ramd / "commands.txt").write_text("\n".join(cmds) + "\n", newline="\n")
     (OUT / "ram.json").write_text(json.dumps(files, indent=1))
     print(f"ram/: {len(files)} slices ({len(free & set(secs))} sectors of freed help text not needed)")

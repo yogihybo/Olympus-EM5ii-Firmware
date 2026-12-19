@@ -1,0 +1,270 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * block.s — the feature block's header, entry table and load-time setup (E-M5 II fw 4.1; notes/31).
+ *
+ * One E11X blob (pack_flash_ext.py, flash_ext_loader.s): the live-view distance bar (hud_dof.s) and Preset MF
+ * (premf/*.s). The image holds only guarded stubs (stubs.s), which jump to the entry table here once the loader has
+ * published the block, and the loader. Everything written at run time is in .work, the part of the 16 KiB heap
+ * block after the blob, and only through the cached alias. No stock data is stored in the blob: tables that extend a
+ * stock one are built from it at load.
+ */
+	.am33_2
+	.equ	DELTA_UC,	0x40000000
+
+	.section .header, "ax"
+	.ascii	"E11X"
+	.long	0				/* used size, reloc table, crc: the packer */
+	.hword	0, 0
+	.long	0
+	.long	ext_init
+	.long	0, 0, 0
+
+/* entry table: 16 B each, at 32 + 16 n (stubs.s has the same order). A guarded stub has pushed 8 B and kept a0 at
+   (4,sp): undo that, then the handler runs with every register and the stack as at the hook site. */
+	.macro	ENTRY h
+	.balign	16, 0xcb
+	mov	(4,sp),a0
+	add	8,sp
+	jmp	\h
+	.endm
+	.macro	PLAIN h
+	.balign	16, 0xcb
+	jmp	\h
+	.endm
+	.global	ext_entries
+ext_entries:
+	ENTRY	premf_ev			/* 0 GUI event filter site (then premf_hook, hud_hook) */
+	ENTRY	premf_img			/* 1 image lookup */
+	ENTRY	premf_str			/* 2 GetString */
+	ENTRY	premf_idx			/* 3 image item set-index */
+	ENTRY	premf_lvcode			/* 4 the AF icon's code */
+	ENTRY	ext_bar				/* 5 the setting bar's lists */
+	ENTRY	premf_get			/* 6 settings getter */
+	ENTRY	premf_set			/* 7 settings setter */
+	ENTRY	premf_lock			/* 8 the focus task's snapshot */
+	ENTRY	premf_judge			/* 9 release judgement */
+	ENTRY	premf_mfs			/* 10 startMFsetting */
+	PLAIN	premf_case			/* 11 panel 240 */
+	PLAIN	premf_ctor			/* 12 object 0x60f0 */
+
+	.text
+/* copy d0 bytes from a1 to a0 (d0 > 0); a0 and a1 end past the data */
+cpy:	movbu	(a1),d1
+	inc	a1
+	movbu	d1,(a0)
+	inc	a0
+	add	-1,d0
+	bne	cpy
+	retf	[],0
+
+	.macro	COPY to, from, n
+	mov	\to,a0
+	mov	\from,a1
+	mov	\n,d0
+	call	cpy,[],0
+	.endm
+	.macro	PUT v, at
+	mov	\v,d0
+	mov	d0,(\at)
+	.endm
+
+/* ext_init(d0 = B uncached), called by the loader through the cached alias before it publishes the block: the
+   tables in .work. Nothing in the camera points at them yet (ext_attach, entry 5 and premf_idx do that). d0 = 0. */
+	.global	ext_init
+ext_init:
+	movm	[d2,d3,a2,a3],(sp)
+	add	-4,sp
+	mov	work,a0				/* every byte of .work written here first: no stale line can show */
+	mov	work_words,d1
+	clr	d0
+1:	mov	d0,(a0)
+	inc4	a0
+	add	-1,d1
+	bne	1b
+
+	/* GUI parents (19 of them): 2 (SS_REC) and 4 (the menus over live view) are ours */
+	COPY	w_mach, 0x60f39ab4, 76
+	PUT	w_ss, w_mach+4
+	PUT	w_p4, w_mach+12
+
+	/* parent 2 with a fifth child, state 0x0205: stock handlers 0..19 + ours, 35 codes + the power switch's and the
+	   mode dial's, [code][child] with our column */
+	COPY	w_ss, ss_desc, 32
+	COPY	w_ss_hnd, 0x60f870c8, 80
+	COPY	w_ss_hnd+80, ss_hnd_ours, 16
+	COPY	w_ss_codes, 0x60f86fb0, 280
+	COPY	w_ss_codes+280, ss_codes_ours, 24
+	mov	w_ss_idx,a0
+	mov	0x60f87118,a1
+	mov	ss_col5,a2
+	mov	35,d2
+2:	mov	4,d0
+	call	cpy,[],0
+	movbu	(a2),d1
+	inc	a2
+	movbu	d1,(a0)
+	inc	a0
+	add	-1,d2
+	bne	2b
+	mov	3,d2				/* our three codes: ignored (1) by the stock children, MENU (20) by ours */
+3:	mov	0x01010101,d0
+	movbu	d0,(a0)
+	movbu	d0,(1,a0)
+	movbu	d0,(2,a0)
+	movbu	d0,(3,a0)
+	mov	20,d0
+	movbu	d0,(4,a0)
+	add	5,a0
+	add	-1,d2
+	bne	3b
+
+	/* parent 4: INFO (code row 10) in child 7, the setting bar, goes to premf_info */
+	COPY	w_p4, 0x60f80e04, 32
+	mov	119,d0
+	movhu	d0,(w_p4+4)
+	PUT	w_p4_idx, w_p4+8
+	PUT	w_p4_hnd, w_p4+12
+	COPY	w_p4_hnd, 0x60f805ec, 472
+	PUT	premf_info, w_p4_hnd+472
+	COPY	w_p4_idx, 0x60f807c4, 1440
+	mov	118,d0
+	movbu	d0,(w_p4_idx+10*20+6)
+
+	/* the AF group: a sixth record {0, 0, 0, 1} for value 9 */
+	COPY	w_afdesc, 0x603ad020, 20
+	PUT	w_afrec, w_afdesc+4
+	PUT	af_vals, w_afdesc+8
+	mov	384,d0
+	movhu	d0,(w_afdesc+12)
+	COPY	w_afrec, 0x6039fa20, 320
+	PUT	1, w_afrec+320+12
+
+	/* the setting bar: 52 records of 52 B, number 11 (the AF mode) with a sixth icon and label */
+	COPY	w_bar, 0x60f63f48, 2704
+	COPY	w_ta, 0x60f61030, 60
+	COPY	w_ta+60, row_icon, 12
+	COPY	w_tb, 0x60f6106c, 60
+	COPY	w_tb+60, row_icon, 12
+	COPY	w_ts, 0x60f610a8, 60
+	COPY	w_ts+60, row_text, 12
+	PUT	w_ta, w_bar+572+4
+	PUT	w_tb, w_bar+572+8
+	PUT	6, w_bar+572+12
+	PUT	w_ts, w_bar+572+36
+	PUT	6, w_bar+572+40
+
+	/* the AF icon's image lists (SCP cell; live view) with a sixth entry, and our panel's descriptor */
+	COPY	premf_scpl, 0x60ec0b7c, 80
+	COPY	premf_scpl+80, ent_scp, 16
+	COPY	premf_lvl, 0x60f02608, 80
+	COPY	premf_lvl+80, ent_lv, 16
+	COPY	premf_desc, 0x60df33c0, 44
+	mov	0x60f0,d0
+	movhu	d0,(premf_desc)
+
+	clr	d0
+	ret	[d2,d3,a2,a3],20
+
+/* ext_attach: on every GUI event, in the GUI task, before the event is handled: the two pointers the camera keeps in RAM to
+   tables of which we have a longer copy. Checked each time, so a rebuild by the camera is followed. Uses d0, d1, a0, a1 */
+	.global	ext_attach
+ext_attach:
+	mov	(0x615e9970),a0			/* the GUI state machine: +4 the parent table */
+	cmp	0,a0
+	beq	1f
+	mov	(4,a0),d0
+	cmp	0x60f39ab4,d0
+	bne	1f
+	mov	w_mach,d0
+	mov	d0,(4,a0)
+1:	mov	(w_node),a0			/* the AF group's node {descriptor, next} in the settings hash */
+	cmp	0,a0
+	bne	3f
+	mov	(0x618655ac+4*(290 & 127)),a0
+2:	cmp	0,a0
+	beq	4f
+	mov	(a0),d0
+	cmp	0x603ad020,d0
+	beq	3f
+	mov	(4,a0),a0
+	bra	2b
+3:	mov	(a0),d0
+	cmp	0x603ad020,d0
+	bne	4f
+	mov	a0,(w_node)
+	mov	w_afdesc,d0
+	mov	d0,(a0)
+4:	retf	[],0
+
+/* 0x60c7df22 (call X,[d2,d3,a2],12; d0 = table id, a1 = &count; a0 = the records): table 0 is the setting bar's */
+ext_bar:
+	exthu	d0
+	cmp	0,d0
+	bne	1f
+	mov	52,d0
+	movhu	d0,(a1)
+	mov	w_bar,a0
+	retf	[d2,d3,a2],12
+1:	mov	0,a0				/* the 5 bytes the jmp replaced */
+	clr	d1
+	clr	d3
+	jmp	BAR_BACK
+
+	.balign	4
+ss_desc:
+	.byte	5, 0
+	.hword	38, 24, 38
+	.long	w_ss_idx, w_ss_hnd, w_ss_codes, ss_enter, ss_exit
+	.long	0, 0
+ss_enter:
+	.long	0x60ccd78b, 0x60ccd05a, 0x60ccd40c, 0x60ccd60c, premf_enter
+ss_exit:
+	.long	0x60ccd9cf, 0x60ccd456, 0, 0x60ccd6c0, premf_exit
+ss_hnd_ours:
+	.long	premf_menu, premf_goto, premf_dial, premf_ok	/* 20 .. 23 */
+ss_codes_ours:
+	.long	0x9033, 35, 0x9030, 36, 0x9734, 37
+af_vals:
+	.long	0, 1, 2, 3, 5, 9
+row_icon:
+	.long	9
+	.hword	3, PMF_ID
+	.long	0x60f5ef74
+row_text:
+	.long	9
+	.hword	4, STR_LABEL
+	.long	0x60f5ef74
+ent_scp:	.hword	0xffff, 0, 7, 0, 7, 0, PMF_ID+1, 0
+ent_lv:		.hword	0xffff, 0, 7, 0, 7, 0, PMF_ID, 0
+/* state 0x0205's handler per code row: Color Creator's, with MENU 20, the main dial 22, OK 23 (premf/state_poke.mjs) */
+ss_col5:
+	.byte	1, 3, 4, 1, 1, 6, 1, 1, 1, 1, 1, 23, 1, 20, 1, 22, 7, 8, 13, 9, 12
+	.byte	1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	.balign	4
+	.global	hud_ptr
+hud_ptr:	.long	w_hud - 7360		/* the bar's BSS_PACK_PTR: its state no longer sits in LOOKS.BIN's block */
+
+	.section .work, "aw", @nobits
+	.balign	4
+	.global	premf_scpl, premf_lvl, premf_desc
+work:
+w_hud:		.space	160			/* hud_dof's state + Preset MF's fields (premf_screen.s) */
+w_node:		.space	4
+w_mach:		.space	76
+w_ss:		.space	32
+w_ss_hnd:	.space	96
+w_ss_codes:	.space	304
+w_ss_idx:	.space	192
+w_p4:		.space	32
+w_p4_hnd:	.space	476
+w_p4_idx:	.space	1440
+w_afdesc:	.space	20
+w_afrec:	.space	384
+w_bar:		.space	2704
+w_ta:		.space	72
+w_tb:		.space	72
+w_ts:		.space	72
+premf_scpl:	.space	96
+premf_lvl:	.space	96
+premf_desc:	.space	44
+work_end:
+	.equ	work_words, (work_end - work) / 4

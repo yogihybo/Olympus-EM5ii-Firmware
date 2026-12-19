@@ -226,6 +226,7 @@ ext_load:
 	add	12,sp
 	ret	[d2,d3,a2,a3],16
 
+	.ifndef	EXT_BLOCK                      /* the test suite's example; the feature block has stubs.s */
 /* ==========================================================================
  * ext_call_fn1(d0 = arg) -> d0 = result (or -1 if extension not loaded).
  * Example feature trampoline showing zero-overhead dispatch when loaded
@@ -245,5 +246,6 @@ ext_call_fn1:
 	mov	-1,d0
 	add	8,sp
 	ret	[],0
+	.endif
 
 ext_loader_end:

@@ -230,3 +230,39 @@ as the core feature. Working features move only when they are next changed, not 
 
 **Trade-off.** One block, one build, one CRC, and the caves left for hooks; but one loader bug takes every moved
 feature out at once (they fall back to stock), so the loader gets the most testing.
+
+## Built: the distance bar and Preset MF in one block (2026-12-19; om-emu = X, build = D; not on the camera yet)
+
+`cc_profiles/ext/`: `block.s` (header, 13-entry table, `ext_init`, `ext_attach`), `stubs.s` (what the image keeps),
+`make_ext.py` (builds both and a draft ladder step L6o into the gitignored `build/ext/`), `ram_copy.s` (RAM tests only) and
+`emuload.mjs`. `hud_dof.s`, `premf/*.s` and `flash_ext_loader.s` are shared with the older builds through `EXT_BLOCK`.
+
+| Part | Size |
+|---|---|
+| block stored in flash (code, icons, texts, 264 relocations) | 9,600 B (the 7.6 KB above left out three of the bar's caves and the setup code) |
+| tables built at load, after it in the same heap block | 6,372 B; 412 B left of 16,384 |
+| `aud`: loader + 8 stubs | 608 of 981 B |
+| two sec1 caves / `mvr ctrl` (sec2): settings / focus stubs | 36 + 38 B / 121 of 301 B |
+
+Image against L6n: 2,774 bytes. The bar's other five caves are back to the stock help text.
+
+- **Bar state.** It now lives in the block, not behind `LOOKS.BIN`'s pack pointer: the bar and Preset MF no longer need the
+  card file.
+- **Table pointers.** `ext_attach` runs on every GUI event and swaps the GUI parent table and 290's hash node only while they
+  still hold the stock address.
+- **Bug found by the missing-block test.** At `0x60bc57a3` and `0x60cd8fa0` the 5-byte `jmp` also covers the first byte of
+  a 2-byte branch; the stubs' stock path returned onto it and trapped. The stubs now do that branch themselves, and
+  `make_ext.py` refuses a return address inside any hook site. With a block loaded the path is never taken.
+
+| om-emu test (X) | Result |
+|---|---|
+| good block | loaded on the first event; bar in live view; P-MF in the AF bar, SCP and live view; the screen, dial, MENU, OK; lock 1 in P-MF, 0 on the screen; back to S-AF, on to C-AF |
+| blank flash; one wrong byte | state word 1, both table pointers stock, five AF modes, no bar, INFO does nothing in the AF bar, no trap |
+| P-MF still saved, no block | reads as S-AF everywhere, lock 0 |
+
+om-emu cannot read the flash tail, so there the loader's read is a copy from the section gap, where the test slices put the block;
+only that one call's target differs from the flashable image. The same slices are the camera RAM test (`build/ext/ram`). The old bar's hook is
+the first thing replaced, as its caves are overwritten next.
+
+Open: the camera RAM test; then, only after a flash, the real read of a written block, load at boot without a key, and power-off /
+lens change with the saved distance.

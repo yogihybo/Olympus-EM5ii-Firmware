@@ -61,6 +61,13 @@
 	.equ	C_TRACK,        17                   /* black, 140 alpha */
 	.equ	C_DOF,          51                   /* blue (20, 116, 248) */
 
+	.ifdef	EXT_BLOCK                    /* in the feature block (ext/): Preset MF draws its marker over colour() */
+	.global	pos_of, colour, render, create_hud_widget, set_vis_all, hud_items
+	.equ	COLOUR_FN, premf_colour
+	.else
+	.equ	COLOUR_FN, colour
+	.endif
+
 	.section .text
 	.balign	2
 	.global	hud_hook
@@ -412,7 +419,7 @@ render:
 1:	clr	d3                           /* x */
 2:	mov	d3,d0
 	mov	d2,d1
-	call	colour,[],0
+	call	COLOUR_FN,[],0
 	mov	d0,(4,sp)                    /* colour */
 	mov	1,d0
 	mov	d0,(8,sp)                    /* run */
@@ -423,7 +430,7 @@ render:
 	cmp	BW,d0
 	bcc	4f
 	mov	d2,d1
-	call	colour,[],0
+	call	COLOUR_FN,[],0
 	mov	(4,sp),d1
 	cmp	d1,d0
 	bne	4f

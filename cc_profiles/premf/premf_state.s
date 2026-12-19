@@ -2,7 +2,9 @@
 /* GUI state 0x0205 (SS_REC child 5): SS_REC's descriptor rebuilt with a fifth child. */
 	.text
 	.global	premf_state
+	.global	premf_menu, premf_goto, premf_ok
 premf_state:
+	.ifndef	EXT_BLOCK			/* the feature block builds its tables at load (ext/block.s) */
 ss_desc:					/* layout of the stock descriptor 0x60f871c4 */
 	.byte	5, 0
 	.hword	35
@@ -21,6 +23,7 @@ ss_hnd:
 	.long	premf_ok			/* 23: OK */
 ss_idx:
 	.space	176				/* [code][child], 35 x 5 */
+	.endif
 
 /* enter hook: premf_enter (premf_screen.s) */
 

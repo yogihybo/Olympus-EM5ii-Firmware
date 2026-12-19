@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""make_ext.py — build the feature block (distance bar + Preset MF) and the image that loads it (notes/31).
+
+Starts from the L6n recipe: the distance bar's code and data leave the image (their seven help texts come back, but for
+the first, which holds the loader and the stubs) and go into one E11X block with Preset MF. The image gets the loader,
+the stubs, eleven hook jumps, the panel and constructor slots, the AF group's member row and the HLS exit jump.
+
+  python -I cc_profiles/ext/make_ext.py            # build/ext/: image.bin (with the block in the flash tail), L6o.json
+                                                   # and ram/: the RAM-test slices + commands.txt
+The RAM test can't put the block in flash, so its loader reads the block from the blank section gap at RAM_SRC instead:
+the same code but for the address of one call. Never flashes; build/ is gitignored."""
+import copy
+import hashlib
+import json
+import struct
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+CC = ROOT / "cc_profiles"
+sys.path.insert(0, str(CC))
+import make_wb_unlock as l6j   # noqa: E402
+import build_hud_dof as hud    # noqa: E402
+MN = Path(r"C:\msys64\opt\mn10300\bin")
+OUT, OBJ = ROOT / "build/ext", CC / "build/ext"
+BASE_STEP, STEP = "L6n", "L6o"
+FLASH_BASE, EXT_FLASH, EXT_SIZE = 0x40300020, 0x41418000, 16384
+RAM_SRC, RAM_COPY = 0x603F9000, 0x603FD000     # blank gap, not boot-loaded: RAM tests only
+STATE = 0xA1C18AF4
+S1A, S1B = 0x603B9C69, 0x603B9CD8              # sec1 help texts (110 B each, notes/28)
+S1_KEEP, S1_OFF, S1_LEN = b"api\n\0", 7, 110
+ARROW_POST, HUD_JMP = 0x60644A00, 0x60D94AF0
+HASH, PANEL_SLOT, MEMBERS, HLS_EXIT, SHOT_TRY = 0x60DF49C8, 0x60DF5D88, 0x60346726, 0x603F8158, 0x6064A5D8
+sha = lambda b: hashlib.sha256(b).hexdigest()
+jmp = lambda at, to: b"\xdc" + struct.pack("<i", to - at)
+
+FW = dict(
+    EVENT_FILTER=0x60CEC1D1, GetGScreen=0x60BDC5F1, GPanel_GetChild=0x60BB9838, CreateInstance=0x60BDC608,
+    GPanel_AddChild=0x60BB9761, GControl_OnCreate=0x60BBB0C3, GetEffFocalHalfMm=0x60175C01, LensInfoGet=0x6014FF1B,
+    PROP_GET=0x60076BC6, AvToF256=0x605D5D9D, TEXT_SETTER=0x60BF4071, SetVisible=0x60CD8F7C, SetText8013=0x60BEF5D0,
+    SetHandle=0x60BF0827, SCHEAP_PHYALLOC=0x60023452, EVF_RESUME=ARROW_POST,
+    CI_TAIL=0x60BE0E5C, MALLOC=0x60BB537F, PANEL_INIT=0x60BEA748, CI_EXIT=0x60BE0161, OBJ_SETID=0x60BB5365,
+    OBJ_SETDESC=0x60BB95D7, SET_PALETTE=0x60CD9A9B, DRAWCTRL=0x60BCA3F8, DRAW_MODE=0x60BCA57A,
+    PMF_FL=0xA1C18AFA, AF_START=0x60B939C5, AF_END=0x60B93C2C, AF_W=0x602A6050, SHOWPANEL=0x60CED92C,
+    SET_STRID=0x60BF3968, STRIP_DESC=0x60E161B0, POST_CA=0x60CED7B6, LENS_INFO=0x6014FF1B, LENS_ALLOC=0x6016CF69,
+    LENS_POST=0x6016A696, LENS_FREE=0x6016D02C, PROP_READ=0x60076BC6, PROP_WRITE=0x60076C9D, GETTER_W=0x602D6BC4,
+    INFO_STOCK=0x60CB7DDD, IDX_BACK=0x60CD8FA6, IDX_OUT=0x60CD8FC7, LV_SHOW=0x60C53A73, LV_HIDE=0x60C53A94,
+    OSD_NEXT=0x605F6440, LOCK_BACK=0x6047D4FA, JUDGE_MF=0x6047E22C, JUDGE_NOT=0x6047E23C, MFS_BACK=0x6076F667,
+    IS_MFS=0x6076F047, GET_BACK=0x602D6BD2, SET_BACK=0x602D6C35, BAR_BACK=0x60C7DF27)
+# constants used as immediates: known to the assembler, so no relocation
+CONST = dict(EXT_BLOCK=1, PMF_ID=4400, STR_LABEL=3300, STR_CELL=3301, FLAG_ID=2001, FLAG_IX=4, PROP_DESC=0xE224, PROP_IX=3)
+ALIAS = dict(BSS_PACK_PTR="hud_ptr", RENDER="render", COLOUR="colour", POS_OF="pos_of", CREATE_W="create_hud_widget",
+             SET_VIS_ALL="set_vis_all", HUD_ITEMS="hud_items", HUD_HOOK="hud_hook", PREMF_HOOK="premf_hook",
+             GOTO="premf_goto", BUILD="premf_build")
+IMG_FW = dict(STATE=STATE, EVENT_FILTER=0x60CEC1D1, ARROW_POST=ARROW_POST, IMG_BACK=0x60BC57A9, IMG_ID=0x60BC57AD, OSD_NEXT=0x605F6440,
+              IDX_BACK=0x60CD8FA6, IDX_OUT=0x60CD8FC7, LV_BACK=0x60C53A71, BAR_BACK=0x60C7DF27, HLS_NEXT=SHOT_TRY, GET_BACK=0x602D6BD2,
+              SET_BACK=0x602D6C35, LOCK_BACK=0x6047D4FA, JUDGE_MF=0x6047E22C, JUDGE_NOT=0x6047E23C, IS_MFS=0x6076F047,
+              MFS_BACK=0x6076F667, SCHEAP_PHYALLOC=0x60023452, SCHEAP_PHYFREE=0x60023491)
+# hook sites: address, stub, bytes expected there in L6n (the 5 a jmp replaces, no more)
+SITES = [(0x60BB43DC, "t_gui", jmp(0x60BB43DC, HUD_JMP)), (0x60BC57A3, "t_img", "811da500c9"), (0x60BC57E0, "t_str", jmp(0x60BC57E0, 0x605F6440)),
+         (0x60CD8FA0, "t_idx", "8292ba00c8"), (0x60C53A6C, "t_lvcode", "f04392a000"), (0x60C7DF22, "t_bar", "9000040c1c"),
+         (0x602D6BCD, "t_get", "820042041e"), (0x602D6C2E, "t_set", "f1e6820042"), (0x6047D4F0, "t_lock", "fca060cec1"),
+         (0x6047E226, "t_judge", "f84406a9c9"), (0x6076F662, "t_mfs", "cde5f98010"), (HLS_EXIT, "t_hls", jmp(HLS_EXIT, SHOT_TRY))]
+
+for _a, _, _b in SITES:                        # nothing may return into the middle of a site: the jmp's bytes are there
+    assert len(_b) == (5 if isinstance(_b, bytes) else 10), hex(_a)
+    for _t in (*FW.values(), *IMG_FW.values()):
+        assert not _a < _t < _a + 5, f"{_t:#x} is inside the hook site {_a:#x}"
+
+
+def run(*a):
+    subprocess.run([str(x) for x in a], check=True)
+
+
+def asm(src, name, arch=False, **syms):
+    o = OBJ / f"{name}.o"
+    text = ("\t.am33_2\n" if arch else "") + src.read_text(encoding="utf8")
+    s = OBJ / f"{name}.s"
+    s.write_text(text, encoding="utf8", newline="\n")
+    run(MN / "mn10300-elf-as.exe", "-I", src.parent, "-I", CC, *[f"--defsym={k}={v}" for k, v in syms.items()], s, "-o", o)
+    return o
+
+
+def symbols(elf):
+    t = subprocess.check_output([str(MN / "mn10300-elf-nm.exe"), str(elf)], text=True)
+    return {p[2]: int(p[0], 16) for p in map(str.split, t.splitlines()) if len(p) == 3}
+
+
+def section(elf, name):
+    b = OBJ / "sec.bin"
+    b.unlink(missing_ok=True)
+    run(MN / "mn10300-elf-objcopy.exe", "-O", "binary", "-j", name, elf, b)
+    return b.read_bytes()
+
+
+def build_block():
+    objs = []
+    icons = dict(ICON_SIZE=(CC / "premf/pmf_icon.rle").stat().st_size - 4, ICON2_SIZE=(CC / "premf/pmf_thin.rle").stat().st_size - 4)
+    for src, arch in ((CC / "ext/block.s", 0), (CC / "hud_dof.s", 1), (CC / "premf/premf_af.s", 1), (CC / "premf/premf_screen.s", 0),
+                      (CC / "premf/premf_state.s", 0), (CC / "premf/premf_panel.s", 0), (CC / "premf/premf_ctor.s", 0)):
+        o = asm(src, src.stem, arch and ".am33_2" not in src.read_text(encoding="utf8"), **CONST, **icons)
+        run(MN / "mn10300-elf-objcopy.exe", *[f"--redefine-sym={k}={v}" for k, v in ALIAS.items()], o)
+        objs.append(o)
+    work, elf, raw, blob, meta = 0x3000, OBJ / "block.elf", OBJ / "block.raw", OBJ / "block.bin", OBJ / "block.json"
+    for _ in range(2):                       # .work starts after the packed blob, at the next 64 B
+        (OBJ / "block.ld").write_text("SECTIONS {\n . = 0;\n .header : { *(.header) }\n .text : { *(.text) *(.text2) *(.rodata*) }\n"
+                                      " .work %#x (NOLOAD) : { *(.work) }\n}\n" % work)
+        run(MN / "mn10300-elf-ld.exe", "--emit-relocs", "-T", OBJ / "block.ld", *[f"--defsym={k}={v:#x}" for k, v in FW.items()], *objs, "-o", elf)
+        run(MN / "mn10300-elf-objcopy.exe", "-O", "binary", "-j", ".header", "-j", ".text", elf, raw)
+        run(sys.executable, "-I", CC / "pack_flash_ext.py", "--elf", elf, "--bin", raw, "--out", blob, "--meta", meta)
+        used = json.loads(meta.read_text())["used_size"]
+        work = (used + 63) & ~63
+    s = symbols(elf)
+    assert s["ext_entries"] == 32 and s["work_end"] <= EXT_SIZE and s["work"] >= used, (hex(s["work_end"]), used)
+    print(f"block: {used} B stored + {s['work_end'] - s['work']} B of tables built at load; {EXT_SIZE - s['work_end']} B left of {EXT_SIZE}")
+    return blob.read_bytes(), s
+
+
+def build_image_code(flash_op):
+    """loader + stubs; flash_op = the read function the loader calls -> ({address: bytes}, symbols)"""
+    o1 = asm(CC / "ext/stubs.s", "stubs")
+    o2 = asm(CC / "flash_ext_loader.s", "loader", EXT_BLOCK=1)
+    elf, s2 = OBJ / "image.elf", hud.CAVE3_TEXT
+    at = {".text": HUD_JMP, ".s1a": S1A + S1_OFF, ".s1b": S1B + S1_OFF, ".s2": s2}
+    run(MN / "mn10300-elf-ld.exe", f"-Ttext={HUD_JMP:#x}", "-e", "t_gui", *[f"--section-start={k}={v:#x}" for k, v in at.items() if k != ".text"],
+        *[f"--defsym={k}={v:#x}" for k, v in IMG_FW.items()], f"--defsym=BML_FLASH_OP={flash_op:#x}", o1, o2, "-o", elf)
+    s = symbols(elf)
+    code = {v: section(elf, k) for k, v in at.items()}
+    room = {HUD_JMP: hud.CAVE1_STR + hud.CAVE1_LEN - HUD_JMP, S1A + S1_OFF: S1_LEN - S1_OFF, S1B + S1_OFF: S1_LEN - S1_OFF,
+            s2: hud.CAVE3_STR + hud.CAVE3_LEN - s2}
+    for a, b in code.items():
+        assert len(b) <= room[a], f"{a:#x}: {len(b)} B in {room[a]}"
+        print(f"  {a:#x}: {len(b)} of {room[a]} B")
+    assert s["t_gui"] == HUD_JMP and s["t_get"] >> 9 == (S1A + S1_OFF) >> 9
+    return code, s
+
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    OBJ.mkdir(parents=True, exist_ok=True)
+    r = json.loads((ROOT / "patch" / f"{BASE_STEP}.json").read_text())
+    base = int(r["base"], 16)
+    off = lambda a: a - base
+    em5, pf = l6j.EM5II.read_bytes(), l6j.PENF.read_bytes()
+    assert sha(em5) == r["inputs"]["em5ii"]["sha256"] and sha(pf) == r["inputs"]["penf"]["sha256"], "not the official files"
+    oem = l6j.repack.parse(em5)[0]
+    stock, penf = oem.payload, l6j.repack.parse(pf)[0].payload
+    old = l6j.build(r, oem, penf)
+    assert sha(old) == r["patched_main_sha256"], f"{BASE_STEP} recipe does not rebuild"
+
+    blob, bs = build_block()
+    used = json.loads((OBJ / "block.json").read_text())["used_size"]
+
+    # the bar's seven help texts: our bytes out, the stock text back; the first and third keep their prefix and get our code
+    caves = [(getattr(hud, f"CAVE{i}_STR"), getattr(hud, f"CAVE{i}_LEN")) for i in range(1, 8)]
+
+    def image(flash_op):
+        r2 = copy.deepcopy(r)
+        r2["step"], keep = STEP, []
+        for e in r2["edits"]:
+            a, n = int(e["addr"], 16), len(e["new"]) // 2
+            hit = [c for c in caves if a < c[0] + c[1] and a + n > c[0]]
+            assert all(a >= c[0] and a + n <= c[0] + c[1] for c in hit), e["addr"]
+            if not hit and a != HLS_EXIT and not (0x60BB43DC <= a < 0x60BB43E3) and a != 0x60BC57E0:
+                keep.append(e)
+        for c in r2["stock_copies"] + r2["penf_copies"]:
+            a = int(c["to"], 16)
+            assert all(a >= x + n or a + c["len"] <= x for x, n in caves + [(S1A, S1_LEN), (S1B, S1_LEN)]), c
+        r2["edits"] = keep
+        clean = l6j.build(r2, oem, penf)
+        code, s = build_image_code(flash_op)
+        new = []
+
+        def put(a, b, want=None):
+            b = bytes(b)
+            assert want is None or old[off(a):off(a) + len(want)] == want, f"{a:#x}: {old[off(a):off(a) + 8].hex()}"
+            new.append((a, b))
+        put(hud.CAVE1_STR, hud.CAVE1_KEEP)
+        put(hud.CAVE3_STR, hud.CAVE3_KEEP)
+        for a in (S1A, S1B):
+            assert stock[off(a):off(a) + S1_LEN].startswith(b"api dbglvl") and old[off(a):off(a) + S1_LEN] == stock[off(a):off(a) + S1_LEN]
+            put(a, S1_KEEP)
+        for a, b in code.items():
+            put(a, b)
+        for a, name, want in SITES:
+            want = bytes.fromhex(want) if isinstance(want, str) else want
+            put(a, jmp(a, s[name]) + (b"\xcb\xcb" if name == "t_gui" else b""), want)
+        slot = 0x60F0 & 511
+        while struct.unpack_from("<I", stock, off(HASH + 8 * slot))[0]:
+            slot = (slot + 1) & 511
+        put(HASH + 8 * slot, struct.pack("<II", 0x60F0, s["t_ctor"]), bytes(4))
+        put(PANEL_SLOT, struct.pack("<I", s["t_case"]), stock[off(PANEL_SLOT):off(PANEL_SLOT) + 4])
+        put(MEMBERS, struct.pack("<HH", 2001, 2000), struct.pack("<H", 2000))
+        r2["edits"] += [{"addr": hex(a), "new": b.hex()} for a, b in new]
+        img = bytearray(clean)
+        taken = set()
+        for a, b in new:
+            span = set(range(a, a + len(b)))
+            assert not span & taken, f"{a:#x} overlaps"
+            taken |= span
+            img[off(a):off(a) + len(b)] = b
+        assert l6j.build(r2, oem, penf) == bytes(img)
+        return r2, img, s
+
+    # RAM test: the block in the gap, the loader's read replaced by a copy from there
+    rc = asm(CC / "ext/ram_copy.s", "ram_copy", RAM_SRC=(RAM_SRC & 0x1FFFFFFF) | 0xA0000000, EXT_FLASH=EXT_FLASH)
+    run(MN / "mn10300-elf-ld.exe", f"-Ttext={RAM_COPY:#x}", "-e", "ram_copy", rc, "-o", OBJ / "ram_copy.elf")
+    rcb = section(OBJ / "ram_copy.elf", ".text")
+    _, ram, s = image(RAM_COPY)
+    r2, img, s2 = image(0x60073BD2)
+    n = sum(a != b for a, b in zip(ram, img))
+    assert s == {**s2, "BML_FLASH_OP": RAM_COPY} and n <= 4, n
+    diff = [i for i in range(len(ram)) if ram[i] != old[i]]
+    print(f"image: {len(diff)} bytes differ from {BASE_STEP}")
+
+    ramd = OUT / "ram"
+    ramd.mkdir(exist_ok=True)
+    for f in ramd.iterdir():
+        f.unlink()
+    gap = bytearray(b"\xff" * 0x4200)
+    gap[:len(blob)] = blob
+    gap[RAM_COPY - RAM_SRC:RAM_COPY - RAM_SRC + len(rcb)] = rcb
+    assert all(b == 0xFF for b in old[off(RAM_SRC):off(RAM_SRC) + len(gap)])
+    # order: the block, the stubs and loader, then whatever jumps to them, the GUI filter's sector and the loader's trigger last
+    secs = sorted({(base + i) & ~0x1FF for i in diff})
+    code_secs = {(a + k) & ~0x1FF for a, ln in ((HUD_JMP, 981), (S1A, 224), (hud.CAVE3_TEXT, 301)) for k in range(0, ln, 1)}
+    free = {(c + k) & ~0x1FF for c, ln in caves for k in range(ln)} - code_secs
+    last = [HLS_EXIT & ~0x1FF]
+    sites = [x for x in secs if x not in code_secs and x not in free and x not in last]
+    assert len(secs) == len(set(secs))
+    # t_gui takes the old bar's entry address, so its sector first: the flashed bar is then off before its other parts go
+    first = HUD_JMP & ~0x1FF
+    assert s["t_img"] <= first + 512
+    order = [first] + [x for x in secs if x in code_secs and x != first] + sites + last
+    cmds, files = [], []
+
+    def out(name, a, b):
+        (ramd / name).write_bytes(b)
+        c = f"file memload {name} {(a & 0x1FFFFFFF) | 0xA0000000:x} {len(b)}"
+        assert len(c) <= 30, c
+        cmds.append(c)
+        files.append({"name": name, "addr": hex(a), "len": len(b)})
+    ab = "0123456789ABCDEFGHIJKLMNOPQRSTUV"
+    k = 0
+    pieces, o = [], 0
+    end_blob = (used + 511) & ~511
+    for ln in (5120,) * 4:
+        if o < end_blob:
+            m = min(5120, end_blob - o)
+            pieces.append((o, m if m in (5120, 2048, 1024, 512) else None))
+            o += 5120
+    for o, m in pieces:
+        left = min(5120, end_blob - o)
+        for z in (5120, 2048, 1024, 512):
+            while left >= z:
+                out("E" + ab[k], RAM_SRC + o, gap[o:o + z])
+                k, o, left = k + 1, o + z, left - z
+    out("E" + ab[k], RAM_COPY, gap[RAM_COPY - RAM_SRC:RAM_COPY - RAM_SRC + 512])
+    for j, x in enumerate(order):
+        out("F" + ab[j], x, ram[off(x):off(x) + 512])
+    (ramd / "commands.txt").write_text("\n".join(cmds) + "\n", newline="\n")
+    (OUT / "ram.json").write_text(json.dumps(files, indent=1))
+    print(f"ram/: {len(files)} slices ({len(free & set(secs))} sectors of freed help text not needed)")
+
+    # the flashable image: the block in the blank tail
+    t = EXT_FLASH - FLASH_BASE
+    assert all(b == 0xFF for b in img[t:t + EXT_SIZE]), "the flash tail is not blank"
+    img[t:t + used] = blob[:used]
+    r2["edits"].append({"addr": hex(base + t), "new": blob[:used].hex()})
+    r2["notes"] = "L6n with the distance bar moved into a feature block in flash, together with Preset MF (notes/31, 45, 46). NOT FLASHED YET."
+    update = l6j.repack.reconstruct([l6j.repack.replace_payload(oem, bytes(img))])
+    assert l6j.repack.parse(update)[0].payload == bytes(img) == l6j.build(r2, oem, penf)
+    r2["patched_main_sha256"], r2["update_sha256"] = sha(img), sha(update)
+    (OUT / "image.bin").write_bytes(img)
+    (OUT / f"{STEP}.json").write_text(json.dumps(r2, indent=1) + "\n")
+    (OUT / "symbols.json").write_text(json.dumps({"block": {k: v for k, v in bs.items() if v < EXT_SIZE}, "image": s2}, indent=1))
+    print(f"image.bin sha256 {sha(img)[:16]} (no update file written: not ready to flash)")
+
+
+if __name__ == "__main__":
+    main()

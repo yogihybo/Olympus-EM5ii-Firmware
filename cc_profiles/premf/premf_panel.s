@@ -10,7 +10,9 @@ premf_case:
 	mov	OBJ_ID,d0
 	mov	premf_desc,a1
 	jmp	CI_TAIL
+	.ifndef	EXT_BLOCK
 	.balign	4
 	.global	premf_desc
 premf_desc:
 	.space	44
+	.endif

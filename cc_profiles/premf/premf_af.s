@@ -28,15 +28,38 @@ premf_idx:                       # image item set-index 0x60cd8fa0 (call [d2,a2]
 	mov a0,a2
 	cmp 0,a2
 	beq 9f
-	mov (136,a2),a0
-	cmp premf_scpl,a0
-	beq 2f
+	mov (136,a2),a0          # the item's image list: ours already, or the stock SCP one, or one of the six equal
+	cmp premf_scpl,a0        # live-view ones. While PreMF is set the item gets our list and six entries, for good
+	beq 4f                   # (entries 0-4 are the stock ones)
 	cmp premf_lvl,a0
+	beq 4f
+	cmp 0x60ec0b7c,a0
+	beq 2f
+	cmp 0x60f02608,a0
+	beq 3f
+	cmp 0x60e8813c,a0
+	beq 3f
+	cmp 0x60e88c64,a0
+	beq 3f
+	cmp 0x60e89a74,a0
+	beq 3f
+	cmp 0x60eb04fc,a0
+	beq 3f
+	cmp 0x60eb66b8,a0
 	bne 1f
-2:
+3:	mov premf_lvl,a0
+	bra 4f
+2:	mov premf_scpl,a0
+4:	add -8,sp
+	mov a0,(4,sp)
 	call premf_on,[],4
+	mov (4,sp),a0
+	add 8,sp
 	cmp 0,d0
 	beq 1f
+	mov a0,(136,a2)
+	mov 6,d0
+	movbu d0,(131,a2)
 	mov 5,d2
 1:	mov a2,a0
 	jmp IDX_BACK
@@ -153,6 +176,9 @@ premf_tick:                      # Step 6, the drive (notes/45 §6): on every GU
 	mov a1,(20,sp)           # leaving the Preset MF screen, so selecting PreMF, a lens attach, power-on (armed starts
 	mov mdr,d0               # at 0) and OK / MENU on the screen each drive once. Keeps every register.
 	mov d0,(24,sp)
+	.ifdef EXT_BLOCK
+	call ext_attach,[],0     # (the feature block: the two table pointers in RAM)
+	.endif
 	movhu (0x615f7be0),d0
 	cmp 10,d0
 	bne 9f
@@ -284,8 +310,10 @@ str_cell:  .string16 "P-MF"
 	.balign 4
 premf_entry: .long premf_rec + 0x40000000      # the uncached alias, as the stock entries
 premf_entry2: .long premf_rec2 + 0x40000000
+	.ifndef EXT_BLOCK
 premf_scpl: .space 96            # the SCP AF cell's image list: the 5 stock entries (copied at load) + P-MF
 premf_lvl: .space 96             # the bar screen's AF icon list (stock 0x60f02608): the same, + P-MF (image PMF_ID)
+	.endif
 	.balign 4
 premf_rec:
 	.short 0x0e, 50, 38, 8

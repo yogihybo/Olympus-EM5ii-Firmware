@@ -1,0 +1,100 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * stubs.s — what the flashed image keeps of the feature block's hooks (notes/31). STATE (0xa1c18af4) is 0 before the
+ * loader has run, 1 when it found no block, else the block's cached address. Until it is an address, every hook does
+ * what the stock code did. A stub sits in a section loaded no later than its hook's (notes/23): .s1 sec1, .s2 sec2,
+ * .text sec4.
+ */
+	.am33_2
+	.macro	GO n				/* entry n of the block, or fall through with nothing changed */
+	add	-8,sp
+	mov	a0,(4,sp)
+	mov	(STATE),a0
+	cmp	1,a0
+	bls	9f
+	add	32+16*\n,a0
+	jmp	(a0)
+9:	mov	(4,sp),a0
+	add	8,sp
+	.endm
+
+	.text
+	.global	t_gui, t_img, t_str, t_idx, t_lvcode, t_bar, t_case, t_ctor, t_hls
+t_gui:	GO	0				/* 0x60bb43dc */
+	call	EVENT_FILTER,[d2,a2,a3],168
+	jmp	ARROW_POST
+t_img:	GO	1				/* 0x60bc57a3: the jmp covers the bne's first byte, so it is done here */
+	mov	d0,d1
+	exthu	d1
+	cmp	0,d1
+	bne	1f
+	jmp	IMG_BACK
+1:	jmp	IMG_ID
+t_str:	GO	2				/* 0x60bc57e0: L6's hook */
+	jmp	OSD_NEXT
+t_idx:	GO	3				/* 0x60cd8fa0: the same with its beq */
+	mov	d0,d2
+	mov	a0,a2
+	cmp	0,a2
+	beq	1f
+	jmp	IDX_BACK
+1:	jmp	IDX_OUT
+t_lvcode: GO	4				/* 0x60c53a6c: up to the beq, which a jmp leaves its flags */
+	movbu	(a3),d0
+	mov	a0,a2
+	cmp	0,d0
+	jmp	LV_BACK
+t_bar:	GO	5				/* 0x60c7df22 */
+	mov	0,a0
+	clr	d1
+	clr	d3
+	exthu	d0
+	jmp	BAR_BACK
+t_case:	mov	(STATE),a0			/* reached only through the block's own GUI state */
+	add	32+16*11,a0
+	jmp	(a0)
+t_ctor:	mov	(STATE),a0
+	add	32+16*12,a0
+	jmp	(a0)
+t_hls:	mov	(STATE),d1			/* hls_hook's exit, the HLS event task: the first event loads the block */
+	cmp	0,d1
+	bne	1f
+	add	-12,sp
+	mov	d0,(8,sp)
+	call	ext_load,[],0
+	mov	(8,sp),d0
+	add	12,sp
+1:	jmp	HLS_NEXT
+
+	.section .s1a, "ax"
+	.global	t_get, t_set
+t_get:	GO	6				/* 0x602d6bcd */
+	mov	d0,d2
+	clr	d0
+	mov	d0,(4,sp)
+	exthu	d2
+	jmp	GET_BACK
+	.section .s1b, "ax"
+t_set:	GO	7				/* 0x602d6c2e */
+	mov	d1,a2
+	mov	d0,d2
+	clr	d0
+	mov	d0,(4,sp)
+	exthu	d2
+	jmp	SET_BACK
+
+	.section .s2, "ax"
+	.global	t_lock, t_judge, t_mfs
+t_lock:	GO	8				/* 0x6047d4f0 */
+	mov	(0xa1c1ce60),a0
+	clr	d1
+	movbu	d0,(5,a0)
+	jmp	LOCK_BACK
+t_judge: GO	9				/* 0x6047e226 */
+	movbu	(6,a0),d1
+	cmp	d2,d1
+	beq	1f
+	jmp	JUDGE_NOT
+1:	jmp	JUDGE_MF
+t_mfs:	GO	10				/* 0x6076f662 */
+	call	IS_MFS,[d2],16
+	jmp	MFS_BACK

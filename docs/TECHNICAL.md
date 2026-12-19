@@ -269,34 +269,141 @@ issue #4. Full record: [`notes/45`](../notes/45-preset-mf-backport.md).
 It is not a copy of the later bodies' code: it is written for this camera and uses the camera's own parts. The
 icons (AF bar, Super Control Panel, live view) are our own drawings.
 
-**The mode.** The stills AF mode is setting 290. To the camera, P-MF is stored as **S-AF plus a mark** of our own, so any stock code
-that doesn't ask us sees an ordinary S-AF. The hooks on the setting's getter and setter turn that pair into a
-sixth value for the menus. The screens get it from copies of the stock tables (AF bar, names, icons), built in the feature block from the camera's own firmware.
+**From switch-on to a held lens, in order:**
 
-| What is saved | Where | Format |
+1. The feature block loads once live view is up ([The Feature Block](#the-feature-block-l6o)). `ext_init` builds our copies of the stock tables;
+   `ext_attach` points the camera's two in-memory table pointers at them.
+2. The user picks P-MF in the AF Mode bar. The stock bar writes the AF mode's group of settings; `premf_set` saves our mark.
+3. Back in live view, `premf_tick` sees P-MF and posts one lens request to the saved distance.
+4. Before each half-press the focus task copies its settings; `premf_lock` makes that copy say "no AF on half-press".
+5. At the full press, `premf_judge` lets the shutter release without focus.
+
+#### The setting
+The camera keeps the stills AF mode as a **group** of settings, and each mode in the bar is one record of values for the whole group.
+P-MF is S-AF's own record plus a fourth member, our setting 2001, which the stock firmware doesn't have:
+
+| Group member | S-AF | P-MF |
 |---|---|---|
-| P-MF on or off | property `0xe22`, element 4 | `"PM"` + 0 / 1 |
-| preset distance | property `0xe22`, element 3 | `"PM"` + distance in 5 mm units; `0xffff` = ∞, also the default |
+| 290 (AF mode) | 0 | 0 |
+| 1019 (the "+MF" option) | 0 | 0 |
+| 1024 (tracking) | 0 | 0 |
+| 2001 (ours: P-MF) | 0 | **1** |
 
-Both are spare elements of one of the camera's own saved properties, so they survive power-off with no new storage. After going back to stock firmware, a
+So any stock code that doesn't ask us sees an ordinary S-AF. Four table changes add the sixth mode:
+
+| Stock table | Change | How |
+|---|---|---|
+| member row of group 290, `0x6034671e` | `2000` (end) → `2001, 2000` at `0x60346726` | edited in the image |
+| group descriptor `0x603ad020`, records `0x6039fa20` (5 × 64 B) | copy with a sixth record and value 9 | `ext_attach`: 290's node in the settings hash (`0x618655ac`) points at it |
+| setting-bar records `0x60f63f48` (52 × 52 B) | copy; record 11 (the AF mode) gets a sixth icon and label | `ext_bar` returns it |
+| image lists of the AF icons, `0x60ec0b7c` (Super Control Panel), `0x60f02608` (live view) | copies with a sixth entry | `premf_idx` puts them in the icon object |
+
+**Saving.** Two spare elements of one of the camera's own stored properties hold P-MF, so it survives power-off with no new storage. Both are read with
+`PROP_READ` (`0x60076bc6`) and written with `PROP_WRITE` (`0x60076c9d`), descriptor `0xe224`:
+
+| What | Where | Format | Written by | Read by |
+|---|---|---|---|---|
+| P-MF on or off | property `0xe22`, element 4 | `"PM"` (`0x504d`) in the top half + 0 / 1 | `premf_set` | `premf_get` |
+| preset distance | property `0xe22`, element 3 | `"PM"` + distance in 5 mm units; `0xffff` = ∞ | `premf_ok` | `premf_tick`, `premf_build` |
+
+Without the `"PM"` tag the mark reads as off and the distance as ∞, which is the state of a camera that never used P-MF. After going back to stock firmware, a
 camera left in P-MF is simply in S-AF.
 
-**Driving the lens.** On every GUI message, `premf_tick` checks: live view, stills, P-MF on, electronic lens attached (the bar's own lens test).
-When all hold for the first time it posts one absolute-distance request (the one the debug shell's `lens focus` uses), and the callback frees it.
-The once-only mark is cleared when any condition falls away, so P-MF being selected, power-on, a lens being attached and leaving the
-setting screen each drive the lens once.
+**Getter and setter rules:**
 
-**Holding it there.** Three hooks on the focus side:
+- `premf_get` (id 2001) returns 1 only if the saved mark is 1 **and** 290 is 0. During the camera's own temporary MF, the mode therefore reads as MF.
+- `premf_set` (id 2001) always accepts a 1. It accepts a 0 only while a chooser is on screen: the AF bar (panel 190), the Super Control Panel (27) or a menu (211
+  and up). The camera also rewrites the group by itself, for example on return from playback, and that must not switch P-MF off.
+- Every other setting id runs the stock code unchanged.
+- `premf_on` is the one test all the other routines use: 290 = 0 and 2001 = 1, both through the stock getter `0x602d6bc4`.
 
-- `0x6047d4f0`: in P-MF the focus module is told AF is locked, so a half-press leaves the lens alone. The mode itself stays S-AF, which is
-  why the focus ring is inactive;
-- `0x6047e226`: the shutter may release without focus, as in MF;
-- `0x6076f662`: the camera's own temporary MF, which a half-press would start on the setting screen, is skipped there.
+#### Driving the lens
+`premf_tick` runs on every GUI message and goes on only in live view (panel 10). The conditions are: stills (setting 44 = 0), P-MF on, and an electronic lens attached (`LensInfoGet(0)`, the
+bar's own test). When they all hold and the lens has not been driven yet, it reads the saved distance and calls `premf_drive`:
 
-**The setting screen** is a new GUI state (`0x0205`) and panel (240) over live view: the distance bar with a target mark, and one row of button hints.
-The main dial moves the target through fixed stops from 0.25 to 30 m and ∞; a half-press runs the real autofocus and moves the
-target to the subject's distance; **OK** saves and **MENU** leaves the saved distance as it was. Switching the camera off works from this screen too.
+| Step | Stock routine | Detail |
+|---|---|---|
+| get a request | `0x6016cf69` | 96 B; if none is free, the next message tries again |
+| fill it | | +0 callback `premf_done`, +4 = 0, +8 = 3 (absolute distance), +12 = distance in mm, `0xffffffff` for ∞ |
+| post it | `0x6016a696` | asynchronous, as the debug shell's `lens focus` does (`0x60155b40`); the GUI never waits |
+| free it | `0x6016d02c` | from `premf_done`, when the lens is done |
 
+"Already driven" is bit 0 of the flag byte `0xa1c18afa`. It is 0 at power-on, and is cleared when P-MF is switched off, the lens is removed, the camera goes to movie, or the
+setting screen closes. So each of these leads to one drive: selecting P-MF, power-on, attaching a lens, and leaving the setting screen with OK or MENU.
+
+#### Holding the distance
+The focus task (state at `*0xa1c1ce60`) copies the settings it needs before every half-press. Byte `+6` is the AF mode, and byte `+5` is the lock byte, from setting 65. With the lock byte at 1,
+the stock handler `release_ready_start` (`0x60471ff2`) starts no AF on a half-press.
+
+| Mode | `+5` lock | `+6` mode | Half-press | Focus ring | Release without focus |
+|---|---|---|---|---|---|
+| S-AF | 0 | S-AF | AF | off | no |
+| MF | 0 | MF | no AF | on | yes |
+| **P-MF** | **1** (`premf_lock`) | S-AF | no AF | off | **yes** (`premf_judge`) |
+| Preset MF screen | 0 | S-AF | AF | off | no |
+
+The focus ring is only switched on when the mode byte says MF, which is why P-MF is built on S-AF. Setting 65 itself is never written. A third hook,
+`premf_mfs`, skips the camera's temporary MF (`startMFsetting`) while the setting screen is up; a half-press there would otherwise turn S-AF into MF.
+
+#### The setting screen
+**INFO** in a setting bar goes to `premf_info`. It opens the screen (`premf_goto`) only if P-MF is on and the open bar is the AF mode's (setting 262 = 290); otherwise the stock
+INFO handler (`0x60cb7ddd`) runs.
+
+The screen is a new GUI state, `0x0205`: a fifth child of the shooting state group, whose tables (`0x60f871c4`) are copied and extended. It shows panel 240, object `0x60f0`, over live view.
+
+| Event | Code | Routine | What it does |
+|---|---|---|---|
+| open | | `premf_enter` | sets the group to plain S-AF so real AF can run, shows panel 240 (`0x60ced92c`), and turns half-press AF on (`0x60b939c5`) |
+| panel created | | `premf_case` → `premf_ctor` → `premf_build` | creates the panel, its texts and button hints, and the distance bar's 12 widgets; reads the saved distance as the target |
+| main dial | `0x9032` | `premf_dial` | next of 30 stops from 0.25 to 30 m, then ∞; clockwise = farther |
+| half-press | `0x9000` | stock | the camera's own AF |
+| half-press released | `0x9001` | `premf_hook` → `premf_take` | the target becomes the lens's reported distance, rounded to 5 mm; unchanged if the lens reports none |
+| OK | `0x900c` | `premf_ok` | saves the target, then leaves as MENU does |
+| MENU | `0x900e` | `premf_menu` | leaves: tells the camera app (`PostEventToCA(14, 3)`, `0x60ced7b6`), then state `0x0104`, which leads back to live view |
+| power switch, mode dial | `0x9033`, `0x9734`, `0x9030` | `premf_menu` | the same; without these the camera would not switch off from the screen |
+| close (any way) | | `premf_exit` | half-press AF off (`0x60b93c2c`), P-MF back on, and the lens is driven to the saved distance again |
+
+`premf_enter` and `premf_exit` write the group's four members through the bar's own member write, `0x602a6050`. `premf_xt` turns the target into a position on the bar's scale, and
+`premf_colour` draws the 3-px target mark over the bar. The target and its position are in the bar's state block, from offset 124.
+
+#### Icons and texts
+All icons are our own drawings. New ids are answered by two hooks, and every other id goes to the stock tables:
+
+| Id | Hook | What |
+|---|---|---|
+| image 4400 | `premf_img` | P-MF, 50 × 38, for the AF bar and live view |
+| image 4401 | `premf_img` | thin P-MF, 64 × 48, for the Super Control Panel |
+| string 3300 | `premf_str` | "Preset MF" with the INFO sign, the bar's label |
+| string 3301 | `premf_str` | "P-MF" |
+
+`premf_idx` selects the sixth image in the Super Control Panel and live-view icons while P-MF is on (live view has six identical stock icon lists; it recognises them all). `premf_lvcode` keeps the live-view icon from being hidden, because the stock code has no icon
+number for this mode.
+
+#### Hooks and their callers
+"Callers" are direct calls to the hooked stock function in the unmodified firmware. A hook is on the function, so it covers all of them.
+
+| Hook | Stock function | Callers |
+|---|---|---|
+| `premf_ev` at `0x60bb43dc` | the GUI event loop, `0x60bb419c` | 1 |
+| `premf_img` | image lookup `0x60bc57a3` | 16 |
+| `premf_str` | `GetString` `0x60bc57e0` | 46 |
+| `premf_idx` | icon set-index `0x60cd8fa0` | 696 |
+| `premf_lvcode` at `0x60c53a6c` | live-view AF icon update, `0x60c53610` | 2 |
+| `ext_bar` | setting-bar records `0x60c7df22` | 2 (`0x60c7de6b`, `0x60cd7496`) |
+| `premf_get` | setting getter `0x602d6bcd` | 16, one of them the general getter `0x602d6bc4` |
+| `premf_set` | setting setter `0x602d6c2e` | 4 |
+| `premf_lock` at `0x6047d4f0` | settings copy `0x6047d4d0` | 13 |
+| `premf_judge` at `0x6047e226` | release judgement `0x6047e20a` | 2 (`0x60246f88`, `0x60480089`) |
+| `premf_mfs` | `startMFsetting` `0x6076f662` | 1 (`0x60746121`) |
+
+`premf_info`, the screen's handlers, `premf_enter` and `premf_exit` are not hooks: the stock GUI calls them through our copies of its state tables. `premf_case` and `premf_ctor` are reached through
+panel slot 240 and an object-factory slot.
+
+**Source:** [`premf_af.s`](../cc_profiles/premf/premf_af.s) (setting, drive, focus hooks, icons), [`premf_screen.s`](../cc_profiles/premf/premf_screen.s) (the screen),
+[`premf_state.s`](../cc_profiles/premf/premf_state.s) (OK, MENU), [`premf_panel.s`](../cc_profiles/premf/premf_panel.s) and [`premf_ctor.s`](../cc_profiles/premf/premf_ctor.s) (the panel),
+[`ext/block.s`](../cc_profiles/ext/block.s) (tables), [`ext/stubs.s`](../cc_profiles/ext/stubs.s) (hook stubs).
+
+#### Status
 **Verified.** om-emu (booted firmware: the AF bar, the Super Control Panel, the live-view icon, the screen, dial, OK, MENU, mode changes, the AF lock), RAM tests
 on the camera for each part, two RAM tests of the whole block, then the flash on 2026-12-19: the mode, the screen with real autofocus and the hold against
 half-press and focus ring work, and the saved distance comes back after power-off and on.
@@ -331,7 +438,7 @@ If any check fails, the state word becomes 1 and the camera goes on without the 
 | 1 | tried, no valid block: stays on the stock path |
 | else | the block's address |
 
-**Format** (`E11X`): a 32-byte header (magic, size, relocation table, CRC-32, `ext_init`), then 13 entries of 16 B, one per hook, then code, icons, texts and the
+**Format** (`E11X`): a 32-byte header (magic, size, relocation table, CRC-32, `ext_init`), then 13 entries of 16 B (11 hooks and the two panel slots), then code, icons, texts and the
 relocation table. 9,600 B are stored; 6,372 B of tables are built behind them at load, which leaves 412 B of the heap block.
 
 **Hook shape.** Each hook site jumps to a small stub in the image. If the state word holds an address, the stub jumps to its entry in the block; if
@@ -342,14 +449,15 @@ not, it runs the stock instructions it replaced and goes back. A stub sits in a 
 |---|---|---|---|
 | `premf_ev` | `0x60bb43dc` | sec4 | GUI events: lens drive, setting screen, distance bar (hook 21) |
 | `premf_img`, `premf_str` | `0x60bc57a3`, `0x60bc57e0` | sec4 | our icons and texts (then hook 9c) |
-| `premf_idx`, `premf_lvcode` | `0x60cd8fa0`, `0x60c53a6c` | sec4 | P-MF's icon in the bar and the Super Control Panel, and in live view |
+| `premf_idx`, `premf_lvcode` | `0x60cd8fa0`, `0x60c53a6c` | sec4 | P-MF's icon in the Super Control Panel and in live view |
 | `ext_bar` | `0x60c7df22` | sec4 | the AF Mode bar's record, with P-MF added |
 | `premf_get`, `premf_set` | `0x602d6bcd`, `0x602d6c2e` | sec1 | the AF mode setting |
 | `premf_lock`, `premf_judge` | `0x6047d4f0`, `0x6047e226` | sec2 | no AF on half-press; release without focus |
 | `premf_mfs` | `0x6076f662` | sec3 | no temporary MF on the setting screen |
 | `premf_case`, `premf_ctor` | panel slot 240, factory slot | sec4 | the setting screen's panel |
 
-Two stock tables need no hook, because the camera keeps a pointer to them in memory: the GUI parent table (`*0x615e9970` + 4) and setting 290's
+The loader (`ext_load`), `ext_init` and `ext_attach` are described above; what each Preset MF routine does is under
+[Preset MF](#preset-mf-p-mf-l6o). Two stock tables need no hook, because the camera keeps a pointer to them in memory: the GUI parent table (`*0x615e9970` + 4) and setting 290's
 record in the settings hash. `ext_attach` points both at our copies, and only while they still hold the stock address.
 
 **Checked:** [`verify_flash_ext.mjs`](../cc_profiles/verify_flash_ext.mjs) (33/33: the loader, all its failure paths, and the built image's own loader on its own block);
@@ -401,7 +509,7 @@ The firmware packs its functions back to back (36 B of real padding in boot load
 - **Checked at every build:** `build_and_patch.py` requires the exact stock string bytes and that the print site loads exactly that start; `flash_ladder.py` re-scans the stock image for any pointer into the freed parts (0 found) and that both starts are still referenced.
 - **Entry stubs:** each pipeline hook site now jumps to a small stub placed here. It tests the `LOOKS.BIN` pointer's top byte (`btst 0x80,(0xa1c18aff)`, no register; `.bss` is 0 at boot): before the looks load it replays the site's original instructions and continues stock; after the half-press, when every section is loaded, it jumps to the real hook. `verify_stubs.mjs` checks all 8 against stock (3,072 cases each, image read-only).
 
-The looks' runtime state is **5 bytes** of verified zero-reference uncached `.bss` (`0xa1c18afb` latch, `0xa1c18afc` `pack_ptr`) plus one `8,192 B` uncached `scheap_phyalloc` buffer `P` (`LOOKS.BIN` + split-tone cache + two alternating `3 × 512 B` RGB gamma slots + OSD UTF-16LE buffers (`P+6160`, `P+6256`; playback name `P+7040`) + 10 immutable 64-B B&W preset records at `P+6400..7039` + the one-shot pool-switch marker `E1AP` at `P+8176`). `fw_val` uses only its own stack frame. The feature block adds the state word `0xa1c18af4`, one flag byte (`0xa1c18afa`: the preset has been driven), its 16,384-B heap block, and the 8 KB block the distance bar draws in.
+The looks' runtime state is **5 bytes** of verified zero-reference uncached `.bss` (`0xa1c18afb` latch, `0xa1c18afc` `pack_ptr`) plus one `8,192 B` uncached `scheap_phyalloc` buffer `P` (`LOOKS.BIN` + split-tone cache + two alternating `3 × 512 B` RGB gamma slots + OSD UTF-16LE buffers (`P+6160`, `P+6256`; playback name `P+7040`) + 10 immutable 64-B B&W preset records at `P+6400..7039` + the one-shot pool-switch marker `E1AP` at `P+8176`). `fw_val` uses only its own stack frame. The feature block adds the state word `0xa1c18af4`, one flag byte (`0xa1c18afa`: bit 0 the preset has been driven, bit 1 the setting screen has switched to S-AF), its 16,384-B heap block, and the 8 KB block the distance bar draws in.
 
 ### Key Presses (GUI Input Path)
 

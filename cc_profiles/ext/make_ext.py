@@ -33,6 +33,8 @@ S1A, S1B = 0x603B9C69, 0x603B9CD8              # sec1 help texts (110 B each, no
 S1_KEEP, S1_OFF, S1_LEN = b"api\n\0", 7, 110
 ARROW_POST, HUD_JMP = 0x60644A00, 0x60D94AF0
 HASH, PANEL_SLOT, MEMBERS, HLS_EXIT, SHOT_TRY = 0x60DF49C8, 0x60DF5D88, 0x60346726, 0x603F8158, 0x6064A5D8
+# load order of the sections (notes/23), as in flash_ladder.py
+load_index = lambda a: next(n for n, hi in enumerate((0x601D7000, 0x603F8800, 0x6068F800, 0x60A5F800, 0x60FE2800), 1) if a < hi)
 sha = lambda b: hashlib.sha256(b).hexdigest()
 jmp = lambda at, to: b"\xdc" + struct.pack("<i", to - at)
 
@@ -133,6 +135,7 @@ def build_image_code(flash_op):
     for a, b in code.items():
         assert len(b) <= room[a], f"{a:#x}: {len(b)} B in {room[a]}"
         print(f"  {a:#x}: {len(b)} of {room[a]} B")
+    assert load_index(s["t_hls"]) <= 4, "the loader's trigger runs during start-up: not in sec4"
     assert s["t_gui"] == HUD_JMP and s["t_get"] >> 9 == (S1A + S1_OFF) >> 9
     return code, s
 
@@ -237,7 +240,7 @@ def main():
     cmds, files = [], []
 
     def out(a, b):
-        name = "XB" + ab[len(files)]           # unused on the dev card (E2, F0, ... are old test files there)
+        name = "XC" + ab[len(files)]           # not yet on the dev card (the first round was XB*)
         (ramd / name).write_bytes(b)
         c = f"file memload {name} {(a & 0x1FFFFFFF) | 0xA0000000:x} {len(b)}"
         assert len(c) <= 30, c
@@ -263,6 +266,11 @@ def main():
     (ramd / "commands.txt").write_text("\n".join(cmds) + "\n", newline="\n")
     (OUT / "ram.json").write_text(json.dumps(files, indent=1))
     print(f"ram/: {len(files)} slices ({len(free & set(secs))} sectors of freed help text not needed)")
+
+    # om-emu cannot read the flash tail: a whole image to start it from, with the RAM test's block and copy routine
+    emu = bytearray(ram)
+    emu[off(RAM_SRC):off(RAM_SRC) + len(gap)] = gap
+    (OUT / "emu.bin").write_bytes(emu)
 
     # the flashable image: the block in the blank tail
     t = EXT_FLASH - FLASH_BASE

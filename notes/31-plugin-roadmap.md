@@ -267,7 +267,25 @@ the first thing replaced, as its caves are overwritten next.
 **Camera RAM test (2026-12-19): PASS.** All 23 slices loaded (`ext/session.py`); the block loaded on a half-press, and the user
 reported that everything on the test list seemed to work: bar, P-MF in the SCP, the setting screen with real AF, the preset held
 against half-press and focus ring, the same after another settings bar (notes/45 §32), S-AF, MF, movie. The loader's state
-sector was saved to the card as `XS0` (not read yet).
+sector (`XS0`) reads `0x61458a00`, the block's cached address: a clean load.
+
+**Two start-up faults found before flashing (2026-12-19), neither visible in a RAM test.** Both were in `t_hls`, the stub that
+starts the loader from `hls_hook`'s exit, where events come during start-up:
+
+1. It sat in `aud` (sec4) while `hls_hook` runs from sec3: an event before sec4 was in RAM would have run blank memory, the L6
+   boot hang again (notes/23). Caught by the load-order check in `preflash.py`. The stub is now in `mvr ctrl` (sec2).
+2. The first fix tested the GUI state there through `0x615e9970`, which `c_start` does **not** clear (its ranges:
+   `0x6166b900..`, `0x61b83a40..`, notes/20 §1): a garbage pointer until the menu task has set it up.
+
+Now `t_gui`, in the menu task's loop, sets the state word to 2 when live view (0x0108) is up, and `t_hls` reads only that word
+(.bss, cleared). So the loader never runs during start-up, and a fault in it cannot stop the camera from starting. State word: 0
+start-up, 2 live view up, 1 tried and refused, else the block. In om-emu, started from a whole image, the block loads by itself
+about 1 s after live view, no key pressed (X).
+
+`preflash.py` builds the update file, the way back to L6n and the stock restore file into `build/L6o/` and checks them (all pass, updater
+validator and write request included; `verify_flash_ext.mjs` also runs this image's own loader on its own flash tail, 33/33).
+The changed stubs need a second RAM test: slices `XC*`; the flashable image differs from them only in the target of the
+loader's read call (3 B).
 
 Open, only after a flash: the real read of a written block, load at boot without a key, and power-off /
 lens change with the saved distance.

@@ -4,7 +4,7 @@
 
 Loads build/ext/ram/commands.txt in order and stops at the first slice that does not load (the hooks come after their
 code, the loader's trigger last). Then it keeps the connection and waits for build/ext/go (made after the test on the
-camera) to save the sector with the loader's state word (0xa1c18af4) to the card as XS0. Never flashes."""
+camera) to save the sector with the loader's state word (0xa1c18af4) to the card as XS1. Never flashes."""
 import importlib.util
 import socket
 import time
@@ -18,7 +18,7 @@ sp.loader.exec_module(u)
 
 
 def cmd(s, c):
-    assert len(c) <= 30 and c.startswith(("file memload XB", "file memdump XS"))
+    assert len(c) <= 30 and c.startswith(("file memload XC", "file memdump XS"))
     for _ in range(15):
         if "status = 0x0000" in u.send_cmd(s, c, 8.0, 0.8):
             print("ok  ", c, flush=True)
@@ -50,7 +50,7 @@ def main():
         print("LOADED", flush=True)
         while not go.exists():
             time.sleep(1)
-        cmd(s, "file memdump XS0 a1c18a00 512")
+        cmd(s, "file memdump XS1 a1c18a00 512")
     print("DONE", flush=True)
 
 

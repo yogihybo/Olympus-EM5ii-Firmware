@@ -13,4 +13,4 @@ if(process.argv[4]==='none') await dbg({op:'write',addr:'0x603f9000',hex:'ff'.re
 if(process.argv[4]==='bad') await dbg({op:'write',addr:'0x603fa123',hex:'55'});                          // one wrong byte
 console.log('loaded; state',hx(await u(0xa1c18af4)),'phase',(await st()).phase);
 for(const a of ['down','up']){ await post('/api/input',{type:'key',id:'s1',action:a}); await sleep(2500); }
-const v=await u(0xa1c18af4), s=await st(), nd=await u(0x6186584c); console.log('after a half-press: state',hx(v),'magic',v>1?hx(await u(v)):'-','phase',s.phase,'gui',s.gui,'machine table',hx(await u(await u(0x615e9970)+4)),'node desc',hx(await u(0x6186584c)));
+const v=await u(0xa1c18af4), s=await st(), nd=await u(0x6186584c); console.log('after a half-press: state',hx(v),'magic',v>2?hx(await u(v)):'-','phase',s.phase,'gui',s.gui,'machine table',hx(await u(await u(0x615e9970)+4)),'node desc',hx(await u(0x6186584c)));

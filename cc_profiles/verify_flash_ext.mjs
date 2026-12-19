@@ -290,6 +290,35 @@ for (const [mode, want] of [[0x001, 'NAND WRITE'], [0x201, 'NAND ERASE']]) {
   check('probe: every flash call is a read', r.calls.filter(c => c.startsWith('BML_READ')).length === 6);
 }
 
+// 6. The feature block itself (ext/make_ext.py), when built: the flashable image's own loader, from its own flash tail
+const REAL = path.join(ROOT, 'build/ext');
+if (fs.existsSync(path.join(REAL, 'image.bin'))) {
+  const sy = JSON.parse(fs.readFileSync(path.join(REAL, 'symbols.json'), 'utf8')), real = fs.readFileSync(path.join(REAL, 'image.bin'));
+  const { t_hls, t_gui, HLS_NEXT, EVENT_FILTER } = sy.image, GUI = 0x615e9970, GST = 0x615e9000, HALF = 0x02000100;
+  const go = (img, o) => runCall(t_hls, { img, argD0: HALF, stopPc: HLS_NEXT, ...o });
+  // the menu task's event hook, up to its call of the stock filter, with the GUI in state v
+  const gui = (img, v) => { M.st32(GUI, GST); M.st8(GST, v >> 8); M.st8(GST + 1, v & 255); return runCall(t_gui, { img, argD0: 0x1234, stopPc: EVENT_FILTER }); };
+  setupMem(real); M.st32(GUI, 0xdeadbeef); // start-up: the GUI's pointer is not cleared, and must not be followed
+  const r0 = go(real, {});
+  check('feature block: start-up event: nothing but the state word read, not loaded', !r0.fault && r0.regsOk && r0.d0 === HALF && r0.calls.length === 0 && M.ld32(BSS_EXT_BASE) === 0, r0.fault || '');
+  for (const v of [0, 0x0403]) {
+    setupMem(real); const g = gui(real, v), r = go(real, {});
+    check(`feature block: not loaded with the GUI in state 0x${v.toString(16)}`, !g.fault && g.d0 === 0x1234 && !r.fault && r.regsOk && r.calls.length === 0 && M.ld32(BSS_EXT_BASE) === 0, g.fault || r.fault || '');
+  }
+  setupMem(real); const g = gui(real, 0x0108);
+  check('feature block: live view marked by the menu task', !g.fault && g.d0 === 0x1234 && M.ld32(BSS_EXT_BASE) === 2, g.fault || '');
+  const live = new Set(), heapState = { n: 0 }, r = go(real, { live, heapState }), B = (HEAP_SLOTS[0] - 0x40000000) >>> 0;
+  check('feature block: next event: read from the flash tail, checked, set up, published', !r.fault && r.regsOk && r.d0 === HALF && M.ld32(BSS_EXT_BASE) === B && live.size === 1 && r.uncachedExec === 0, r.fault || `state 0x${M.ld32(BSS_EXT_BASE).toString(16)}`);
+  check('feature block: one flash call, a read', r.calls.filter(c => c.startsWith('BML_READ')).length === 1 && r.bmlCheck?.ok === true);
+  const w = B + sy.block.w_mach;
+  check('feature block: its tables are built', M.ld32(w) === real.readUInt32LE(0x60f39ab4 - BASE) && M.ld32(w + 4) === B + sy.block.w_ss && M.ld32(w + 12) === B + sy.block.w_p4);
+  const r2 = go(real, { live, heapState });
+  check('feature block: loads once', !r2.fault && r2.regsOk && r2.calls.length === 0);
+  const bad = Buffer.from(real); bad[EXT_PAYLOAD_OFF + 5000] ^= 4;
+  setupMem(bad); gui(bad, 0x0108); const l3 = new Set(), r3 = go(bad, { live: l3 });
+  check('feature block: one wrong bit in flash: refused, heap given back', !r3.fault && r3.regsOk && r3.d0 === HALF && M.ld32(BSS_EXT_BASE) === EXT_TRIED && l3.size === 0, r3.fault || '');
+}
+
 const passed = results.filter(Boolean).length;
 console.log(`\nResult: ${passed}/${results.length} passed`);
 process.exit(passed === results.length ? 0 : 1);

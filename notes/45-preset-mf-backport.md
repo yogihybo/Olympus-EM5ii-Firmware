@@ -1343,4 +1343,4 @@ bar is open. `ram13` / `ram14` still have the fault. Not checked: movie mode its
 bar, the SCP cell, the live-view icon, the Preset MF screen, the lock byte and the way back to S-AF all worked as before (X).
 
 **In the block (2026-12-19, X).** Preset MF and the distance bar now run from one loadable block; build, sizes and the tests with
-the block missing or damaged are in notes/31 ("Built"). The camera has not run this version yet.
+the block missing or damaged are in notes/31 ("Built"). The camera RAM test of this version passed the same day.

@@ -231,7 +231,7 @@ as the core feature. Working features move only when they are next changed, not 
 **Trade-off.** One block, one build, one CRC, and the caves left for hooks; but one loader bug takes every moved
 feature out at once (they fall back to stock), so the loader gets the most testing.
 
-## Built: the distance bar and Preset MF in one block (2026-12-19; om-emu = X, build = D; not on the camera yet)
+## Built: the distance bar and Preset MF in one block (2026-12-19; om-emu = X, build = D, RAM test on the camera)
 
 `cc_profiles/ext/`: `block.s` (header, 13-entry table, `ext_init`, `ext_attach`), `stubs.s` (what the image keeps),
 `make_ext.py` (builds both and a draft ladder step L6o into the gitignored `build/ext/`), `ram_copy.s` (RAM tests only) and
@@ -264,5 +264,10 @@ om-emu cannot read the flash tail, so there the loader's read is a copy from the
 only that one call's target differs from the flashable image. The same slices are the camera RAM test (`build/ext/ram`). The old bar's hook is
 the first thing replaced, as its caves are overwritten next.
 
-Open: the camera RAM test; then, only after a flash, the real read of a written block, load at boot without a key, and power-off /
+**Camera RAM test (2026-12-19): PASS.** All 23 slices loaded (`ext/session.py`); the block loaded on a half-press, and the user
+reported that everything on the test list seemed to work: bar, P-MF in the SCP, the setting screen with real AF, the preset held
+against half-press and focus ring, the same after another settings bar (notes/45 §32), S-AF, MF, movie. The loader's state
+sector was saved to the card as `XS0` (not read yet).
+
+Open, only after a flash: the real read of a written block, load at boot without a key, and power-off /
 lens change with the saved distance.

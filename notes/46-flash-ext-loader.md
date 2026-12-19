@@ -1,7 +1,7 @@
 # 46 — Self-contained Flash-to-Heap Extension Loader (`BML_NormalRead` + `E11X`)
 
 Date: 2026-12-18, revised 2026-12-19 (last section) · Branch: `flash-ext-loader`, now on `premf-loader` · Status: **static trace + `om-emu`
-24/24 PASS; nothing run on camera or flashed**. Where the sections below differ from "Revision", the revision holds.
+24/24 PASS; the read-only probe passed on the camera; nothing flashed**. Where the sections below differ from "Revision", the revision holds.
 
 Follows notes/22 (heap execution via cached alias), notes/28 (debug-shell help string caves), notes/33–34 (block-0 tail written to flash by updater, skipped by boot copier), and notes/36 (`sub_60073bd2` / `BML_NormalRead`).
 
@@ -102,6 +102,11 @@ The session then dumps the large heap (`0xa140c800..0xa14b9600`) to the card, an
 compares the pages with the flashed build. X: the hook is reached at the half-press in the whole system with mode 0x101;
 om-emu stops there, as it models no NAND outside the file system's area.
 
-**Still open.** Whether the read works on the camera (the probe); whether data the updater writes in the middle of the tail
+**Camera result (2026-12-19): PASS.** One half-press, no freeze or restart. All five reads returned 0 and every page matches the
+flashed L6n build byte for byte, the blank ones included (over the 0xa5 fill). The last page ends in the 32-byte trailer
+(`4f451180 ... babe8d65`), so logical flash past the target holds what the updater wrote. The real `ext_load` ran, refused
+the blank tail (result 1, state 1) and the camera went on as stock.
+
+**Still open.** Whether data the updater writes in the middle of the tail
 comes back (the first flash with a block in it; notes/34 §12 says it is written); the loader's place in the boot-loaded image
 (372 B: the distance bar's area, once the bar is in the block; notes/31).

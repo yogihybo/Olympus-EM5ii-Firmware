@@ -4,7 +4,7 @@
 
   python flash_probe_session.py slices           cut NP (probe) and NH (hook sector) into OUT
   python flash_probe_session.py run              memload both, wait for OUT/go, dump the large heap to the card
-  python flash_probe_session.py check DIR        find the probe's block in the dumps N0..NA and compare the pages
+  python flash_probe_session.py check DIR        find the probe's block in the dumps O0..OA and compare the pages
 `run` holds the camera's one U_SHELL connection: start it, half-press once, then create OUT/go.
 """
 import struct, sys, time
@@ -16,7 +16,7 @@ EXT = ROOT / "cc_profiles/build/flash_ext"
 BASE, FLASH = 0x60021020, 0x40300020
 PROBE, HOOK_SEC, HOOK = 0x603FC000, 0x603F8000, 0x603F8158
 HEAP, HEAP_END, STEP = 0xA140C800, 0xA14B9600, 65536  # scheap_phyalloc's 16 KiB blocks, sector-aligned
-DUMPS = [(f"N{'0123456789A'[i]}", HEAP + i * STEP, min(STEP, HEAP_END - HEAP - i * STEP)) for i in range(11)]
+DUMPS = [(f"O{'0123456789A'[i]}", HEAP + i * STEP, min(STEP, HEAP_END - HEAP - i * STEP)) for i in range(11)]
 PAGES = [0x40300000, 0x40B00000, 0x41410800, 0x41418000, 0x4175F800]
 
 

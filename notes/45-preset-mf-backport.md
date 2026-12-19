@@ -1324,3 +1324,7 @@ the mode byte of the engine packet (`0x6047c757`, `ram12`): AF has been chosen b
 **Open.** The AEL/AFL button sends `lock_start` (`0x6046d1d0`), which is not hooked, so it may still run AF in P-MF. The
 P-MF icon hides during a half-press, where MF's stays (X; cosmetic). Power-off, power-on and a lens change need a flashed
 build, so the code has to move out of the gap first (notes/31).
+
+**The SCP icon redrawn (`premf-ram14`; X, not yet on the camera).** On the camera the thin P-MF looked finer than the stock
+text (C). Stock strokes sit on whole pixels: verticals 2 ink pixels plus a faint edge, horizontals 2 full rows. Ours
+were 1.9 px wide and fell between pixels. The new `pmf_thin.rle` follows the stock weights; nothing else changed.

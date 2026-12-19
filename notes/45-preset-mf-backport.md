@@ -1445,3 +1445,8 @@ no focus ring and collapses by hand. Panasonic's firmware notes say the body can
   sending them; a few command classes (by the message's byte +18) pass. Which class DST_ABS is in was not read. If refused, 1.1.1 took the drive as
   done and didn't repeat it when the lens was extended; L6s waits and drives then.
 - **Suspect now:** the lens's handling of DST_ABS itself. First question for the reporter: did the 12-32 ever move to the preset?
+
+### Rolling back to 1.0 and forward again (2026-12-20; camera, the user)
+
+L6s -> L6n (1.0, update `8920666cdbf98f5e...`) -> L6s: PASS both ways. The saved distances were still there afterwards: L6n leaves property `0xe22`
+elements 3 and 4 alone. Not tried: rolling back with P-MF still chosen.

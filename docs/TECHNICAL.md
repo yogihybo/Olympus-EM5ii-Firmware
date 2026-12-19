@@ -122,7 +122,7 @@ No executable code is loaded from the SD card in the flashed build (see [`notes/
 | `sec4` (`aud` text) | `0x60d94af0..0x60d94d5c` | `620 / 981 B` | Feature block (L6o): the loader `ext_load` and the stubs of the GUI-side hooks (`t_gui`, `t_img`, `t_str`, `t_idx`, `t_lvcode`, `t_bar`, `t_case`, `t_ctor`) |
 | `sec1` (`api dbglvl prm` text) | `0x603b9c70..0x603b9c94` | `36 / 103 B` | Feature block (L6o): the setting getter's stub |
 | `sec1` (`api dbglvl all` text) | `0x603b9cdf..0x603b9d05` | `38 / 103 B` | Feature block (L6o): the setting setter's stub |
-| flash tail (not boot-loaded) | `0x61139000..0x6113b6b8` (flash `0x41418000`) | `9,912 B` | The [feature block](#the-feature-block-l6o) itself; runs from a 16,384-B heap block, never from here |
+| flash tail (not boot-loaded) | `0x61139000..0x6113b6fc` (flash `0x41418000`) | `9,980 B` | The [feature block](#the-feature-block-l6o) itself; runs from a 16,384-B heap block, never from here |
 | `sec2` (`mvr ctrl` text) | `0x6064ac20..0x6064acdf` | `191 / 301 B` | Feature block (L6o): the stubs of the three focus hooks and of the touch hook (L6q), and `t_hls`, which starts the loader |
 
 L6i to L6n kept the distance bar in `aud`, `mvr ctrl` and five more help texts (`movp`, `mvr out`, `mdet`, `---rec write commands---`,
@@ -175,7 +175,7 @@ Control**, which turns 12 per-colour saturation values into TruePic's 12-sector 
 - **Checked:** `verify_om_emu.mjs` runs the PEN-F's own selector in the emulator on the unmodified PEN-F 3.1
   image with the same saturation values, and requires the E-M5 II's 12-sector records to match it byte for byte
   (plus the Caduceus hue/lightness), for v4 and v3 looks.
-- **How it reaches users:** the bytes are never shipped. `patch/L6r.json` holds copy instructions, and
+- **How it reaches users:** the bytes are never shipped. `patch/L6s.json` holds copy instructions, and
   `em5ii_patch.py` copies them from the user's own official PEN-F file, which is why the install needs it. A
   clean-room replacement would remove that dependency (see Other Planned Work).
 
@@ -330,8 +330,8 @@ camera left in P-MF is simply in S-AF.
   same for stills only (setting 44 = 0).
 
 #### Driving the lens
-`premf_tick` runs on every GUI message and goes on only in live view (panel 10). The conditions are: stills (setting 44 = 0), P-MF on, and an electronic lens attached (`LensInfoGet(0)`, the
-bar's own test). When they all hold and the lens has not been driven yet, it reads the side's saved distance and calls `premf_drive`:
+`premf_tick` runs on every GUI message and goes on only in live view (panel 10). The conditions are: stills (setting 44 = 0), P-MF on, an electronic lens attached (`LensInfoGet(0)`, the
+bar's own test), and that lens ready ([below](#lens-state-and-safeguards-l6s)). When they all hold and the lens has not been driven yet, it reads the side's saved distance and calls `premf_drive`:
 
 | Step | Stock routine | Detail |
 |---|---|---|
@@ -340,8 +340,42 @@ bar's own test). When they all hold and the lens has not been driven yet, it rea
 | post it | `0x6016a696` | asynchronous, as the debug shell's `lens focus` does (`0x60155b40`); the GUI never waits |
 | free it | `0x6016d02c` | from `premf_done`, when the lens is done |
 
-"Already driven" is bit 0 (side 1) or bit 3 (side 2) of the flag byte `0xa1c18afa`. Both are 0 at power-on, and are cleared when P-MF is not on, the lens is removed, the camera goes to movie, or the
+"Already driven" is bit 0 (side 1) or bit 3 (side 2) of the flag byte `0xa1c18afa`. Both are 0 at power-on, and are cleared when P-MF is not on, the lens is removed or stops being ready, the camera goes to movie, or the
 setting screen closes; driving one side clears the other's. So each of these leads to one drive: selecting P-MF, power-on, attaching a lens, moving the Fn lever, and leaving the setting screen with OK or MENU.
+
+##### Lens state and safeguards (L6s)
+Three checks come before a drive. Their state is two bytes in the block: `premf_busy` (a request is unanswered) and `premf_lost` (how often the lens has gone since P-MF was last off).
+
+| Check | How | Why |
+|---|---|---|
+| the lens is ready | bit 0 of `0x6014d7b2` is 0 | a lens that is collapsed can't be focused; it is driven once it is extended |
+| the last request was answered | set in `premf_drive`, cleared in `premf_done` | a lens that never answers holds one drive's requests, not more and more of them |
+| the lens has gone fewer than 8 times | counted when the lens goes after a drive; P-MF off sets it to 0 | ends a loop of drives and drop-outs |
+
+The price of the second check: if a request were lost for good, P-MF would not drive the lens again until power-off.
+
+**Lens ready.** `0x6014d7b2` is the stock status function; the GUI asks it through `0x602e71d1`. It returns 0 for a ready lens, and an odd number for one that isn't, from the flag word of the lens
+record (`0xa1c00644`, record + 4):
+
+| Flag | Meaning | Result |
+|---|---|---|
+| bit 15 set | ready | 0 |
+| bit 15 clear | not ready | 33 |
+| and bit 20 | collapsed by hand | 35 |
+| and bit 21 | collapsed by motor | 37 |
+| and bit 22 | "step out" | 41 |
+| and bit 23 | actuator trouble | 49 |
+| no connection (`0xa1c00364`), or no lens power (`0x6182dcd6`) | | 33 |
+
+The names are from the debug shell's `lens trouble`. A camera with a 12-40 reads `0xa000` or `0xa020`: ready. The collapsed states were only set by hand in om-emu.
+
+**Requests and the queue.** Lens requests up to 256 B come from a pool of 16 (`0x6182dd20`, number free at + 6) that the lens commands share. One drive takes three: the request (96 B), its message (148 B) and the
+dispatcher's own (24 B). The camera sends commands one at a time: the current one is at `0x6182da54`, up to 16 wait behind it, and its completion (`0x6016011a`) starts the next. A command that fails or
+is refused is answered with an error code, `0x64xx` or `0x65xx`; most commands to a lens that isn't ready are refused with `0x650a` (`0x60164b48`).
+
+**Open: the Panasonic 12-32mm.** With it, 1.1.1 was reported slow (5 s or more to open the Super Control Panel or a photo), with AF-ON dead in S-AF ([issue 4](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues/4)).
+Not reproduced with a Panasonic 14-42mm or an Olympus 12mm, and the cause is not known. One command that never completes would hold up all the later ones, which fits, but the checks above
+would not prevent that. See [`notes/45`](../notes/45-preset-mf-backport.md) §36.
 
 #### Holding the distance
 The focus task (state at `*0xa1c1ce60`) copies the settings it needs before every half-press. Byte `+6` is the AF mode, and byte `+5` is the lock byte, from setting 65. With the lock byte at 1,
@@ -429,7 +463,10 @@ panel slot 240 and an object-factory slot.
 **Verified.** om-emu (booted firmware: the AF bar, the Super Control Panel, the live-view icon, the screen, dial, OK, MENU, mode changes, the AF lock), RAM tests
 on the camera for each part, two RAM tests of the whole block, then the flash on 2026-12-19: the mode, the screen with real autofocus and the hold against
 half-press and focus ring work, and the saved distance comes back after power-off and on. L6q, flashed the same day: both lever positions with their own distances, also after
-power-off, and no focusing on a tap in P-MF (S-AF and C-AF still do). L6r, flashed the same day: the touch shutter in P-MF takes the picture without refocusing.
+power-off, and no focusing on a tap in P-MF (S-AF and C-AF still do). L6r, flashed the same day: the touch shutter in P-MF takes the picture without refocusing. L6s, flashed 2026-12-20: works as L6r does, with the lens
+safeguards added; rolling back to 1.0 (L6n) and forward again works, and the saved distances are kept.
+
+**Not confirmed on the camera:** the lens safeguards with a lens that collapses by hand.
 
 **Not confirmed on the camera yet:** the lens returning to the preset after a lens change, and the first half-press
 after power-on with P-MF saved: if the block has not loaded by then, that press focuses as S-AF. Stills only: movie mode has its own AF mode setting, which has no P-MF.
@@ -462,7 +499,8 @@ If any check fails, the state word becomes 1 and the camera goes on without the 
 | else | the block's address |
 
 **Format** (`E11X`): a 32-byte header (magic, size, relocation table, CRC-32, `ext_init`), then 14 entries of 16 B (12 hooks and the two panel slots), then code, icons, texts and the
-relocation table. 9,912 B are stored; 6,396 B of tables are built behind them at load, which leaves 68 B of the heap block (L6r).
+relocation table. 9,980 B are stored; 6,396 B of tables are built behind them at load, from the next 64-B boundary, which leaves 4 B of the heap block (L6s). New code needs a second
+heap block first, or something moved out.
 
 **Hook shape.** Each hook site jumps to a small stub in the image. If the state word holds an address, the stub jumps to its entry in the block; if
 not, it runs the stock instructions it replaced and goes back. A stub sits in a section that boot loads no later than its hook's
@@ -584,7 +622,7 @@ Not a hook: **L6j** changes data only, the group count of three setting-restrict
 
 ### Verification Status
 - **Offline real-ISA MN103 emulation ([`cc_profiles/verify_om_emu.mjs`](../cc_profiles/verify_om_emu.mjs)):** **`134/134 PASS`** using `om-emu` with the entire firmware mapped `K_ROM` (read-only) against unmodified official `LOOKS.BIN` v4 (`v0.36.1`) and v3 (`v0.33a`) — covering loader frames & CRC rejections, 12-sector H/S/L, 3×3 matrices, WB shifts, all 7 base curves, split toning, tone curves, Live View idempotence, EXIF, SCP/Menu & Wheel OSD, all 10 B&W linear-RGB mono presets (`R == G == B` bit-exact), hardware grain combiners 35/36, composable Grain+Bloom/Halation/Clarity combiners 11/12, grain-aware Noise Filter, the gated pool hook in both boot and post-half-press states, and SDRAM-pool / Live View fail-safe guards. The 134 cases include the one-shot pool switch and the playback look name (L6g) (`ap_post`). `verify_stubs.mjs` and `verify_pool_hook.mjs` check the entry stubs (3,072 cases each) and the pool hook (133,128 cases per state) against stock; `verify_fwver.mjs` checks the Firmware screen value (7/7); `verify_plugin.mjs` checks the parked plugin layer (24/24).
-- **Flashed on the camera:** every feature group was then flashed one at a time and passed (flash ladder L3–L6r, section 4). The user patch rebuilds the L6r update byte for byte.
+- **Flashed on the camera:** every feature group was then flashed one at a time and passed (flash ladder L3–L6s, section 4). The user patch rebuilds the L6s update byte for byte.
 - **Feature block (L6o):** `verify_flash_ext.mjs` 33/33, `ext/preflash.py` all checks, om-emu with a good, a missing and a damaged block, two camera RAM tests, then the flash ([The Feature Block](#the-feature-block-l6o)).
 - **L6j (data only):** [`cc_profiles/verify_wb_cc_rule.mjs`](../cc_profiles/verify_wb_cc_rule.mjs) runs the camera's own restriction engine (`0x602a2a77`) in `om-emu` on the firmware bytes: stock refuses a non-Auto WB in Color Creator only, the patched image allows it (`PASS`, 8/8 cases). Then om-emu's player (WB cell opens in Color Creator), a RAM test of the 512-B sector with before/after dumps, and the flash.
 - **On-device zero-flash RAM verification (real E-M5 II 4.1):** **100% of Tier 0, Tier 1, and Tier 2 verified live on real hardware** (full log and quantitative JPEG analysis in [`notes/19-caduceus-on-device-verification.md`](../notes/19-caduceus-on-device-verification.md)) — including Wheel OSD, EXIF, B&W Mono (`R == G == B`), Grain-aware NR (`0 / -1 / -2`), Hardware Fine/Film Grain, Red Halation (`CineStill800`), Amber Bloom (`Polaroid`), Clarity (`Atrophy`), and clean Live View across all modes.
@@ -668,8 +706,8 @@ python -I cc_profiles/make_l6m.py --build build/L6m --ram-slices
 python -I cc_profiles/make_l6n.py --build build/L6n --ram-slices
 
 # L6o (the feature block: distance bar and Preset MF) on top of the L6n recipe: assembles the block and the stubs, and
-# writes the image, the recipe L6r.json and the RAM-test slices into build/ext/; then check the loader, build the
-# update file and the two ways back into build/L6r/ and run every pre-flash check:
+# writes the image, the recipe L6s.json and the RAM-test slices into build/ext/; then check the loader, build the
+# update file and the two ways back into build/L6s/ and run every pre-flash check:
 python -I cc_profiles/ext/make_ext.py
 node cc_profiles/verify_flash_ext.mjs
 python -I cc_profiles/ext/preflash.py
@@ -680,8 +718,8 @@ python cc_profiles/make_ram_test_files.py --looks caduceus-ep7/releases/v0.36.1/
 python cc_profiles/make_ram_test_files.py --delta-base cc_profiles/build/ladder/L6f/block0.decoded.bin   --delta-target cc_profiles/build/ladder/L6g/block0.decoded.bin --enable-last 0x60BD9C4D --out <dir>
 ```
 
-### The user patch (`em5ii_patch.py`, `patch/L6r.json`)
-The recipe holds only this project's bytes (380 edits, 19,372 B), seven copies of a stock 88-B image descriptor (the UP arrows), one of an 80-B widget record (in the feature block), five copy instructions for the
+### The user patch (`em5ii_patch.py`, `patch/L6s.json`)
+The recipe holds only this project's bytes (380 edits, 19,440 B), seven copies of a stock 88-B image descriptor (the UP arrows), one of an 80-B widget record (in the feature block), five copy instructions for the
 1,482 B of E-M5 II menu tables the screenshot build extends (picker names and help, row value cells, two
 setting value lists; copied within the user's own E-M5 II file), and two copy instructions for the
 544 B reused from PEN-F 3.1 (the 12-sector table builder, 504 B with one pointer fixed up, and the
@@ -720,7 +758,7 @@ It prints `http://127.0.0.1:PORT/?t=TOKEN` (this computer only). The E-M5 II por
 
 ## 4. Flash Ladder
 
-The features above were first verified in volatile RAM over Wi-Fi `U_SHELL`, then flashed **one feature group at a time**, following upstream Caduceus's incremental rules. L6r is the current complete build. Full record: [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md).
+The features above were first verified in volatile RAM over Wi-Fi `U_SHELL`, then flashed **one feature group at a time**, following upstream Caduceus's incremental rules. L6s is the current build (the pre-release 1.1.2-alpha.1); the latest release, 1.1.1, is L6r. Full record: [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md).
 
 ### Flash Ladder (main-only SD update, `DCOLYMP/E1184100.BIN` + `OK + Power`)
 Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profiles/flash_ladder.py) before it goes near the camera: region/stock-site audit, byte equality with the RAM-tested image, container round trip, **restore file == official block 0**, the camera's **own updater validator run in om-emu** (accepts; corrupted copies rejected `0x3211` / `0x3202`), static store audit, **boot load-order audit**, and the freed-string audit. It writes an update file only with `--emit Lk --i-understand-brick-risk`.
@@ -751,6 +789,7 @@ Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profile
 | L6p | Preset MF follows the Fn lever: `premf_on` tests 536, the AF mode in use; 2 B in the block and its CRC | **PASS** — om-emu (`premf/levertest.mjs` 7/7), all pre-flash checks, then flashed 2026-12-19 (update `8172fb672ee738dc…`): the lever switches between P-MF and S-AF |
 | L6q | P-MF in both Fn lever positions, each with its own distance; no touch focusing in P-MF | **PASS** — om-emu (`premf/levertest.mjs` 21/21, `premf/touchtest.mjs` 8/8), all pre-flash checks, then flashed 2026-12-19 (update `38a8d38b333147f0…`): both distances, power-off and on, taps, half-press |
 | L6r | the touch shutter doesn't refocus in P-MF: `premf_lock` treats it as the shutter button; only the block changes | **PASS** — om-emu (`premf/touchshoottest.mjs` 16/16, `touchtest.mjs` 8/8, `levertest.mjs` 21/21), all pre-flash checks, then flashed 2026-12-19 (update `fdf8477edce68792…`) |
+| L6s | lens safeguards in P-MF: one lens command at a time, none to a lens that isn't ready, none after eight drop-outs; only the block changes. Pre-release 1.1.2-alpha.1 | **PASS** — om-emu (`premf/lensdroptest.mjs` 17/17, `levertest.mjs` 21/21, touch tests), all pre-flash checks, then flashed 2026-12-20 (update `81dbc2eef7916ba2…`); back to L6n and forward again too. No lens that collapses by hand was tried |
 | L7 | plugin layer | replaced by L6o's feature block |
 
 The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BIN` loads. Since L6e the first half-press in Color Creator makes the same call stock makes on a Picture Mode change, so grain / bloom get their 196 MB pool with no extra step (notes/24). Powering on in another mode and switching to Color Creator later uses the stock switch. Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).

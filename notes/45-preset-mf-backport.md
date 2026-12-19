@@ -1302,7 +1302,7 @@ no ring.
 
 **The hooks.**
 - `premf_lock` at `0x6047d4f0`, where the snapshot stores `+5`: 1 in P-MF, else the setting's own value. Stills only
-  (setting 262 = 290). Setting 65 itself is not written. On the Preset MF screen the flag is off, so AF runs there.
+  (setting 262 = 290; wrong, see §32). Setting 65 itself is not written. On the Preset MF screen the flag is off, so AF runs there.
 - `premf_judge` at `0x6047e226`, in the release judgement (`0x6047e20a`): P-MF may release without focus, as MF may.
 - Five more live-view icon descriptors (`0x60e888d8`, `0x60e89194`, `0x60e8a5b8`, `0x60eb3504`, `0x60eb96b8`).
 
@@ -1328,3 +1328,16 @@ build, so the code has to move out of the gap first (notes/31).
 **The SCP icon redrawn (`premf-ram14`; X, not yet on the camera).** On the camera the thin P-MF looked finer than the stock
 text (C). Stock strokes sit on whole pixels: verticals 2 ink pixels plus a faint edge, horizontals 2 full rows. Ours
 were 1.9 px wide and fell between pixels. The new `pmf_thin.rle` follows the stock weights; nothing else changed.
+
+## 32. Fixed: P-MF stopped working after another settings bar (2026-12-19; om-emu = X, code = D)
+
+Setting 262 is the setting whose bar was **last open**, not "stills". After the flash, drive or ISO bar, `premf_lock` and
+`premf_tick` took P-MF for movie: the half-press ran AF and the lens was no longer driven to the preset. Seen in om-emu
+(262 = 17 after the flash bar: lock 0); the camera tests always came straight from the AF bar, so it did not show there.
+
+Both now use setting 44, as the stock choice of AF bar does (`0x60ccd9dc`: 0 -> 290 or 537, else 291 or 540, the movie
+ones). Same steps after the fix: 262 = 17, 44 = 0, lock 1 (X). `premf_info` keeps 262, which is right there: it asks which
+bar is open. `ram13` / `ram14` still have the fault. Not checked: movie mode itself (om-emu has no movie dial position).
+
+**Towards the block.** With all of P-MF's table edits back at stock and the replacements of notes/31 in their place, the
+bar, the SCP cell, the live-view icon, the Preset MF screen, the lock byte and the way back to S-AF all worked as before (X).

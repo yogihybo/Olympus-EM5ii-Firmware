@@ -176,15 +176,37 @@ that reads it: the hook returns our table when the block is loaded, the stock on
 slots, object factories) may point at fixed trampolines in the caves. This also removes the boot-order problem:
 before the loader runs, every hook falls through to stock.
 
-| Preset MF today (pointer edited) | As a hook |
-|---|---|
-| GUI parents 2 and 4 -> our state and AF-bar copies | the function that looks up a GUI parent |
-| AF group descriptor -> our records / values | the AF group's record and value lookup |
-| key 11's lists, setting 290's icon lists, SCP names | the readers of those lists |
-| SCP cell list, top-left icon list | already covered by the `premf_idx` hook; drop the list edits |
-| panel slot 240, object-factory slot | code pointers: fixed trampolines |
+**Readers found (2026-12-19; D, and X with every table below back at its stock bytes).** Most need no hook: the camera
+keeps its own pointer to the table in RAM, which the loader may write.
 
-Open: find those readers and count the hooks (some may share one lookup function).
+| Preset MF today (pointer edited) | In the block |
+|---|---|
+| GUI parents 2 and 4 -> our state and AF-bar copies | no hook: the machine object (`*0x615e9970`) holds the table's address at +4; point it at our 19-entry copy |
+| AF group descriptor -> our records / values | no hook: the lookup `0x602b0443` walks a hash in RAM (heads `0x618655ac`, nodes {descriptor, next}); point 290's node at our 20-B copy |
+| key 11's lists | one hook: `0x60c7df22` (id 0 = the 52 records of 52 B at `0x60f63f48`, for both users, `0x60c7de6b` and `0x60cd7496`) returns a copy with our record 11 |
+| SCP cell list, top-left icon list, five live-view icon lists | `premf_idx`: puts our list (+136) and count 6 (+131) into the icon object itself |
+| setting 290's icon lists, SCP names | dropped: nothing changed without them |
+| panel slot 240, object-factory slot | pointers to fixed trampolines |
+| member row of 290 (`0x60346726`) | stays a 4-B edit: the stock getter and setter ignore id 2001 |
+
+The hash is built once at boot (`0x602b03ec`, from `0x602a5877`); the GUI tick re-checks 290's node in case that runs again.
+
+**When the loader runs.** In `hls_hook` (`0x603f8128`), on the first event: in om-emu that task gets four events
+(`0x0301....`) during boot with no key pressed (X), so P-MF is there before the first use; on the camera the half-press is
+the proven event, and the fallback. It prepares the tables, then writes the state word last.
+
+**Count.** 11 guarded hooks (a 38-B stub that needs no free register), 2 unguarded stubs (12 B: panel case and
+constructor, only reachable from the block), the loader (372 B) and its call (32 B). By section, since a hook may only
+jump to a section loaded no later than its own:
+
+| Hooks | Section | Stub goes in |
+|---|---|---|
+| getter `0x602d6bcd`, setter `0x602d6c2e` | sec1 | two sec1 caves (42 free of 60-114 B, notes/28) |
+| `0x6047d4f0`, `0x6047e226`, `0x6076f662` | sec2, sec2, sec3 | three sec2 caves (11 free) |
+| `0x60bc57a3`, `0x60bc57e0`, `0x60cd8fa0`, `0x60c53a6c`, `0x60c7df22`, `0x60bb43dc`; both unguarded; loader + call | sec4 | `aud`: 656 of 981 B, once the distance bar is in the block |
+
+Block: about 7.6 KB stored (Preset MF 6.6 KB, the bar 1 KB; the bar's other caves can follow later) and about 5.6 KB of
+table copies built at load in the rest of the 16,384-B heap block, written and read through the cached alias.
 
 **Hook shape.** Each hook site jumps to a trampoline in the caves: if the block is loaded, call the block's entry
 for that hook (an entry table in the block header); if not, run the replaced stock instructions and return.
@@ -203,7 +225,7 @@ for that hook (an entry table in the block header); if not, run the replaced sto
 
 **Order.** (1) om-emu: the loader's read path and mode check; (2) a read-only RAM probe on the camera that also
 runs code from the heap block; (3) the loader plus the distance bar in the block, RAM test, ladder step, flash;
-(4) Preset MF built into the block; (5) the screenshot code when it is next changed; (6) the look builder last,
+(4) Preset MF built into the block (3 and 4 can share one RAM test and one flash: the bar has to move to make room); (5) the screenshot code when it is next changed; (6) the look builder last,
 as the core feature. Working features move only when they are next changed, not all at once.
 
 **Trade-off.** One block, one build, one CRC, and the caves left for hooks; but one loader bug takes every moved

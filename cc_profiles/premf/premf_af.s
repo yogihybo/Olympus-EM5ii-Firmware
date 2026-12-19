@@ -110,9 +110,9 @@ premf_set:                       # the setter 0x602d6c2e (d0 = id, d1 = value): 
 premf_lock:                      # the focus task's settings snapshot (0x6047d4f0: a0 = its state / clr d1 / movbu d0,(5,a0)), taken
 	mov (0xa1c1ce60),a0      # before every half-press: byte 5 is setting 65, 1 in stock AEL/AFL mode 3, where S-AF's half-press
 	movbu d0,(5,a0)          # and shutter press run no AF (0x604723aa, the branch MF takes). In P-MF it is 1, so the lens stays
-	mov 262,d0               # on the preset; the mode byte stays S-AF, so the focus ring is off. Stills only (setting 262 = 290).
-	call GETTER_W,[],4       # On the Preset MF screen P-MF's flag is off: AF runs.
-	cmp 290,d0
+	mov 44,d0                # on the preset; the mode byte stays S-AF, so the focus ring is off. Stills only (setting 44 = 0, the
+	call GETTER_W,[],4       # stock test of 0x60ccd9dc). On the Preset MF screen P-MF's flag is off: AF runs.
+	cmp 0,d0
 	bne 1f
 	call premf_on,[],4
 	cmp 0,d0
@@ -148,7 +148,7 @@ premf_ev:                        # the GUI event filter's hook site (jmp, a3 = t
 	jmp PREMF_HOOK
 premf_tick:                      # Step 6, the drive (notes/45 §6): on every GUI message, in live view (panel 10; the AF bar
 	mov d0,(8,sp)            # applies the cursor's mode as it moves, so not there) with the still AF mode in use
-	mov d1,(12,sp)           # (setting 262 = 290; movie has its own): when PreMF is set and an electronic lens is on,
+	mov d1,(12,sp)           # (setting 44 = 0; movie has its own): when PreMF is set and an electronic lens is on,
 	mov a0,(16,sp)           # drive it once to the saved distance. premf_armed falls to 0 when either goes, or on
 	mov a1,(20,sp)           # leaving the Preset MF screen, so selecting PreMF, a lens attach, power-on (armed starts
 	mov mdr,d0               # at 0) and OK / MENU on the screen each drive once. Keeps every register.
@@ -156,9 +156,9 @@ premf_tick:                      # Step 6, the drive (notes/45 §6): on every GU
 	movhu (0x615f7be0),d0
 	cmp 10,d0
 	bne 9f
-	mov 262,d0
+	mov 44,d0
 	call GETTER_W,[],4
-	cmp 290,d0
+	cmp 0,d0
 	bne 8f
 	call premf_on,[],4
 	cmp 0,d0

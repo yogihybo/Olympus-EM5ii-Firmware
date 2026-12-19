@@ -1,8 +1,8 @@
-# Preset MF as an AF mode: MF (raw 290 = 1) with the S-AF+MF member 1019 = 1, a combination stock never makes, so
-# both are kept by the camera's own settings store (premf_on tests it). The P-MF icons and label under new image and
-# string ids, and the SCP cell / bar-screen icon / INFO hooks.
+# Preset MF as an AF mode: S-AF's own values (290, 1019, 1024 = 0) plus our flag, setting 2001 = 1 (premf_get / premf_set
+# keep it in the settings store; premf_on tests it). The P-MF icons and label under new image and string ids, and the SCP
+# cell / bar-screen icon / INFO hooks.
 	.text
-	.global premf_ev, premf_tick, premf_drive, premf_get, premf_set, premf_mfd, premf_mfs, premf_img, premf_on, premf_rec, premf_str, premf_idx, premf_scpl, premf_lvl, premf_info, premf_lvcode
+	.global premf_ev, premf_tick, premf_drive, premf_get, premf_set, premf_lock, premf_judge, premf_mfs, premf_img, premf_on, premf_rec, premf_str, premf_idx, premf_scpl, premf_lvl, premf_info, premf_lvcode
 premf_img:                       # d0 = image id; returns a0 = &table entry (callers load the record from it)
 	mov d0,d1
 	exthu d1
@@ -41,10 +41,10 @@ premf_idx:                       # image item set-index 0x60cd8fa0 (call [d2,a2]
 1:	mov a2,a0
 	jmp IDX_BACK
 9:	jmp IDX_OUT
-premf_on:                        # d0 = 1 when the AF mode is PreMF (raw 290 = 1, MF, and our flag 2001 = 1), else 0; call [],4.
+premf_on:                        # d0 = 1 when the AF mode is PreMF (raw 290 = 0, S-AF, and our flag 2001 = 1), else 0; call [],4.
 	mov 290,d0               # Uses d0, d1, a0, a1 (the getter keeps d2, d3, a2, a3)
 	call GETTER_W,[],4
-	cmp 1,d0
+	cmp 0,d0
 	bne 0f
 	mov FLAG_ID,d0
 	call GETTER_W,[],4
@@ -56,14 +56,18 @@ premf_on:                        # d0 = 1 when the AF mode is PreMF (raw 290 = 1
 	ret [],4
 premf_get:                       # the getter wrapper 0x602d6bcd (d0 = setting id): PreMF's flag, setting 2001, a fourth
 	mov d0,d1                # AF-group member after 290 / 1019 / 1024 (the store has no 2001): read from the settings
-	exthu d1                 # store, property 0xe22 element 4 ("PM" + 0 / 1; no tag = 0). PreMF is then MF's own
-	cmp FLAG_ID,d1           # {1, 0, 0} plus this flag, so the focus system sees plain MF (with 1019 set, as before,
-	bne 1f                   # the camera ran AF on a half-press, as S-AF+MF).
+	exthu d1                 # store, property 0xe22 element 4 ("PM" + 0 / 1; no tag = 0). PreMF is S-AF's own {0, 0, 0}
+	cmp FLAG_ID,d1           # plus this flag, which reads 0 while 290 is not S-AF, so the camera's temporary MF (an Fn
+	bne 1f                   # button; notes/45 §29) reads as MF and not as a mix no mode has
 	mov PROP_DESC,d0
 	mov FLAG_IX,d1
 	mov 0,a0
 	call PROP_READ,[d2,d3],12
 	cmp 0x504d0001,d0
+	bne 0f
+	mov 290,d0
+	call GETTER_W,[],4
+	cmp 0,d0
 	bne 0f
 	mov 1,d0
 	ret [d2,d3,a2],20
@@ -103,21 +107,34 @@ premf_set:                       # the setter 0x602d6c2e (d0 = id, d1 = value): 
 	mov d0,(4,sp)
 	exthu d2
 	jmp SET_BACK
-premf_mfd:                       # api_rec_Exec_Lens_Mf_Drive 0x602e8e3b (d0 direction, d1 amount; call [d2,d3,a2,a3],48),
-	mov d0,(20,sp)           # the candidate for the focus ring's drive: in P-MF the ring is inactive (the user's choice),
-	mov d1,(24,sp)           # so nothing is driven and 0 returned. Else the 10 bytes the jmp replaced, and on.
+premf_lock:                      # the focus task's settings snapshot (0x6047d4f0: a0 = its state / clr d1 / movbu d0,(5,a0)), taken
+	mov (0xa1c1ce60),a0      # before every half-press: byte 5 is setting 65, 1 in stock AEL/AFL mode 3, where S-AF's half-press
+	movbu d0,(5,a0)          # and shutter press run no AF (0x604723aa, the branch MF takes). In P-MF it is 1, so the lens stays
+	mov 262,d0               # on the preset; the mode byte stays S-AF, so the focus ring is off. Stills only (setting 262 = 290).
+	call GETTER_W,[],4       # On the Preset MF screen P-MF's flag is off: AF runs.
+	cmp 290,d0
+	bne 1f
 	call premf_on,[],4
 	cmp 0,d0
 	beq 1f
-	clr d0
-	ret [d2,d3,a2,a3],48
-1:	mov (20,sp),d0
-	mov (24,sp),d1
-	mov d1,d3
-	mov d0,d2
+	mov (0xa1c1ce60),a0
 	mov 1,d0
-	mov 0x603d5ec6,a0
-	jmp MFD_BACK
+	movbu d0,(5,a0)
+1:	clr d1
+	jmp LOCK_BACK
+premf_judge:                     # may the shutter release without focus (0x6047e226: movbu (6,a0),d1 / cmp d2,d1 / bne; d2 = 1,
+	mov d0,d3                # d0 = property 0xf0c1, a0 = the module's state)? MF may, so P-MF does too
+	call premf_on,[],4
+	mov d0,d1
+	mov d3,d0
+	mov (0xa1c1ce60),a0
+	cmp 0,d1
+	bne 1f
+	movbu (6,a0),d1
+	cmp d2,d1
+	beq 1f
+	jmp JUDGE_NOT
+1:	jmp JUDGE_MF
 premf_mfs:                       # startMFsetting 0x6076f662 (the camera's temporary MF: saves the AF mode in 1518, sets MF,
 	movhu (0x615f7be0),d1    # 1016 = 1; call [d2],16). On the camera a half-press on the Preset MF screen starts it, so
 	cmp 240,d1               # the screen's S-AF became MF and no AF ran (notes/45 §29). With our panel up it is skipped

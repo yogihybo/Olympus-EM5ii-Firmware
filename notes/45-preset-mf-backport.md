@@ -1274,3 +1274,53 @@ AF did run on the screen in test 3, when P-MF was raw MF with 1019 = 1 (AF allow
 half-press may use the mode from before the screen opened (I). S-AF should also leave the ring dead. The cost: a live-view
 half-press runs AF and moves the lens off the preset until that is blocked without blocking the shutter
 (`api_rec_Judge_Af_Enable`, `0x602e899a` on, is a candidate, not tried).
+
+## 31. Camera tests 9-12: P-MF holds the preset (2026-12-19; camera = C, om-emu = X, code = D)
+
+P-MF is now S-AF's own values (290, 1019, 1024 = 0) plus the flag 2001 = 1.
+
+| Test | Build | Result (C) |
+|---|---|---|
+| 9 | `premf-ram10` | the screen's half-press **runs AF**, OK saves that distance; in live view the half-press also runs AF and loses the preset |
+| 10 | `premf-ram11` | live view still runs AF; its AF icon says S-AF |
+| 11 | `premf-ram12` | the icon is right, the **focus ring is dead** in P-MF; live view still runs AF |
+| 12 | `premf-ram13` | **the live-view half-press leaves the lens on the preset** |
+
+So §30's guess was right: the screen's AF needs a mode that has AF. Its candidate `api_rec_Judge_Af_Enable` was not needed.
+Not yet reported for `ram13`: the full press, AF on the screen, S-AF, the AEL/AFL button.
+
+**Where the half-press decides (D).** The focus task (dispatcher `0x6046c9b1`, state pointer at `0xa1c1ce60`) takes a
+snapshot of the settings (`0x6047d4d0`) before a half-press. The handler, `release_ready_start` (`0x60471ff2`), picks
+its branch from two of the bytes:
+- `+6`, the AF mode (setting 25): 0 S-AF, 1 MF, 2 C-AF;
+- `+5`, the lock byte (setting 65, property 35937): 1 makes S-AF and C-AF start no AF on the half-press. It fits the
+  stock AEL/AFL mode 3, where AF sits on the AEL button (I).
+
+S-AF with `+5` = 0 goes to `0x604721f5` (AF); MF, or S-AF with `+5` = 1, to `0x604723c8` (no AF). The focus ring is only
+switched on when `+6` or `+7` says MF (`0x6047bd10(256)`), so S-AF with the lock byte set is what P-MF wants: no AF and
+no ring.
+
+**The hooks.**
+- `premf_lock` at `0x6047d4f0`, where the snapshot stores `+5`: 1 in P-MF, else the setting's own value. Stills only
+  (setting 262 = 290). Setting 65 itself is not written. On the Preset MF screen the flag is off, so AF runs there.
+- `premf_judge` at `0x6047e226`, in the release judgement (`0x6047e20a`): P-MF may release without focus, as MF may.
+- Five more live-view icon descriptors (`0x60e888d8`, `0x60e89194`, `0x60e8a5b8`, `0x60eb3504`, `0x60eb96b8`).
+
+**Check in om-emu (X; `locktest.mjs`).** om-emu never runs the focus task, so the snapshot, the judgement and the handler
+are called directly on a state of our own. The handler waits for the AF engine and never returns there, in any mode;
+probes show the branch it took.
+
+| Mode | `+5` | `+6` | Branch | Release without focus |
+|---|---|---|---|---|
+| S-AF | 0 | 0 | AF | no |
+| MF | 0 | 1 | no AF | yes |
+| P-MF, live view | 1 | 0 | no AF | yes |
+| Preset MF screen | 0 | 0 | not run | no |
+
+**Tried and dropped.** Answering 0 from the `fca` check `0x60412f0c` (`ram11`): the task then starts AF itself. Setting
+the mode byte of the engine packet (`0x6047c757`, `ram12`): AF has been chosen by then. The old hook on
+`api_rec_Exec_Lens_Mf_Drive` is gone too: it is not the ring's path.
+
+**Open.** The AEL/AFL button sends `lock_start` (`0x6046d1d0`), which is not hooked, so it may still run AF in P-MF. The
+P-MF icon hides during a half-press, where MF's stays (X; cosmetic). Power-off, power-on and a lens change need a flashed
+build, so the code has to move out of the gap first (notes/31).

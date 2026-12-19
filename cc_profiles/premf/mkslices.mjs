@@ -23,7 +23,8 @@ const W=[
   [0x60346726,4],                         // 290's member row: + 2001 (our flag), 2000
  [0x602d6bcd,5],[0x602d6c2e,5],          // jmps: the getter and setter wrappers -> premf_get / premf_set
  [0x6076f662,5],                         // jmp: startMFsetting -> premf_mfs (not on our screen)
- [0x602e8e3b,5],                         // jmp: api_rec_Exec_Lens_Mf_Drive -> premf_mfd (the ring, candidate)
+ [0x6047d4f0,5],[0x6047e226,5],          // jmps: the focus snapshot's lock byte -> premf_lock, the release judgement -> premf_judge
+ [0x60e888d8,8],[0x60e89194,8],[0x60e8a5b8,8],[0x60eb3504,8],[0x60eb96b8,8],   // the live-view AF icon descriptors
  [0x60bc57a3,5],[0x60bc57e0,5],[0x60cd8fa0,5],[0x60c53a6c,5],   // jmps: image lookup, GetString, set-index, icon code
 ];
 const HOOK=[0x60bb43dd,4];                // the GUI event filter's hook site -> premf_ev: loaded last
@@ -33,7 +34,7 @@ const sec=a=>(a&~511)>>>0, bySec=new Map();
 for(const w of W){ const k=sec(w[0]); if(sec(w[0]+w[1]-1)!==k) throw new Error('window spans sectors '+w[0].toString(16)); (bySec.get(k)??bySec.set(k,[]).get(k)).push(w); }
 if(bySec.has(sec(HOOK[0]))) throw new Error('hook sector shared');
 const S=[['PA',0x603f9000,5120,null],['PG',0x603fa400,5120,null],['PH',0x603fb800,2048,null]];
-let i=0; for(const [k,ws] of bySec) S.push(['Q'+'0123456789ABCDEFGHIJ'[i++],k,512,ws]);
+let i=0; for(const [k,ws] of bySec) S.push(['Q'+'0123456789ABCDEFGHIJKLMNOPQRSTUV'[i++],k,512,ws]);
 S.push(['PF',sec(HOOK[0]),512,[HOOK]]);
 const secs=new Set(); fs.mkdirSync(OUT,{recursive:true}); const cmds=[];
 for(const [n,a,len,win] of S){

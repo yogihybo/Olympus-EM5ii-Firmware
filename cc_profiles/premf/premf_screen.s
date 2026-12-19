@@ -43,7 +43,7 @@ premf_enter:
 	call	AF_START,[d2,d3,a2,a3],96	/* auto release on (the SCP turned it off): the camera runs AF on S1 */
 	ret	[],12
 
-/* exit hook (any way out: MENU, OK, the power switch, the mode dial): PreMF again (raw 290 = 1, 1019 = 0, 1024 = 0, our flag 2001 = 1) */
+/* exit hook (any way out: MENU, OK, the power switch, the mode dial): PreMF again (S-AF's raw 290 = 0, 1019 = 0, 1024 = 0, our flag 2001 = 1) */
 	.global	premf_exit
 premf_exit:
 	add	-12,sp
@@ -54,7 +54,7 @@ premf_exit:
 	beq	1f
 	bclr	2,(PMF_FL)
 	mov	290,d0
-	mov	1,d1
+	clr	d1
 	call	AF_W,[d2,d3],12
 	mov	1019,d0
 	clr	d1

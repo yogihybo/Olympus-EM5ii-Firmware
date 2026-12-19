@@ -28,6 +28,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "encode"))
 import repack  # noqa: E402
 
+VERSION = "1.1"                     # as in CHANGELOG.md; change both together with RECIPE
 RECIPE = HERE / "patch" / "L6o.json"
 
 
@@ -77,6 +78,7 @@ def find_looks(given):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--version", action="version", version=f"version {VERSION}, build {RECIPE.stem}")
     ap.add_argument("--em5ii", help="path to OLY_E_118_4100_0000_0000.BIN")
     ap.add_argument("--penf", help="path to OLY_E_122_3101_0000_0000.BIN")
     ap.add_argument("--looks", help="LOOKS.BIN from the Caduceus Control Panel (optional)")
@@ -84,7 +86,7 @@ def main():
     a = ap.parse_args()
 
     r = json.loads(RECIPE.read_text())
-    print(f"{r['title']}\nbuild {r['step']} (Setup > Firmware will show '{r['firmware_screen']}')\n")
+    print(f"{r['title']}\nversion {VERSION}, build {r['step']} (Setup > Firmware will show '{r['firmware_screen']}')\n")
     print("Checking the official files:")
     em5 = load(find(r["inputs"]["em5ii"]["file"], a.em5ii), r["inputs"]["em5ii"], "E-M5 Mark II 4.1")
     pf = load(find(r["inputs"]["penf"]["file"], a.penf), r["inputs"]["penf"], "PEN-F 3.1")

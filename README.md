@@ -24,6 +24,15 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
 
 ---
 
+## What's new
+
+**Version 1.1 (19 December 2026)**
+- **Preset MF (P-MF):** a new AF mode that keeps the lens at a distance you saved ([how to use it](#preset-mf)).
+- The focus distance bar is there straight after power-on, with or without looks on the card.
+
+Already have an older version? Download this project again, then repeat [steps 3 to 6](#3-build-the-update-on-your-computer).
+All versions are in the [changelog](CHANGELOG.md).
+
 ## What you get
 
 - **A complete package, tested on a real camera:** everything on this page was flashed onto an E-M5 Mark II and

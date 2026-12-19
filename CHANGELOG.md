@@ -1,0 +1,52 @@
+# Changelog
+
+What changed in each version, newest first. Every version was flashed and tested on a real E-M5 Mark II.
+
+**To update:** download the latest version of this project, run the builder again and flash the new file
+([Install](README.md#install), steps 3 to 6). You can go straight from any older version, or from stock 4.1. `LOOKS.BIN` on your card stays as it is.
+
+**Which version do I have?** The builder prints the version when it runs. The camera can't show it: *Setup › Firmware* reads
+**Body 4.1 CC** for every version. If the AF Mode bar has **P-MF**, you have 1.1 or newer.
+
+**Numbering:** the second number goes up for new features (1.1 → 1.2); a third number is for fixes only (1.1.1). The build name in brackets is the one used in the
+[technical docs](docs/TECHNICAL.md#4-flash-ladder).
+
+## 1.1 (2026-12-19, build L6o)
+
+**New**
+- **Preset MF (P-MF):** an AF mode that puts the lens at a distance you saved and keeps it there, for street shooting. Set the distance with the dial
+  or by autofocusing on something ([how to use it](README.md#preset-mf)). Requested in
+  [issue 4](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues/4).
+
+**Changed**
+- The focus distance bar is there straight after power-on. It no longer waits for the first half-press or needs `LOOKS.BIN` on the card.
+
+**Not tested yet**
+- Changing lenses with P-MF on: the new lens should go to the saved distance by itself.
+- A shutter press right after power-on with P-MF on: that first press may still autofocus.
+
+**Going back to stock:** a camera left in P-MF uses S-AF on stock firmware.
+
+## 1.0 (2026-12-16, build L6n)
+
+The first numbered version: everything up to here, in one build.
+
+**Fixed**
+- The focus distance bar is hidden with a manual lens that reports no focus data; it used to show the last lens's distance
+  ([issue 3](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues/3)).
+- A cropped "P" no longer flashes where the distance bar first appears.
+
+## Before 1.0
+
+| Date | Build | What was added |
+|---|---|---|
+| 2026-12-13 | L6n (first build) | White balance can be changed in RAW Data Edit with Color Creator |
+| 2026-12-13 | L6m | MENU on the Color Creator wheel keeps Color Creator; the "Quit [MENU]" hint stays next to the look name |
+| 2026-12-13 | L6l | A yellow-green ▲ above the Color Creator icon in the Picture Mode bar |
+| 2026-12-13 | L6k | UP opens the Color Creator wheel from the Super Control Panel |
+| 2026-12-12 | L6j | White balance and its fine-tune work in Color Creator ([issue 2](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues/2)) |
+| 2026-12-09 | L6i1 | Clearer distance bar labels: 0.5, 1, 2.5, 5, 10, 30 m and ∞ |
+| 2026-12-08 | L6i | Focus distance bar with depth of field |
+| 2026-12-06 | L6h | Screenshot button |
+| 2026-12-06 | L6g | Playback INFO shows each photo's own look |
+| 2026-12-05 | L6f | First build for everyone: 29 film looks and 10 B&W stocks on the Color Creator dial, with grain, bloom and halation, look names on screen and in EXIF |

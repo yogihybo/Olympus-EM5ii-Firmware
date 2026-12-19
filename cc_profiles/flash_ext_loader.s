@@ -6,8 +6,10 @@
  * logical NAND (0x41418000, payload offset 0x1117FE0) into an uncached
  * scheap_phyalloc(16384) block via the firmware's own mutex-protected
  * BML_NormalRead (sub_60073bd2, mode 0x101), verifies magic + size + CRC-32,
- * applies load-time 32-bit relocations via the uncached alias, and calls
- * ext_init through the cached alias (B - 0x40000000).
+ * applies load-time 32-bit relocations via the uncached alias, checks that the
+ * cached alias (B - 0x40000000) reads the same bytes, and calls ext_init there.
+ *
+ * Call it from one task only: the state word is not a lock.
  *
  * Zero SD card dependency, zero image-RAM stores, fail-closed to stock.
  */
@@ -26,17 +28,18 @@
 	.equ	CRC_POLY,         0xedb88320   /* IEEE 802.3 / zlib CRC-32                   */
 	.equ	UNCACHED_DELTA,   0x40000000   /* uncached 0xA... - 0x40000000 = cached 0x6..*/
 
-	/* Verified zero-ref .bss slots (boot-cleared span 0xa1b83a40..0xa1c55b18):
-	 *   0xa1c18af4 : u32 BSS_EXT_BASE  (0 = not loaded; else cached B)
-	 *   0xa1c18afa : u8  BSS_EXT_LATCH (0 at boot -> 1 once load attempted)     */
+	/* One zero-ref .bss word (boot-cleared span 0xa1b83a40..0xa1c55b18), no latch byte:
+	 * 0xa1c18afa, afb and afc belong to Preset MF, the LOOKS.BIN latch and its pointer.
+	 *   0 = not tried, EXT_TRIED = tried and not loaded, else the cached B      */
 	.equ	BSS_EXT_BASE,     0xa1c18af4
-	.equ	BSS_EXT_LATCH,    0xa1c18afa
+	.equ	EXT_TRIED,        1
 
 	/* Header offsets (32 B):
 	 *   +0  u32 magic ("E11X")
 	 *   +4  u32 used_size (32..16384, covers header + code/data + reloc table)
-	 *   +8  u16 reloc_off (byte offset of u16 reloc_offsets[] table)
-	 *   +10 u16 reloc_cnt (number of u16 entries)
+	 *   +8  u16 reloc_off (byte offset of the u16 reloc table)
+	 *   +10 u16 reloc_cnt (number of u16 entries: bits 0..14 the word's offset, bit 15 the
+	 *           kind: 0 = address inside the blob, += B; 1 = PC-relative to stock, -= B)
 	 *   +12 u32 crc32     (zlib CRC-32 of [16 .. used_size))
 	 *   +16 u32 entry_init (relocated to B_cached + init_off)
 	 *   +20 u32 entry_fn1  (relocated to B_cached + fn1_off)                    */
@@ -60,12 +63,12 @@ ext_load:
 	movm	[d2,d3,a2,a3],(sp)
 	add	-12,sp                         /* (0..3) call/calls slot, (4) B_uncached, (8) B_cached */
 
-	movbu	(BSS_EXT_LATCH),d0
+	mov	(BSS_EXT_BASE),d0
 	cmp	0,d0
 	bne	.already
 
-	mov	1,d0
-	movbu	d0,(BSS_EXT_LATCH)             /* one-shot latch: never retry on failure */
+	mov	EXT_TRIED,d0
+	mov	d0,(BSS_EXT_BASE)              /* one shot: never retry on failure */
 
 	/* 1. Allocate 16 KiB uncached heap block */
 	mov	EXT_ALLOC_SZ,d0
@@ -142,8 +145,8 @@ ext_load:
 	mov	a2,a3
 	add	d0,a3                          /* a3 = &reloc_offsets[0] */
 .reloc_loop:
-	movhu	(a3),d0                        /* off = reloc_offsets[i] */
-	add	2,a3
+	movhu	(a3),d0                        /* bit 15 = kind, bits 0..14 = offset */
+	and	0x7fff,d0
 	/* bounds check: off <= EXT_ALLOC_SZ - 4 */
 	cmp	EXT_ALLOC_SZ - 4,d0
 	bhi	.fail_free
@@ -159,7 +162,15 @@ ext_load:
 	asl	8,d1
 	movbu	(a0),d0
 	or	d0,d1
-	add	d3,d1                          /* val += B_cached */
+	movhu	(a3),d0
+	add	2,a3
+	and	0x8000,d0
+	beq	.reloc_abs
+	sub	d3,d1                          /* a call / jmp out to stock: the code moved up by B */
+	bra	.reloc_put
+.reloc_abs:
+	add	d3,d1                          /* an address inside the blob */
+.reloc_put:
 	movbu	d1,(a0)
 	lsr	8,d1
 	movbu	d1,(1,a0)
@@ -171,12 +182,27 @@ ext_load:
 	bne	.reloc_loop
 .reloc_done:
 
+	/* 6b. The cached alias must read what was just written: a stale or dirty line there
+	 *     (an earlier owner of this heap block) would run or return old bytes. */
+	mov	(HDR_SIZE,a2),d2
+	mov	a2,a0
+	mov	d3,a1
+.same_byte:
+	movbu	(a0),d0
+	inc	a0
+	movbu	(a1),d1
+	inc	a1
+	cmp	d0,d1
+	bne	.fail_free
+	add	-1,d2
+	bne	.same_byte
+
 	/* 7. Call ext_init(d0 = B_uncached) via cached pointer at HDR_ENTRY_INIT */
 	mov	(HDR_ENTRY_INIT,a2),a0
 	mov	a2,d0                          /* d0 = B_uncached */
 	calls	(a0)
 	cmp	0,d0
-	bne	.fail_keep                     /* declined: keep B allocated (was executed), leave BASE=0 */
+	bne	.fail_keep                     /* declined: keep B allocated (it has run), state stays EXT_TRIED */
 
 	/* 8. Publish B_cached into .bss */
 	mov	(8,sp),d0
@@ -185,8 +211,7 @@ ext_load:
 	bra	.done
 
 .already:
-	mov	(BSS_EXT_BASE),d0
-	cmp	0,d0
+	cmp	EXT_TRIED,d0
 	beq	.fail_oom
 	clr	d0
 	bra	.done
@@ -210,8 +235,8 @@ ext_call_fn1:
 	add	-8,sp
 	mov	(BSS_EXT_BASE),a0
 	mov	a0,d1
-	cmp	0,d1
-	beq	.fn1_unloaded
+	cmp	EXT_TRIED,d1
+	bls	.fn1_unloaded                  /* 0 or EXT_TRIED */
 	mov	(HDR_ENTRY_FN1,a0),a1
 	calls	(a1)
 	add	8,sp

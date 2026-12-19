@@ -2,15 +2,17 @@
  * flash_ext_test.s — Test payload for the Flash-to-Heap Extension Loader.
  *
  * Linked at virtual address 0x00000000 with --emit-relocs so pack_flash_ext.py
- * collects every R_MN10300_32 relocation automatically. Demonstrates:
+ * collects the relocations automatically. PROP_GET is a linker symbol (--defsym). Demonstrates:
  *   1. Normal absolute data/string/table pointers relocated at load time.
- *   2. Calling stock firmware functions at fixed 0x60xxxxxx addresses.
- *   3. Writing runtime state only to B_uncached (zero image-RAM stores).
+ *   2. Calling stock functions at fixed addresses: an address in a register (not relocated)
+ *      and a direct `call` (PC-relative, so relocated the other way).
+ *   3. Run-time state written only through B_uncached. Read it there too: the loader has
+ *      already pulled the whole blob through the cached alias.
  *   4. Dispatching a feature handler (ext_fn1) that uses a relocated LUT.
  */
 	.am33_2
 
-	.equ	PROP_GET,         0x60076bc6   /* d0=key, d1=idx, a0=0 -> d0 [d2,d3],12 */
+	/* PROP_GET (0x60076bc6): d0=key, d1=idx, a0=0 -> d0, ret [d2,d3],12 */
 	.equ	PROP_PIC_MODE,    38017        /* 0x9481 live PictureMode               */
 	.equ	OK_MAGIC,         0x4f313145   /* "E11O" LE                             */
 
@@ -52,6 +54,15 @@ ext_init:
 	jmp	(a1)
 .after_prop:
 	mov	d0,d2                          /* d2 = PictureMode */
+
+	/* 1b. The same by a plain call, as the features are written */
+	mov	PROP_PIC_MODE,d0
+	clr	d1
+	mov	0,a0
+	call	PROP_GET,[d2,d3],12            /* R_MN10300_PCREL32 -> stock */
+	mov	result_box,a0
+	add	0x40000000,a0
+	mov	d0,(16,a0)                     /* +16 PictureMode again */
 
 	/* 2. Read through a relocated absolute pointer (ptr_to_tag -> tag_str) */
 	mov	ptr_to_tag,a0                  /* R_MN10300_32 -> B_cached + ptr_to_tag */
@@ -100,4 +111,4 @@ lut_table:
 	.balign	4
 	.global	result_box
 result_box:
-	.long	0, 0, 0, 0
+	.long	0, 0, 0, 0, 0

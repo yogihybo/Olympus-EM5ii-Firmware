@@ -5,8 +5,10 @@
 //
 // Maps the firmware image + loader READ-ONLY (K_ROM) on both cached (0x6...)
 // and uncached (0xA...) aliases so any CPU store into image RAM faults.
-// Stubs sub_60073bd2 (BML_NormalRead) with strict hardware alignment/range
-// checks, reading directly from a patched block-0 tail at 0x41418000.
+// Runs the real sub_60073bd2 and its read dispatcher 0x6011da4b; only the mutex / log / idle
+// helpers and the BML read below them (0x60072c8c) are stubbed, the latter with strict alignment
+// and range checks, reading a patched block-0 tail at 0x41418000. Reaching the write (0x6011dad3)
+// or erase (0x6011dced) branch of sub_60073bd2 is a fault in every case.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -37,14 +39,25 @@ const RESULT_BOX_OFF = parseInt(EXT_META.symbols.result_box, 16);
 const TAG_STR_OFF = parseInt(EXT_META.symbols.tag_str, 16);
 
 const BSS_EXT_BASE = 0xa1c18af4;
-const BSS_EXT_LATCH = 0xa1c18afa;
+const EXT_TRIED = 1;
+// Bytes of others next to the state word (stock load bits, Preset MF, LOOKS.BIN latch and pointer): must not change
+const NEIGHBOURS = [0xa1c18af0, 0xa1c18af8, 0xa1c18afc];
 
 const FW = {
   PHYALLOC: [0x60023452, 0x00, 0x04],
   PHYFREE:  [0x60023491, 0x00, 0x04],
-  BML_OP:   [0x60073bd2, 0xf0, 0x14], // ret [d2,d3,a2,a3],20
+  BML_READ: [0x60072c8c, 0x80, 0x10], // ret [d2],16: d0 = size, a0 = flash, a1 = RAM, d1 = sub-mode 1
+  MTX_WAIT: [0x60069606, 0xe0, 0x14],
+  MTX_SIG:  [0x600696f9, 0xc0, 0x10],
+  LOG:      [0x6006be17, 0x80, 0x08],
+  IDLE:     [0x600226f7, 0x00, 0x04],
+  ADDR_MAP: [0x6008095d, 0x80, 0x04],
+  NAND_HW:  [0x60022759, 0x00, 0x00], // only on the write / erase branches
   PROP_GET: [0x60076bc6, 0xc0, 0x0c], // ret [d2,d3],12
 };
+
+// sub_60073bd2's write and erase branches
+const FORBIDDEN = { 0x6011dad3: 'NAND WRITE', 0x6011dced: 'NAND ERASE' };
 
 const RAM_BASE = 0x61500000, RAM_SIZE = 0x01000000;
 const HEAP_SLOTS = [0xa15d2000, 0xa15d8000];
@@ -69,7 +82,7 @@ function makeImage(extBytes) {
   return img;
 }
 
-function setupMem(img) {
+function setupMem(img, { stale = false } = {}) {
   M.initMemory(64 << 20);
   const imgOff = M.DRAM_OFF + 0x00021020;
   M.U8.set(img, imgOff);
@@ -78,10 +91,18 @@ function setupMem(img) {
   M.addRegion({ name: 'img_c', base: 0x60020000, size: end - 0x60020000, kind: M.K_ROM, off: M.DRAM_OFF + 0x20000 });
   M.addRegion({ name: 'img_u', base: 0xa0020000, size: end - 0x60020000, kind: M.K_ROM, off: M.DRAM_OFF + 0x20000 });
   const ramOff = M.DRAM_OFF + (RAM_BASE - 0x60000000);
-  M.addRegion({ name: 'ram_c', base: RAM_BASE, size: RAM_SIZE, kind: M.K_RAM, off: ramOff });
+  if (stale) { // the first heap slot's cached alias reads old bytes, as a stale D-cache line would
+    const s = (HEAP_SLOTS[0] - 0x40000000) >>> 0, old = M.DRAM_OFF + 0x3800000;
+    M.U8.fill(0xc5, old, old + 0x4000); M.markDirty(old, 0x4000);
+    M.addRegion({ name: 'ram_c1', base: RAM_BASE, size: s - RAM_BASE, kind: M.K_RAM, off: ramOff });
+    M.addRegion({ name: 'ram_old', base: s, size: 0x4000, kind: M.K_RAM, off: old });
+    M.addRegion({ name: 'ram_c2', base: s + 0x4000, size: RAM_BASE + RAM_SIZE - s - 0x4000, kind: M.K_RAM, off: ramOff + s + 0x4000 - RAM_BASE });
+  } else M.addRegion({ name: 'ram_c', base: RAM_BASE, size: RAM_SIZE, kind: M.K_RAM, off: ramOff });
   M.addRegion({ name: 'ram_u', base: RAM_BASE + 0x40000000, size: RAM_SIZE, kind: M.K_RAM, off: ramOff });
   M.markDirty(ramOff, RAM_SIZE);
+  for (const a of NEIGHBOURS) M.st32(a, 0x5a5a5a5a);
 }
+const neighboursOk = () => NEIGHBOURS.every(a => M.ld32(a) === 0x5a5a5a5a);
 
 function simRet(mask, frame) {
   const sp = C.R[C.SP] >>> 0;
@@ -93,7 +114,7 @@ function simRet(mask, frame) {
   C.R[C.SP] = (sp + frame) | 0;
 }
 
-function runCall(entryPc, { img, argD0 = 0, oom = false, bmlErr = 0, live = new Set(), heapState = { n: 0 } } = {}) {
+function runCall(entryPc, { img, argD0 = 0, stopPc = 0, oom = false, bmlErr = 0, live = new Set(), heapState = { n: 0 } } = {}) {
   C.resetCpu(5000000);
   C.R[C.PC] = entryPc | 0;
   C.R[C.SP] = SP0 | 0;
@@ -105,12 +126,15 @@ function runCall(entryPc, { img, argD0 = 0, oom = false, bmlErr = 0, live = new 
   M.st32(SP0, RET_SENTINEL);
 
   const calls = [];
-  let fault = null, steps = 0, uncachedExec = 0, bmlCheck = null;
+  let fault = null, steps = 0, uncachedExec = 0, bmlCheck = null, readPath = false;
 
   while (steps < 5000000) {
     const pc = C.R[C.PC] >>> 0;
-    if (pc === RET_SENTINEL) break;
+    if (pc === RET_SENTINEL || pc === stopPc) break;
     if (pc >= 0xa0000000 && pc < 0xc0000000) uncachedExec++;
+
+    if (FORBIDDEN[pc]) { fault = FORBIDDEN[pc]; break; }
+    if (pc === 0x6011da4b) readPath = true;
 
     const fw = Object.entries(FW).find(([, v]) => v[0] === pc);
     if (fw) {
@@ -126,20 +150,20 @@ function runCall(entryPc, { img, argD0 = 0, oom = false, bmlErr = 0, live = new 
         calls.push(`PHYFREE(0x${b.toString(16)})`);
         if (!live.delete(b)) { fault = `bad free 0x${b.toString(16)}`; break; }
         simRet(mask, frame);
-      } else if (name === 'BML_OP') {
-        const dst = C.R[A0] >>> 0, flash = C.R[A1] >>> 0, sz = C.R[D0] >>> 0, mode = C.R[D1] >>> 0;
-        calls.push(`BML_OP(dst=0x${dst.toString(16)},flash=0x${flash.toString(16)},sz=${sz},mode=0x${mode.toString(16)})`);
+      } else if (name === 'BML_READ') {
+        const dst = C.R[A1] >>> 0, flash = C.R[A0] >>> 0, sz = C.R[D0] >>> 0, mode = C.R[D1] >>> 0;
+        calls.push(`BML_READ(dst=0x${dst.toString(16)},flash=0x${flash.toString(16)},sz=${sz},mode=0x${mode.toString(16)})`);
         const dstAligned = (dst & 0xf) === 0 && (dst >>> 28) === 0xa;
-        const flashAligned = (flash & 0x7ff) === 0 && flash >= FLASH_BASE && (flash + sz) <= 0x41760000;
+        const flashAligned = (flash & 0x7ff) === 0 && flash >= FLASH_BASE - 32 && (flash + sz) <= 0x41760000;
         const szOk = (sz & 0x7ff) === 0 && sz > 0 && sz <= 16384;
-        const modeOk = mode === 0x101;
+        const modeOk = mode === 1 && readPath;
         bmlCheck = { dstAligned, flashAligned, szOk, modeOk, ok: dstAligned && flashAligned && szOk && modeOk };
-        if (!bmlCheck.ok) { fault = `BML_OP constraint violation: ${JSON.stringify(bmlCheck)}`; break; }
+        if (!bmlCheck.ok) { fault = `BML_READ constraint violation: ${JSON.stringify(bmlCheck)}`; break; }
         if (bmlErr) {
           C.R[D0] = bmlErr | 0;
         } else {
           const off = flash - FLASH_BASE;
-          for (let i = 0; i < sz; i++) M.st8((dst + i) >>> 0, img[off + i]);
+          for (let i = 0; i < sz; i++) M.st8((dst + i) >>> 0, img[off + i] ?? 0); // the 32-byte header and trailer are not in img
           C.R[D0] = 0;
         }
         simRet(mask, frame);
@@ -147,18 +171,15 @@ function runCall(entryPc, { img, argD0 = 0, oom = false, bmlErr = 0, live = new 
         const key = C.R[D0] >>> 0;
         calls.push(`PROP_GET(0x${key.toString(16)})`);
         C.R[D0] = (key === 38017) ? PIC_MODE : 0;
-        // Note: ext_init invokes PROP_GET via `calls (a2)` (which pushes only PC, 0 frame)
-        // WAIT: stock PROP_GET ends with `ret [d2,d3],12` — so `call` is needed, or a thunk!
-        // Let's check how calls vs call works!
         simRet(mask, frame);
-      }
+      } else { if (name !== 'ADDR_MAP') C.R[D0] = 0; simRet(mask, frame); } // the helpers; ADDR_MAP returns its argument
       continue;
     }
     try { C.step(); } catch (e) { fault = `${e.message ?? e} @0x${(C.R[C.PC] >>> 0).toString(16)}`; break; }
     steps++;
   }
 
-  const regsOk = (C.R[C.PC] >>> 0) === RET_SENTINEL && (C.R[C.SP] >>> 0) === SP0 &&
+  const regsOk = (C.R[C.PC] >>> 0) === (stopPc || RET_SENTINEL) && (C.R[C.SP] >>> 0) === SP0 &&
     (C.R[D2] >>> 0) === SENT.d2 && (C.R[D3] >>> 0) === SENT.d3 &&
     (C.R[A2] >>> 0) === SENT.a2 && (C.R[A3] >>> 0) === SENT.a3;
   return { fault, steps, d0: C.R[D0] >>> 0, regsOk, calls, live, uncachedExec, bmlCheck };
@@ -187,14 +208,15 @@ check('stock block-0 tail at 0x41418000 (16 KiB) is 100% 0xFF', tailSlice.every(
   const r = runCall(LOADER_ADDR, { img, live, heapState });
   const bUnc = HEAP_SLOTS[0], bCached = (bUnc - 0x40000000) >>> 0;
   check('happy path: ext_load returns 0, no fault, regs/SP intact', !r.fault && r.regsOk && r.d0 === 0, r.fault || `d0=${r.d0}`);
-  check('happy path: BML_NormalRead alignment/range/mode constraints all met', r.bmlCheck?.ok === true);
+  check('happy path: the real sub_60073bd2 took its read branch; alignment/range/mode all met', r.bmlCheck?.ok === true);
   check('happy path: zero uncached instruction fetches', r.uncachedExec === 0, `uncached=${r.uncachedExec}`);
-  check('happy path: BSS_EXT_BASE published as B_cached & latch=1', M.ld32(BSS_EXT_BASE) === bCached && M.ld8(BSS_EXT_LATCH) === 1);
+  check('happy path: BSS_EXT_BASE published as B_cached, the bytes beside it untouched', M.ld32(BSS_EXT_BASE) === bCached && neighboursOk());
   check('happy path: ext_init ran, called PROP_GET, used relocated ptrs',
     M.ld32(bUnc + RESULT_BOX_OFF) === 0x4f313145 &&
     M.ld32(bUnc + RESULT_BOX_OFF + 4) === PIC_MODE &&
     M.ld32(bUnc + RESULT_BOX_OFF + 8) === 0x54584546 && // "FEXT"
     M.ld32(bUnc + RESULT_BOX_OFF + 12) === ((bCached + TAG_STR_OFF) >>> 0));
+  check('happy path: the direct call out to stock lands (PC-relative relocation)', M.ld32(bUnc + RESULT_BOX_OFF + 16) === PIC_MODE && r.calls.filter(c => c.startsWith('PROP_GET')).length === 2);
 
   // Second call: idempotent
   const r2 = runCall(LOADER_ADDR, { img, live, heapState });
@@ -212,11 +234,14 @@ check('stock block-0 tail at 0x41418000 (16 KiB) is 100% 0xFF', tailSlice.every(
 
 // 3. Negative tests
 function negTest(name, modImg, opts = {}) {
-  setupMem(modImg);
+  setupMem(modImg, opts);
   const live = new Set();
   const r = runCall(LOADER_ADDR, { img: modImg, live, ...opts });
-  const ok = !r.fault && r.regsOk && r.d0 !== 0 && M.ld32(BSS_EXT_BASE) === 0 && M.ld8(BSS_EXT_LATCH) === 1 && live.size === 0;
-  check(`reject: ${name}`, ok, r.fault || `d0=${r.d0} live=${live.size} base=0x${M.ld32(BSS_EXT_BASE).toString(16)}`);
+  const ok = !r.fault && r.regsOk && r.d0 !== 0 && M.ld32(BSS_EXT_BASE) === EXT_TRIED && neighboursOk() && live.size === 0;
+  // after a failure: no second try, and the trampoline still falls back to stock
+  const r2 = runCall(LOADER_ADDR, { img: modImg, live }), r3 = runCall(CALL_FN1_ADDR, { img: modImg, argD0: 1, live });
+  const after = !r2.fault && r2.d0 !== 0 && r2.calls.length === 0 && !r3.fault && r3.regsOk && r3.d0 === 0xffffffff;
+  check(`reject: ${name}`, ok && after, r.fault || `d0=${r.d0} live=${live.size} base=0x${M.ld32(BSS_EXT_BASE).toString(16)}`);
 }
 
 negTest('OOM (scheap_phyalloc returns 0)', makeImage(EXT_BIN), { oom: true });
@@ -232,6 +257,37 @@ negTest('blank 0xFF tail (bad magic)', makeImage(null));
   const badCrc = Buffer.from(EXT_BIN);
   badCrc[0x24] ^= 0x01;
   negTest('1-bit corruption (CRC-32 mismatch)', makeImage(badCrc));
+}
+
+negTest('cached alias reads old bytes (stale line)', makeImage(EXT_BIN), { stale: true });
+
+// 4. The harness itself: a write or erase mode must be caught
+for (const [mode, want] of [[0x001, 'NAND WRITE'], [0x201, 'NAND ERASE']]) {
+  const img = makeImage(EXT_BIN), at = LOADER_BIN.indexOf(Buffer.from([0x2d, 0x01, 0x01])); // mov 0x101,d1
+  if (at < 0 || LOADER_BIN.indexOf(Buffer.from([0x2d, 0x01, 0x01]), at + 1) >= 0) throw new Error('mode constant not found once');
+  img.writeUInt16LE(mode, LOADER_ADDR - BASE + at + 1);
+  setupMem(img);
+  const r = runCall(LOADER_ADDR, { img });
+  check(`harness: mode 0x${mode.toString(16)} is caught as ${want}`, r.fault === want, r.fault || 'not caught');
+}
+
+// 5. The read-only camera probe (flash_ext_probe.s)
+{
+  const PROBE = fs.readFileSync(path.join(ROOT, 'cc_profiles/build/flash_ext/probe.bin'));
+  const ENTRY = parseInt(fs.readFileSync(path.join(ROOT, 'cc_profiles/build/flash_ext/probe_entry.txt'), 'utf8'), 16);
+  const HLS_NEXT = 0x6064a5d8, HALF = 0x02000100, PAGES = [0x40300020, 0x40b00000, 0x41410800, 0x41418000, 0x4175f800];
+  const img = makeImage(null); PROBE.copy(img, LOADER_ADDR - BASE); setupMem(img);
+  const live = new Set(), heapState = { n: 0 }, go = ev => runCall(ENTRY, { img, argD0: ev, stopPc: HLS_NEXT, live, heapState });
+  const r0 = go(0x02000200);
+  check('probe: another event passes straight through', !r0.fault && r0.regsOk && r0.d0 === 0x02000200 && r0.calls.length === 0);
+  const r = go(HALF), b = HEAP_SLOTS[0];
+  check('probe: half-press: no fault, registers kept, on to the stock path', !r.fault && r.regsOk && r.d0 === HALF, r.fault || '');
+  const w = i => M.ld32(b + 4 * i), eq = (n, fl, skip) => { for (let i = skip; i < 2048 && fl - FLASH_BASE + i < img.length; i++) if (M.ld8(b + 2048 * n + i) !== img[fl - FLASH_BASE + i]) return false; return true; };
+  check('probe: five pages read into the heap block', w(0) === 0x4252504e && [1, 2, 3, 4, 5].every(i => w(i) === 0) && PAGES.every((p, i) => eq(i + 1, i ? p : 0x40300000, i ? 0 : 32)));
+  check('probe: ext_load refused the blank tail and gave its block back', w(6) === 1 && w(7) === EXT_TRIED && live.size === 1);
+  const r2 = go(HALF);
+  check('probe: runs once', !r2.fault && r2.regsOk && r2.calls.length === 0);
+  check('probe: every flash call is a read', r.calls.filter(c => c.startsWith('BML_READ')).length === 6);
 }
 
 const passed = results.filter(Boolean).length;

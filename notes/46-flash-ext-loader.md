@@ -1,6 +1,7 @@
-# 44 — Self-contained Flash-to-Heap Extension Loader (`BML_NormalRead` + `E11X`)
+# 46 — Self-contained Flash-to-Heap Extension Loader (`BML_NormalRead` + `E11X`)
 
-Date: 2026-12-18 · Branch: `flash-ext-loader` (from `main` / L6j) · Status: **static trace + `om-emu` 14/14 PASS; nothing run on camera or flashed**
+Date: 2026-12-18, revised 2026-12-19 (last section) · Branch: `flash-ext-loader`, now on `premf-loader` · Status: **static trace + `om-emu`
+24/24 PASS; nothing run on camera or flashed**. Where the sections below differ from "Revision", the revision holds.
 
 Follows notes/22 (heap execution via cached alias), notes/28 (debug-shell help string caves), notes/33–34 (block-0 tail written to flash by updater, skipped by boot copier), and notes/36 (`sub_60073bd2` / `BML_NormalRead`).
 
@@ -26,7 +27,7 @@ Two space routes were audited against `em5ii_4.1/00_0100_40300020.decoded.bin` a
   - Uncached `0xA...` address, 64-byte aligned, proven executable via cached alias `B - 0x40000000` on real silicon (notes/22).
 - **Verified zero-reference `.bss` slots** (scanned against full block-0 image on both aliases and DB immediates):
   - `0xa1c18af4` (4 B): `BSS_EXT_BASE` (0 = not loaded; else cached `B`)
-  - `0xa1c18afa` (1 B): `BSS_EXT_LATCH` (0 at boot → 1 once attempted)
+  - `0xa1c18afa` (1 B): `BSS_EXT_LATCH` (0 at boot → 1 once attempted). **Dropped:** Preset MF uses this byte
 
 ## Architecture & `E11X` format
 
@@ -64,3 +65,43 @@ Checks (**14/14 PASS**):
 ## Next step
 
 Zero-flash Wi-Fi RAM test on real hardware: a read-only U_SHELL `memload` probe that calls `sub_60073bd2(..., d1=0x101)` to read 2 KB each from `0x40300000` (known container header), `0x41418000` (target tail), and `0x4175f800` (known tail end + trailer) into a `scheap_phyalloc` buffer and dumps them back for byte-for-byte verification.
+
+## Revision: review fixes and the camera probe (2026-12-19; om-emu = X, code = D)
+
+**Fixed in the loader** (now 372 B, test address `0x603fc000`; `0x60d94af0` is the flashed distance bar's hook):
+
+- **One state word, no latch byte.** `0xa1c18af4` is 0 (not tried), 1 (tried, not loaded) or the cached `B`. `0xa1c18afa`
+  belongs to Preset MF. No literal in the L6n image on either alias names `0xa1c18af4..af7`; it read 0 on the camera after boot
+  (dump of 2026-12-05). It is not a lock: one task calls the loader.
+- **Relocations of two kinds** (bit 15 of a table entry): an address inside the blob gets `+= B`, a PC-relative call or jump
+  out to stock gets `-= B`. Before, direct calls to stock went wrong without a word from the packer.
+- **Cache check.** After the relocations the loader compares the whole blob through the cached and the uncached alias, and
+  gives up if they differ (a stale or dirty line from the block's last owner). This covers the data cache; the instruction
+  cache only holds old code if code ran at that address before, and only our own blocks do that and are never freed. Run-time
+  state in the blob must be read **and** written through `B_uncached`, as the compare has cached every line.
+
+**Fixed in the packer.** It reads the ELF itself. Stock addresses (`--defsym`) stay as they are (before, they were
+shifted with the blob); what can't work is refused: a blob address in a 16-bit field, a short branch to stock, an
+undefined symbol. `test_pack_flash_ext.py` covers each case.
+
+**The verifier** runs the real `sub_60073bd2` and its read dispatcher, with stubs only below them; its write (`0x6011dad3`)
+and erase (`0x6011dced`) branches are faults, and two checks with the mode constant changed show that they are caught. It
+also checks the bytes next to the state word, a stale cached alias, and that a failed load is not tried again.
+
+**The read-only probe** (`flash_ext_probe.s`, `flash_probe_session.py`). A RAM test, two slices: `NP` (loader + probe, 540 B,
+in the gap) and `NH` (the sector of `hls_exit`, whose jmp goes to the probe). On the first half-press, in the task that reads
+`LOOKS.BIN`, it reads five 2 KiB pages into a heap block and runs the real `ext_load`, which must refuse the blank tail:
+
+| Page | Expected |
+|---|---|
+| `0x40300000`, `0x40b00000` | container header + the flashed code |
+| `0x41410800`, `0x41418000` | blank (over a 0xa5 fill) |
+| `0x4175f800` | blank, then the 32-byte trailer: data from beyond the target |
+
+The session then dumps the large heap (`0xa140c800..0xa14b9600`) to the card, and `check` finds the block by its magic and
+compares the pages with the flashed build. X: the hook is reached at the half-press in the whole system with mode 0x101;
+om-emu stops there, as it models no NAND outside the file system's area.
+
+**Still open.** Whether the read works on the camera (the probe); whether data the updater writes in the middle of the tail
+comes back (the first flash with a block in it; notes/34 §12 says it is written); the loader's place in the boot-loaded image
+(372 B: the distance bar's area, once the bar is in the block; notes/31).

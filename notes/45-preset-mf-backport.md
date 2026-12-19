@@ -1287,7 +1287,7 @@ P-MF is now S-AF's own values (290, 1019, 1024 = 0) plus the flag 2001 = 1.
 | 12 | `premf-ram13` | **the live-view half-press leaves the lens on the preset** |
 
 So §30's guess was right: the screen's AF needs a mode that has AF. Its candidate `api_rec_Judge_Af_Enable` was not needed.
-Not yet reported for `ram13`: the full press, AF on the screen, S-AF, the AEL/AFL button.
+The user also tried the full press, AF on the screen with OK, S-AF and the AEL/AFL button on `ram13`: no faults (C).
 
 **Where the half-press decides (D).** The focus task (dispatcher `0x6046c9b1`, state pointer at `0xa1c1ce60`) takes a
 snapshot of the settings (`0x6047d4d0`) before a half-press. The handler, `release_ready_start` (`0x60471ff2`), picks
@@ -1321,7 +1321,7 @@ probes show the branch it took.
 the mode byte of the engine packet (`0x6047c757`, `ram12`): AF has been chosen by then. The old hook on
 `api_rec_Exec_Lens_Mf_Drive` is gone too: it is not the ring's path.
 
-**Open.** The AEL/AFL button sends `lock_start` (`0x6046d1d0`), which is not hooked, so it may still run AF in P-MF. The
+**Open.** The AEL/AFL button's `lock_start` (`0x6046d1d0`) is not hooked; no fault was seen with it on the camera. The
 P-MF icon hides during a half-press, where MF's stays (X; cosmetic). Power-off, power-on and a lens change need a flashed
 build, so the code has to move out of the gap first (notes/31).
 

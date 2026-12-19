@@ -11,6 +11,22 @@ What changed in each version, newest first. Every version was flashed and tested
 **Numbering:** the second number goes up for new features (1.1 → 1.2); a third number is for fixes and small additions (1.1.1). The build name in brackets is the one used in the
 [technical docs](docs/TECHNICAL.md#4-flash-ladder).
 
+## 1.1.2-alpha.1 (2026-12-20, build L6s)
+
+A test version, for the lens problem under "Known". If you don't have that problem, use 1.1.1.
+
+**Changed**
+- P-MF waits until a lens that collapses is extended before it moves it.
+- P-MF no longer sends another command to a lens that hasn't answered the last one, and stops after a lens has dropped out eight times.
+  Switch to S-AF and back to P-MF to start it again.
+
+**Known**
+- With the Panasonic 12-32mm, the camera was reported slow (5 seconds or more to open the Super Control Panel or a photo) and AF-ON not working
+  ([issue 4](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues/4)). The cause isn't known yet, and this version may not fix it.
+
+**Not tested yet**
+- A lens that collapses by hand.
+
 ## 1.1.1 (2026-12-19, build L6r)
 
 **Fixed**

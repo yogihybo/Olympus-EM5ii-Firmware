@@ -262,7 +262,9 @@ premf_tick:                      # Step 6, the drive (notes/45 §6): on every GU
 	mov a0,(16,sp)           # drive it once to that side's distance. The driven bits fall to 0 when either goes, or on
 	mov a1,(20,sp)           # leaving the Preset MF screen, so selecting PreMF, the Fn lever, a lens attach, power-on (they start
 	mov mdr,d0               # at 0) and OK / MENU on the screen each drive once. Keeps every register.
-	mov d0,(24,sp)
+	mov d0,(24,sp)           # Never while a drive is unanswered, nor with a lens that isn't ready (collapsed), nor once the
+                                 # lens has gone 8 times since P-MF was last off: every request takes slots of the pool that the
+                                 # camera's own lens commands, AF too, share (notes/45 §36)
 	.ifdef EXT_BLOCK
 	call ext_attach,[],0     # (the feature block: the two table pointers in RAM)
 	.endif
@@ -276,7 +278,10 @@ premf_tick:                      # Step 6, the drive (notes/45 §6): on every GU
 	clr d0
 	call LENS_INFO,[d2],8
 	cmp 0,a0
-	beq 8f
+	beq 7f
+	call LENS_STAT,[d2,a2],12 # bit 0 = not ready
+	btst 1,d0
+	bne 7f
 	mov 1,d3                 # this side's driven bit
 	cmp 1,d2
 	beq 1f
@@ -284,17 +289,26 @@ premf_tick:                      # Step 6, the drive (notes/45 §6): on every GU
 1:	movbu (PMF_FL),d0
 	and d3,d0
 	bne 9f
+	movhu (premf_lost),d0    # a drive unanswered (0x100 up), or the lens lost too often
+	cmp 8,d0
+	bcc 9f
 	mov d2,d0
 	call premf_dist,[],4
 	call premf_drive,[d2,d3,a2,a3],24
 	cmp 0,d0                 # no request free: the next message tries again
 	beq 9f
-	movbu (PMF_FL),d0
-	and 0xf6,d0
-	or d3,d0
-	movbu d0,(PMF_FL)
+	bclr 9,(PMF_FL)
+	mov PMF_FL,a0
+	bset d3,(a0)
 	bra 9f
-8:	bclr 9,(PMF_FL)
+7:	btst 9,(PMF_FL)          # the lens has gone after a drive: count it
+	beq 9f
+	movbu (premf_lost),d0
+	inc d0
+	bra 6f
+8:	clr d0
+6:	movbu d0,(premf_lost)
+	bclr 9,(PMF_FL)
 9:	mov (24,sp),d0
 	mov d0,mdr
 	mov (8,sp),d0
@@ -321,18 +335,22 @@ premf_drive:                     # d0 = distance in 5 mm units (0xffff = infinit
 	mov 3,d0
 	movhu d0,(8,a0)
 	mov d3,(12,a0)
+	movbu d0,(premf_busy)    # (3) until premf_done; before the post, which the lens task may answer at once
 	call LENS_POST,[a2,a3],12
 	mov 1,d0
 	ret [d2,d3,a2,a3],24
 0:	clr d0
 	ret [d2,d3,a2,a3],24
-premf_done:                      # the request's callback (the done-handler calls it with calls, a0 = the request): free it
-	add -8,sp
+premf_done:                      # the request's callback (the done-handler calls it with calls, a0 = the request, also for a
+	add -8,sp                # refused or failed command): free it
+	clr d0
+	movbu d0,(premf_busy)
 	call LENS_FREE,[d2,d3],20
 	add 8,sp
 	rets
-	.balign 4
-	.long 0
+	.balign 2
+premf_lost: .byte 0              # times the lens has gone after a drive since P-MF was last off
+premf_busy: .byte 0              # a drive is unanswered. Read with premf_lost as one halfword
 premf_lvcode:                    # the bar screen's AF icon (0x60c53a6c, jmp over movbu (a3),d0 / mov a0,a2 / cmp 0,d0):
 	movbu (a3),d0            # its 1-based icon code is 0 (hidden) for an AF mode the stock table lacks; with PreMF
 	mov a0,a2                # set, code 6 = entry 5 of premf_lvl, P-MF

@@ -6,7 +6,7 @@ Starts from the L6n recipe: the distance bar's code and data leave the image (th
 the first, which holds the loader and the stubs) and go into one E11X block with Preset MF. The image gets the loader,
 the stubs, eleven hook jumps, the panel and constructor slots, the AF group's member row and the HLS exit jump.
 
-  python -I cc_profiles/ext/make_ext.py            # build/ext/: image.bin (with the block in the flash tail), L6r.json
+  python -I cc_profiles/ext/make_ext.py            # build/ext/: image.bin (with the block in the flash tail), L6s.json
                                                    # and ram/: the RAM-test slices + commands.txt
 The RAM test can't put the block in flash, so its loader reads the block from the blank section gap at RAM_SRC instead:
 the same code but for the address of one call. Never flashes; build/ is gitignored."""
@@ -25,7 +25,7 @@ import make_wb_unlock as l6j   # noqa: E402
 import build_hud_dof as hud    # noqa: E402
 MN = Path(r"C:\msys64\opt\mn10300\bin")
 OUT, OBJ = ROOT / "build/ext", CC / "build/ext"
-BASE_STEP, STEP = "L6n", "L6r"      # built from L6n; L6o was the first with the block
+BASE_STEP, STEP = "L6n", "L6s"      # built from L6n; L6o was the first with the block
 FLASH_BASE, EXT_FLASH, EXT_SIZE = 0x40300020, 0x41418000, 16384
 RAM_SRC, RAM_COPY = 0x603F9000, 0x603FD000     # blank gap, not boot-loaded: RAM tests only
 STATE = 0xA1C18AF4
@@ -46,7 +46,7 @@ FW = dict(
     CI_TAIL=0x60BE0E5C, MALLOC=0x60BB537F, PANEL_INIT=0x60BEA748, CI_EXIT=0x60BE0161, OBJ_SETID=0x60BB5365,
     OBJ_SETDESC=0x60BB95D7, SET_PALETTE=0x60CD9A9B, DRAWCTRL=0x60BCA3F8, DRAW_MODE=0x60BCA57A,
     PMF_FL=0xA1C18AFA, AF_START=0x60B939C5, AF_END=0x60B93C2C, AF_W=0x602A6050, SHOWPANEL=0x60CED92C,
-    SET_STRID=0x60BF3968, STRIP_DESC=0x60E161B0, POST_CA=0x60CED7B6, LENS_INFO=0x6014FF1B, LENS_ALLOC=0x6016CF69,
+    SET_STRID=0x60BF3968, STRIP_DESC=0x60E161B0, POST_CA=0x60CED7B6, LENS_INFO=0x6014FF1B, LENS_STAT=0x6014D7B2, LENS_ALLOC=0x6016CF69,
     LENS_POST=0x6016A696, LENS_FREE=0x6016D02C, PROP_READ=0x60076BC6, PROP_WRITE=0x60076C9D, GETTER_W=0x602D6BC4,
     INFO_STOCK=0x60CB7DDD, IDX_BACK=0x60CD8FA6, IDX_OUT=0x60CD8FC7, LV_SHOW=0x60C53A73, LV_HIDE=0x60C53A94,
     OSD_NEXT=0x605F6440, LOCK_BACK=0x6047D4FA, JUDGE_MF=0x6047E22C, JUDGE_NOT=0x6047E23C, MFS_BACK=0x6076F667,
@@ -287,9 +287,9 @@ def main():
     assert k > 0 and blob[:used].count(rec) == 1, "the stock widget record"
     r2["stock_copies"].append({"to": hex(base + t + k), "from": hex(REC_AT), "len": 80, "what": "widget record in the feature block"})
     r2["edits"] += [{"addr": hex(base + t), "new": blob[:k].hex()}, {"addr": hex(base + t + k + 80), "new": blob[k + 80:used].hex()}]
-    r2["notes"] = ("L6r = L6n with the distance bar moved into a feature block in the flash tail, together with Preset MF (P-MF), an AF mode "
+    r2["notes"] = ("L6s = L6n with the distance bar moved into a feature block in the flash tail, together with Preset MF (P-MF), an AF mode "
                    "that keeps the lens at a saved distance. The image keeps a loader and guarded hooks; without a valid block they do "
-                   "what the stock code did (notes/31, 45, 46). Against L6o: P-MF follows the Fn lever and is offered in both its positions, each with its own distance; the touch screen neither focuses nor, as a shutter, refocuses (notes/45 §33-35).")
+                   "what the stock code did (notes/31, 45, 46). Against L6o: P-MF follows the Fn lever and is offered in both its positions, each with its own distance; the touch screen neither focuses nor, as a shutter, refocuses (notes/45 §33-35); one lens command at a time, none to a lens that is not ready (§36).")
     update = l6j.repack.reconstruct([l6j.repack.replace_payload(oem, bytes(img))])
     assert l6j.repack.parse(update)[0].payload == bytes(img) == l6j.build(r2, oem, penf)
     r2["patched_main_sha256"], r2["update_sha256"] = sha(img), sha(update)

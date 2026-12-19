@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""preflash.py — L6r's update file and its checks (notes/23 rules, notes/31). Run make_ext.py first. Never flashes.
+"""preflash.py — L6s's update file and its checks (notes/23 rules, notes/31). Run make_ext.py first. Never flashes.
 
-Writes build/L6r/SD card/DCOLYMP/E1184100.BIN, "build/L6r/back to L6q/DCOLYMP/..." and "build/L6r/restore stock/...".
+Writes build/L6s/SD card/DCOLYMP/E1184100.BIN, "build/L6s/back to L6r/DCOLYMP/..." and "build/L6s/restore stock/...".
 With a folder of RAM-tested slices as argument, also lists what differs from them."""
 import hashlib
 import json
@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_ext as X             # noqa: E402
 import flash_ladder as F         # noqa: E402
 ROOT, OUT = X.ROOT, X.ROOT / "build" / X.STEP
-PREV = "L6q"                     # the step on the camera now
+PREV = "L6r"                     # the step on the camera now
 repack, sha = X.l6j.repack, X.sha
 bad = 0
 

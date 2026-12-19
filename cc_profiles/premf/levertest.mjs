@@ -25,6 +25,7 @@ let bad=0;const chk=(n,g,w)=>{const ok=JSON.stringify(g)===JSON.stringify(w);bad
 const poke=async()=>{await key('s1');}; // a half-press: GUI messages, so premf_tick runs
 const drives=async()=>{await dbg({op:'hits',limit:1000});await poke();return (await dbg({op:'hits',limit:1000})).hits.length>0;};
 const driven=async()=>(await rd(FL,1))[0]&9?1:0, setBit=async v=>{const b=await rd(FL,1);await dbg({op:'write',addr:hx(FL),hex:Buffer.from([b[0]&0xf6|v]).toString('hex')});}, setDriven=()=>setBit(1), setDriven2=()=>setBit(8);
+await dbg({op:'write',addr:'0x6182dcd6',hex:'0100'}); // lens power, 0 in om-emu: the drive asks the stock lens status 0x6014d7b2 (notes/45 §36)
 await dbg({op:'probe',pcs:[N(0x6016cf69)],mem:[]});
 if((await rd(MOD,4)).readUInt32LE(0)) throw Error('a focus task state exists');
 for(const [i,v] of [[536,0],[537,1],[538,0],[539,0],[290,0],[1019,0],[1024,0],[2001,1]]) await set(i,v);

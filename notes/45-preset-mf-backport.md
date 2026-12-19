@@ -1405,3 +1405,43 @@ calls and meet at `0x60472d1a`, so nothing the touch shutter needs is lost, and 
 **Space:** block 9,912 + 6,396 B, 68 B left; stubs unchanged.
 
 **AF-ON stays as it is:** it still focuses in P-MF. Asked for in issue 4: a button that returns the lens to the preset. It needs room in the block first.
+
+## 36. A lens that drops out, never answers or isn't ready (2026-12-20; step L6s, flashed)
+
+Issue 4: with the Panasonic 12-32 (collapses by hand, no focus ring) on 1.1.1, the SCP and playback took 5 s or more and
+AF-ON did nothing in S-AF. **Not reproduced; the cause is not known.** What the code shows:
+
+- **The lens request pool** (`0x6182dd20`, set up by `0x6016cef2`): 16 slots of 256 B (free count at +6), shared by the lens
+  commands. One P-MF drive takes three: the request (96), its message (148, `0x6016a696`) and the dispatcher's own (24,
+  `0x6014b48a`). The last two are not checked for 0 by the stock code.
+- **1.1.1's drive was sent again each time the lens info came back.** X: with a lens that never answers, eight drives
+  emptied the pool (two slots each there, the dispatcher being stubbed out), and then `LENS_ALLOC` gives 0 to anyone.
+  Whether a real lens ever leaves a request unanswered is open: refused and failed commands are answered with a
+  code `0x64xx` (D), which frees the slots.
+- **Lens ready: `0x6014d7b2`** (call `[d2,a2],12`; the GUI's own checks use it through `0x602e71d1`). d0 = 0 when ready; bit 0
+  is set in every "not ready" result. From the lens record's flag word (`0xa1c00644`), used when bit 15 (ready) is clear:
+  bit 20 collapsed by hand (35), 21 by motor (37), 22 stepped out (41), 23 actuator trouble (49), none (33). No
+  connection or no lens power (`0x6182dcd6` = 0): 33. The names are those of the debug command `lens trouble set`. X: each
+  value checked; the camera's dumps of §7 (12-40) read `0xa000` / `0xa020`, ready. No collapsed lens has been read yet.
+
+**The safeguards** (`premf_tick`, `premf_drive`, `premf_done`; two bytes in the block, `premf_lost` and `premf_busy`):
+1. No drive while one is unanswered, so a silent lens holds three slots at most. The cost: if a request is ever lost, P-MF
+   doesn't drive again until power-off.
+2. No drive to a lens that isn't ready; one once it is.
+3. No more drives after the lens has gone (or become not ready) eight times since P-MF was last off.
+
+68 B: the block has 4 B left. X: `lensdroptest.mjs` 17/17, `levertest` 21/21, `touchtest`, `touchshoottest` pass. Camera (update `81dbc2eef7916ba2…`): PASS, "all working the same" (the user); no lens that collapses by hand was tried.
+
+### What is different about the 12-32 (2026-12-20; code = D, not seen on a camera)
+
+Panasonic 14-42 (no power zoom) and Olympus 12 mm on 1.1.1: no fault (camera, the user; the 12 mm's ring pulled back gives MF). The 12-32 has
+no focus ring and collapses by hand. Panasonic's firmware notes say the body can focus it (G6 / GF6 1.2); its own firmware 1.1 and 1.2 add Dual I.S.
+
+- **Lens commands run one at a time.** The one in hand is at `0x6182da54`; the rest wait in a ring of 16 (count `0x6182da10`; full = error
+  `0x6504`). The completion (`0x6016011a`) starts the next (`0x60164c34`). So a single command that never completes holds up every later one,
+  AF included, in any AF mode: the reported symptoms. **The safeguards above don't prevent that**, they only stop a second one.
+  Open: whether a command has a time limit.
+- **A lens that isn't ready:** the gate `0x60164b48` tests the record's bit 15 and answers most commands with error `0x650a` instead of
+  sending them; a few command classes (by the message's byte +18) pass. Which class DST_ABS is in was not read. If refused, 1.1.1 took the drive as
+  done and didn't repeat it when the lens was extended; L6s waits and drives then.
+- **Suspect now:** the lens's handling of DST_ABS itself. First question for the reporter: did the 12-32 ever move to the preset?

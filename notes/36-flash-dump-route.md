@@ -5,7 +5,7 @@ Date: 2026-12-11 · Status: **static finding only; nothing run on the camera** �
 
 ## Why this matters
 
-notes/34 §13 (on `plugin-structure`) says the gap/tail flash is "not even readable at runtime" and
+notes/34 §13 (on `archive/plugin-structure`) says the gap/tail flash is "not even readable at runtime" and
 that there is "no zero-risk static path to settle H2/H3" because there is no bootloader dump. The
 stock U_SHELL `flash` group, which notes/17 banned as a whole, has one read-only command that may
 reach the bootloader: `flash p dump`, a raw NAND page dump. Its help text also advertises a logical

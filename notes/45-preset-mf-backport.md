@@ -510,7 +510,7 @@ down). A handler returns the next state (0 = stay; e.g. `0x0108` to go back to t
 (om-emu only) is not needed by the camera.
 
 **The screen.** A stock setting screen is a "screen builder" object; the Color Creator one (`0x50c56373`, notes/41
-§16 on the `plugin-structure` branch) runs its init methods (a3 + 4, a null-ended list), calls `0x50b94a2c(179,
+§16 on the `archive/plugin-structure` branch) runs its init methods (a3 + 4, a null-ended list), calls `0x50b94a2c(179,
 a3 + 32, 82, ...)`, and shows its panel with `showpanel(129, 1)` (`0x50ccc90c`; the current panel id at
 `0x615f7be0`). The GUI shows one panel at a time over the live image (§13). **Open, and the next trace:** where
 `showpanel` gets the panel for an id (a resource layout table, so a new panel needs resource data; or objects

@@ -1347,3 +1347,21 @@ the block missing or damaged are in notes/31 ("Built"). The camera RAM test of t
 
 **Flashed (L6o, 2026-12-19): PASS.** Preset MF works from flash, and the saved distance is restored after power-off and on, so the save
 slot (§28-29) and the drive at power-on are proven on the camera. Details and what is still unreported: notes/31 "Built".
+
+## 33. P-MF and the Fn lever (2026-12-19; issue 4; om-emu = X, code = D; not yet on the camera)
+
+Report (clarence-35, L6o, AF-ON on Fn1, lever up = AF, lever down = MF): stuck in P-MF, S-AF could not be chosen; AF-ON and touch AF
+move the lens off the preset.
+
+**The fault (X).** The camera keeps two still AF modes: 290 and 537. Setting 536 says which is in use (0 = 290, 1 = 537; the AF bar's
+choice, `0x60ccd9dc` / `0x606e4e64`), set from the Fn lever when its function (535) is 4. P-MF is a value of 290 only, but `premf_on`
+tested 290 and 2001, not 536. With 536 = 1 the SCP and live view said P-MF and the half-press AF stayed blocked, while the bar
+listed 537's five modes: choosing S-AF there wrote 537 and left 2001 = 1. With 536 = 0 again, S-AF in the bar left P-MF as it should.
+
+**The fix.** `premf_on` reads 536 in place of 290 (its 290 test was a repeat: `premf_get` gives 2001 = 0 unless 290 = 0). The flag
+stays set while the lever is away. `premf_tick` then sees P-MF off and clears the driven bit, so the lens drives to the preset
+again when the lever comes back. Size unchanged; against L6o 2 bytes of the block and its CRC differ.
+`cc_profiles/premf/levertest.mjs`: 7 of 7 (the lever moved with the camera's own setter `0x602a296d`, so setting 25, the mode in
+use, follows). om-emu has no E118 lever input and no focus task, so the lever itself and AF are for the camera.
+
+**Open:** AF-ON (`lock_start` `0x6046d1d0`) and touch AF in P-MF; which physical lever position is 536 = 0.

@@ -64,12 +64,12 @@ premf_idx:                       # image item set-index 0x60cd8fa0 (call [d2,a2]
 1:	mov a2,a0
 	jmp IDX_BACK
 9:	jmp IDX_OUT
-premf_on:                        # d0 = 1 when the AF mode is PreMF (raw 290 = 0, S-AF, and our flag 2001 = 1), else 0; call [],4.
-	mov 290,d0               # Uses d0, d1, a0, a1 (the getter keeps d2, d3, a2, a3)
+premf_on:                        # d0 = 1 when the AF mode in use is PreMF, else 0; call [],4. Uses d0, d1, a0, a1 (the getter keeps
+	mov 536,d0               # d2, d3, a2, a3). 536 = 1: the Fn lever has the second AF mode (537) in use, which PreMF is not
 	call GETTER_W,[],4
 	cmp 0,d0
 	bne 0f
-	mov FLAG_ID,d0
+	mov FLAG_ID,d0           # (1 only with raw 290 = 0: premf_get)
 	call GETTER_W,[],4
 	cmp 0,d0
 	beq 0f

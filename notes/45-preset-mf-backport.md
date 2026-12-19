@@ -1344,3 +1344,6 @@ bar, the SCP cell, the live-view icon, the Preset MF screen, the lock byte and t
 
 **In the block (2026-12-19, X).** Preset MF and the distance bar now run from one loadable block; build, sizes and the tests with
 the block missing or damaged are in notes/31 ("Built"). The camera RAM test of this version passed the same day.
+
+**Flashed (L6o, 2026-12-19): PASS.** Preset MF works from flash, and the saved distance is restored after power-off and on, so the save
+slot (§28-29) and the drive at power-on are proven on the camera. Details and what is still unreported: notes/31 "Built".

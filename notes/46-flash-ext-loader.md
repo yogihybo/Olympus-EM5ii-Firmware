@@ -110,3 +110,6 @@ the blank tail (result 1, state 1) and the camera went on as stock.
 **Still open.** Whether data the updater writes in the middle of the tail
 comes back (the first flash with a block in it; notes/34 §12 says it is written); the loader's place in the boot-loaded image
 (372 B: the distance bar's area, once the bar is in the block; notes/31).
+
+**Flashed (2026-12-19): PASS.** In L6o the loader reads its block from the tail at `0x41418000`, written by the stock SD updater, and loads
+it by itself once live view is up (notes/31). This was the last unproven step of the method.

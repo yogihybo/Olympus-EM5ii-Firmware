@@ -292,5 +292,11 @@ half-press, not by itself: an idle camera in live view sends no HLS event, where
 or may not come after live view is up; if not, the block loads on the first half-press, and with P-MF saved that first
 half-press may still focus as S-AF. To check on the flashed camera. State sector saved as `XS1` (not read yet).
 
-Open, only after a flash: the real read of a written block, load at boot without a key, and power-off /
+**FLASHED as L6o (2026-12-19): PASS** (update file sha256 `6fbd1fcca12d4446...`, by the user over L6n). The camera starts normally and
+the distance bar is in live view straight away, with no half-press: the block was written by the updater, read back from the
+flash tail, and loaded by itself after start-up. P-MF works, and its saved distance comes back after power-off and on. `XS1` from the
+second RAM test read `0x61480c80`, a clean load. Not reported separately: the first half-press with P-MF saved, a lens change, a
+manual lens.
+
+Was open, only after a flash: the real read of a written block, load at boot without a key, and power-off /
 lens change with the saved distance.

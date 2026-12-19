@@ -102,6 +102,13 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
   autofocus, and the focus ring is inactive, so it can't be knocked. Set the distance on its own screen, with the dial or by
   autofocusing on something; it is remembered when the camera is off
   ([how to use it](#preset-mf), [how it works](docs/TECHNICAL.md#preset-mf-p-mf-l6o)).
+
+  <p align="center">
+    <img src="docs/img/preset_mf_screen.webp" width="480"
+         alt="E-M5 Mark II Preset MF screen over live view: the distance scale from 0.5 to 30 m and infinity with a yellow mark at 5 m inside the blue depth-of-field span, and a row of hints: Exit MENU, dial Distance, shutter Lens, Set OK">
+    <br>
+    <sub>The Preset MF screen: the yellow mark is the distance being set, here 5 m.</sub>
+  </p>
 - **White balance works in Color Creator:** stock E-M5 Mark II firmware forces Color Creator to Auto white
   balance and locks the WB setting and its A-B / G-M fine-tune, because stock Color Creator tints the picture by
   shifting the white balance. The looks don't use that tint, so this firmware lifts the lock: set any white
@@ -222,6 +229,16 @@ You need a lens with electronic focus; it works for stills (movie mode has its o
 
 1. Press **OK** for the Super Control Panel and open **AF Mode**.
 2. Move to **P-MF**. To set the distance, press **INFO** while it is highlighted.
+
+   <p align="center">
+     <img src="docs/img/preset_mf_super_control_panel.webp" width="360"
+          alt="E-M5 Mark II Super Control Panel with the AF Mode cell highlighted and reading P-MF">
+     <img src="docs/img/preset_mf_af_mode_bar.webp" width="360"
+          alt="E-M5 Mark II AF Mode bar: S-AF, C-AF, MF, S-AF+MF, C-AF+TR and P-MF, with P-MF highlighted and the label Preset MF INFO above it">
+     <br>
+     <sub>P-MF in the Super Control Panel, and in the AF Mode bar with its INFO reminder.</sub>
+   </p>
+
 3. On the Preset MF screen, turn the **main dial** to move the mark along the distance scale (0.25 to 30 m, then ∞), or
    **half-press** to autofocus on a subject and take its distance.
 4. **OK** saves the distance; **MENU** leaves without changing it. Until you set one it is ∞.

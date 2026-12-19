@@ -1,8 +1,11 @@
-# Preset MF (P-MF) prototype
+# Preset MF (P-MF)
 
-RAM-only prototype for the E-M5 Mark II 4.1 on top of L6n; design, addresses and test results are in
-[notes/45](../../notes/45-preset-mf-backport.md). It sits in the gap at `0x603f9000`, which the camera does **not** load
-at boot, so it can't be flashed as it is (the plan for that is in notes/31).
+Preset MF for the E-M5 Mark II 4.1; design, addresses and test results are in
+[notes/45](../../notes/45-preset-mf-backport.md). **Flashed in L6o** (2026-12-19) as part of the feature block, which `../ext/make_ext.py` builds
+from these sources (`EXT_BLOCK` set; notes/31).
+
+The scripts below build the older RAM-only prototype on top of L6n instead. It sits in the gap at `0x603f9000`, which the camera does **not** load
+at boot, so that version can't be flashed.
 
 - `premf_*.s`, `pmf_*.rle`: the code and our own drawn icons. `build_all.sh` assembles them.
 - `setup.sh TOKEN BASE`: pokes the build into a fresh om-emu (E118, L6n main).

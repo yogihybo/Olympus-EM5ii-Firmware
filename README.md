@@ -27,8 +27,8 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
 ## What you get
 
 - **A complete package, tested on a real camera:** everything on this page was flashed onto an E-M5 Mark II and
-  checked with real photos: looks, grain, bloom and halation, the B&W stocks, on-screen names, EXIF, and the way
-  back to stock. Each feature was added and camera-tested on its own before the next was added. The builder only
+  checked in use: looks, grain, bloom and halation, the B&W stocks, on-screen names, EXIF, the distance bar, Preset MF, and the
+  way back to stock. Each feature was added and camera-tested on its own before the next was added. The builder only
   produces that exact tested firmware, byte for byte.
 
   <p align="center">
@@ -90,13 +90,18 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
   </p>
 - **Focus distance bar with depth of field:** live view shows a distance scale from 0.5 m to ∞ above the exposure
   readouts, with a white mark at the focus distance and a blue span for the depth of field, which follows the focus
-  ring, the zoom and the aperture. It uses the camera's own digits and appears after the first half-press, on the
-  LCD and in the viewfinder. It stays hidden with a manual lens that reports no focus data.
+  ring, the zoom and the aperture. It uses the camera's own digits and is there straight after power-on, on the
+  LCD and in the viewfinder, with or without looks on the card. It stays hidden with a manual lens that reports no focus data.
 
   <p align="center">
     <img src="docs/img/distance_bar.webp" width="480"
          alt="E-M5 Mark II live view at f/4.5 in manual focus: the distance scale 0.5, 1, 2.5, 5, 10, 30 and infinity with m under it, above the shutter speed and aperture; the focus box at 2.5 m inside a blue depth-of-field span from about 1.6 to 4.2 m">
   </p>
+- **Preset MF (P-MF), a fixed focus distance for street shooting:** an extra AF mode that puts the lens at a distance you
+  saved and keeps it there, like Preset MF on newer OM bodies. A half-press doesn't refocus, so the shutter doesn't wait for
+  autofocus, and the focus ring is inactive, so it can't be knocked. Set the distance on its own screen, with the dial or by
+  autofocusing on something; it is remembered when the camera is off
+  ([how to use it](#preset-mf), [how it works](docs/TECHNICAL.md#preset-mf-p-mf-l6o)).
 - **White balance works in Color Creator:** stock E-M5 Mark II firmware forces Color Creator to Auto white
   balance and locks the WB setting and its A-B / G-M fine-tune, because stock Color Creator tints the picture by
   shifting the white balance. The looks don't use that tint, so this firmware lifts the lock: set any white
@@ -117,7 +122,7 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
     <br>
     <sub>In the Picture Mode bar, the ▲ above Color Creator: press UP to open the wheel.</sub>
   </p>
-- **Nothing else changes:** all stock Picture Modes and Art Filters are untouched. *Setup › Firmware* shows
+- **Nothing else changes:** all stock Picture Modes, Art Filters and AF modes are untouched. *Setup › Firmware* shows
   **Body 4.1 CC** so you can tell the camera runs this firmware.
 
 ## Install
@@ -184,15 +189,19 @@ Copy the **`DCOLYMP`** and **`E118MOD`** folders to the top level of the SD card
 There are two ways, depending on whether you want stock for a moment or for good:
 
 1. **Turn the looks off (no flashing):** remove `LOOKS.BIN` from the `E118MOD` folder on the card (or use a card
-   without it). With no `LOOKS.BIN`, nothing is loaded and the camera renders and behaves exactly as stock.
+   without it). With no `LOOKS.BIN`, the camera renders exactly as stock. The distance bar, Preset MF,
+   Screenshot and the other small changes stay, as they are part of the firmware.
    Put the file back to turn the looks on again. *Setup › Firmware* still shows **Body 4.1 CC**, because the
    modified firmware stays installed.
 2. **Remove the firmware (flash back to stock):** copy `restore/E1184100.BIN` to the card as
    `DCOLYMP/E1184100.BIN` (the only file in `DCOLYMP`) and flash it exactly as in step 6. The camera is then
    completely stock 4.1 again and *Setup › Firmware* shows **4.1**. Set any button that uses **Screenshot** to
    another function first: stock firmware shows that button's function as empty and the button does nothing.
+   If the AF mode was P-MF, stock firmware uses S-AF.
 
 ## Using it
+
+### Looks
 
 1. Switch on and **half-press the shutter once**. That loads `LOOKS.BIN` from the card (nothing is read before).
 2. Open **Color Creator**: `Fn2`, or in the Super Control Panel choose Color Creator under Picture Mode and press
@@ -203,9 +212,24 @@ There are two ways, depending on whether you want stock for a moment or for good
 5. Set **white balance** as usual (Super Control Panel or the WB button), including A-B / G-M fine-tune. On
    stock firmware it is fixed to Auto in Color Creator; here it works as in every other mode.
 
-- No `LOOKS.BIN` on the card, or a damaged one: the camera simply behaves as stock.
+- No `LOOKS.BIN` on the card, or a damaged one: no looks, and photos come out as stock.
 - Grain, bloom and halation need a larger image buffer; the camera switches to it on that first half-press in
   Color Creator. If you power on in another mode, it switches when you change to Color Creator.
+
+### Preset MF
+
+You need a lens with electronic focus; it works for stills (movie mode has its own AF mode setting).
+
+1. Press **OK** for the Super Control Panel and open **AF Mode**.
+2. Move to **P-MF**. To set the distance, press **INFO** while it is highlighted.
+3. On the Preset MF screen, turn the **main dial** to move the mark along the distance scale (0.25 to 30 m, then ∞), or
+   **half-press** to autofocus on a subject and take its distance.
+4. **OK** saves the distance; **MENU** leaves without changing it. Until you set one it is ∞.
+5. Shoot. The lens stays at that distance, and the distance bar shows what is in focus around it. A smaller aperture gives a wider
+   blue span.
+
+- To focus normally again, choose another AF mode. Your distance is kept for next time.
+- If you press the shutter the moment the camera is on, that first press may still autofocus as S-AF.
 
 ## Make and share looks
 
@@ -216,7 +240,8 @@ half-press after power-on. No re-flashing needed.
 ## How it works, and for developers
 
 The firmware gets small, fixed hooks into the camera's own image pipeline, placed in unused space in the official
-firmware. Looks are data read from the card, and nothing on the card is ever run as code. Each feature group was
+firmware. The distance bar and Preset MF sit together in a separate block in the camera's flash, which is checked each
+time it is loaded; if that check ever fails, the camera carries on without those two features. Looks are data read from the card, and nothing on the card is ever run as code. Each feature group was
 tested in the camera's memory over Wi-Fi first, then flashed one group at a time.
 
 - **[docs/TECHNICAL.md](docs/TECHNICAL.md):** architecture, hook map, memory use, verification, building from

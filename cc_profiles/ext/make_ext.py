@@ -70,6 +70,7 @@ for _a, _, _b in SITES:                        # nothing may return into the mid
     assert len(_b) == (5 if isinstance(_b, bytes) else 10), hex(_a)
     for _t in (*FW.values(), *IMG_FW.values()):
         assert not _a < _t < _a + 5, f"{_t:#x} is inside the hook site {_a:#x}"
+REC_AT = 0x60E161B8
 
 
 def run(*a):
@@ -276,15 +277,22 @@ def main():
     t = EXT_FLASH - FLASH_BASE
     assert all(b == 0xFF for b in img[t:t + EXT_SIZE]), "the flash tail is not blank"
     img[t:t + used] = blob[:used]
-    r2["edits"].append({"addr": hex(base + t), "new": blob[:used].hex()})
-    r2["notes"] = "L6n with the distance bar moved into a feature block in flash, together with Preset MF (notes/31, 45, 46). NOT FLASHED YET."
+    # one 80-B widget record in the block equals the stock one at 0x60e161b8: the recipe copies it from the user's own file
+    rec = bytes(oem.payload[REC_AT - base:REC_AT - base + 80])
+    k = blob[:used].find(rec)
+    assert k > 0 and blob[:used].count(rec) == 1, "the stock widget record"
+    r2["stock_copies"].append({"to": hex(base + t + k), "from": hex(REC_AT), "len": 80, "what": "widget record in the feature block"})
+    r2["edits"] += [{"addr": hex(base + t), "new": blob[:k].hex()}, {"addr": hex(base + t + k + 80), "new": blob[k + 80:used].hex()}]
+    r2["notes"] = ("L6o = L6n with the distance bar moved into a feature block in the flash tail, together with Preset MF (P-MF), an AF mode "
+                   "that keeps the lens at a saved distance. The image keeps a loader and guarded hooks; without a valid block they do "
+                   "what the stock code did (notes/31, 45, 46). RAM-tested and flashed 2026-12-19: PASS.")
     update = l6j.repack.reconstruct([l6j.repack.replace_payload(oem, bytes(img))])
     assert l6j.repack.parse(update)[0].payload == bytes(img) == l6j.build(r2, oem, penf)
     r2["patched_main_sha256"], r2["update_sha256"] = sha(img), sha(update)
     (OUT / "image.bin").write_bytes(img)
-    (OUT / f"{STEP}.json").write_text(json.dumps(r2, indent=1) + "\n")
+    (OUT / f"{STEP}.json").write_text(json.dumps(r2, indent=1) + "\n")     # copied to patch/ once flashed and passed
     (OUT / "symbols.json").write_text(json.dumps({"block": {k: v for k, v in bs.items() if v < EXT_SIZE}, "image": s2}, indent=1))
-    print(f"image.bin sha256 {sha(img)[:16]} (no update file written: not ready to flash)")
+    print(f"image.bin sha256 {sha(img)[:16]} (the update file: preflash.py)")
 
 
 if __name__ == "__main__":

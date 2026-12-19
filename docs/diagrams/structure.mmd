@@ -1,18 +1,22 @@
 flowchart TB
-    subgraph R1["1 · First half-press"]
+    subgraph R0["1 · Live view comes up"]
+        direction LR
+        GUI["Stock: GUI events,<br/>AF mode, focus"] -.->|"hooks"| BLOCK["Added: feature block<br/>read + CRC-checked from the camera's flash<br/>distance bar + Preset MF"]
+    end
+    subgraph R1["2 · First half-press"]
         direction LR
         EV["Stock: half-press event"] -.->|"hook"| LOAD["Added: loader<br/>reads + CRC-checks<br/>LOOKS.BIN from the SD card"]
     end
-    subgraph R2["2 · Memory pool"]
+    subgraph R2["3 · Memory pool"]
         direction LR
         POOL["Stock: memory pool choice"] -.->|"hook"| GATE["Added: pool gate<br/>switches once, after the loader"]
     end
-    subgraph R3["3 · Every shot"]
+    subgraph R3["4 · Every shot"]
         direction LR
         PIPE["Stock: image pipeline<br/>colour, WB, matrix, tone,<br/>grain, bloom, noise filter"] -.->|"15 hooks"| LOOK["Added: look engine<br/>+ PEN-F colour builder<br/>+ 10 built-in B&W stocks"]
     end
-    subgraph R4["4 · Screens and saved photo"]
+    subgraph R4["5 · Screens and saved photo"]
         direction LR
         UI["Stock: wheel, SCP, menus,<br/>EXIF, Setup › Firmware"] -.->|"4 hooks"| NAMES["Added: name display<br/>names from LOOKS.BIN<br/>+ 4.1 CC marker"]
     end
-    R1 --> R2 --> R3 --> R4
+    R0 --> R1 --> R2 --> R3 --> R4

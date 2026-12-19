@@ -28,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "encode"))
 import repack  # noqa: E402
 
-RECIPE = HERE / "patch" / "L6n.json"
+RECIPE = HERE / "patch" / "L6o.json"
 
 
 def sha(b):

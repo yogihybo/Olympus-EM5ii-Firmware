@@ -26,6 +26,9 @@ Prerequisites are listed in [docs/TECHNICAL.md › Prerequisites](../docs/TECHNI
 | `verify_stubs.mjs`, `verify_pool_hook.mjs` | Entry stubs and pool gate against stock |
 | `verify_fwver.mjs` | The `4.1 CC` Firmware screen value |
 | `verify_plugin.mjs`, `plugin_ram_check.py` | The parked plugin layer (L7) |
+| `ext/` | The feature block (L6o): `block.s` (header, entries, tables), `stubs.s` (what the image keeps), `make_ext.py` (build), `preflash.py` (update file and all pre-flash checks), `emuload.mjs`, `ram_copy.s`, `session.py` (RAM tests) |
+| `premf/` | Preset MF ([README](premf/README.md)) |
+| `flash_ext_loader.s`, `verify_flash_ext.mjs` | The block's loader and its emulator checks |
 | `verify_updater.mjs` | Runs the camera's own updater check on an update file |
 | `make_ram_test_files.py` | Stages zero-flash RAM test files for the SD card |
 | `probe_pbcaller.s`, `make_pb_probe.py`, `verify_pb_probe.mjs` | RAM-only probe (never flashed) that shows a label's caller chain on screen; found the playback look-name site (notes/26) |

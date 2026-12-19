@@ -287,5 +287,10 @@ validator and write request included; `verify_flash_ext.mjs` also runs this imag
 The changed stubs need a second RAM test: slices `XC*`; the flashable image differs from them only in the target of the
 loader's read call (3 B).
 
+**Second camera RAM test (`XC*`, 2026-12-19): PASS**, reported by the user: everything works. The bar came with the first
+half-press, not by itself: an idle camera in live view sends no HLS event, where om-emu does. After a flash, events at power-on may
+or may not come after live view is up; if not, the block loads on the first half-press, and with P-MF saved that first
+half-press may still focus as S-AF. To check on the flashed camera. State sector saved as `XS1` (not read yet).
+
 Open, only after a flash: the real read of a written block, load at boot without a key, and power-off /
 lens change with the saved distance.

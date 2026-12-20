@@ -1684,6 +1684,25 @@ request would never be answered and every later one would wait for it. Not sent 
 
 Manual = E-M1 Mark II manual, pp. 44, 69, 112 (same feature; the OM-1's own manual wasn't readable from here).
 
+**Side by side** (OM-1: read from its firmware, not tried on one; details below)
+
+| | OM-1 (1.9) | P-MF (L6w) |
+|---|---|---|
+| Moving the lens | always a calculated motor position | distance command (DST_ABS); motor position only for the 12-32 and lenses that don't answer (§40) |
+| Accuracy | straight line in 1 / distance between two ends; "approximate" (manual p. 112) | the 20 mm matches every time (X); motor positions landed too near on it |
+| Distance steps | 0.1 m (or ft) | 5 mm |
+| When it drives | live view starts or the focus settings change, if the lens is off by more than a depth-of-field allowance | once each: choosing P-MF, power-on, lens attached, Fn lever, leaving the setting screen |
+| After zooming | no drive found | the lens keeps the distance; by position, sent again when more than 3 steps off |
+| Shutter while the lens moves | waits for the drive | no wait, by decision (§42) |
+| Focus ring | as in MF (I) | off, by decision |
+| Half-press | no AF (I: MF underneath) | no AF |
+| Setting the distance | half-press or focus ring, shown as a number; also a menu entry in m or ft (manual) | half-press or main dial, shown on a scale with the depth of field |
+| Saved distances | one | two, one per Fn lever position |
+| Button to switch to it | yes, again to go back (manual p. 69) | no; the Fn lever |
+| Movies | yes | no, stills only |
+
+On the 14-42's table the OM-1's straight line gives 345 steps from infinity for 1 m and 115 for 3 m, against 287 and 91 measured (§36): about 0.8 m and 2.4 m. Calculated, not measured.
+
 **When the OM-1 drives.** "PreMF Drive" `0x609d0eb3` (runs only with the PreMF flag `0x8791` = 1) is called from five events of its focus task:
 
 | Event | Handler | Note |
@@ -1705,7 +1724,7 @@ wait**; whether a shutter press during our drive can expose while the lens moves
 
 **Base mode.** OM-1: MF plus a flag, so the ring works as in MF (I; not tried). P-MF: S-AF plus a flag and the lock byte, so the ring is off, by the user's choice.
 
-**Worth taking over:** (1) drive again on return to live view when the lens isn't at the preset, which brings it back after AF-ON; (2) hold the shutter until the drive has ended (decided against, §42); (3) a button function for P-MF (manual p. 69:
+**Worth taking over:** (1) drive again on return to live view when the lens isn't at the preset, which brings it back after AF-ON (decided against for now: it only matters with back-button focus, and the lever brings it back); (2) hold the shutter until the drive has ended (decided against, §42); (3) a button function for P-MF (manual p. 69:
 press to switch, again to go back).
 
 ## 42. Can the shutter fire while P-MF moves the lens? (2026-12-20; D unless tagged): yes, just; left as it is

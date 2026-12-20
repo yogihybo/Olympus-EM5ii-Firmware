@@ -239,6 +239,12 @@ There are two ways, depending on whether you want stock for a moment or for good
 
 ### Preset MF
 
+Preset MF works like zone focusing on an old rangefinder: you set the distance first, then shoot without waiting for autofocus. A half-press
+still sets the exposure, and you can frame however you like, because the focus doesn't depend on what is under the AF frame.
+
+The distance bar does the job of the depth-of-field scale on an old lens: anything inside the blue span will look sharp. For street shooting, try f/5.6 to f/8
+with the distance at 2 to 3 m, and let people walk into the span. At wide apertures and close up the span is very thin, so autofocus is the better choice there.
+
 You need a lens with electronic focus; it works for stills (movie mode has its own AF mode setting).
 
 1. Press **OK** for the Super Control Panel and open **AF Mode**.
@@ -271,6 +277,7 @@ You need a lens with electronic focus; it works for stills (movie mode has its o
 
 | Lens | Result |
 |---|---|
+| Olympus 12-40mm | Not tested |
 | Olympus 12mm | Works. Pulling the focus ring back gives normal manual focus |
 | Olympus 45mm | Works |
 | Panasonic 14-42mm (not the power zoom) | Works. After zooming, give the lens a moment to return to the preset distance (same behaviour as in S-AF) |

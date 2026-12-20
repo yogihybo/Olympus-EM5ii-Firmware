@@ -1679,3 +1679,49 @@ request would never be answered and every later one would wait for it. Not sent 
 `touchshoottest`, all of `preflash.py`. Block 10,516 B stored, 3,568 B left. Update `6504213db2dba30a...`; only the block differs from L6v.
 
 **Open:** whether the position path lands right on a 12-32. None of the user's lenses takes it now, so only its owner can tell. The 20 mm's table (QM0, §39) would help if it doesn't.
+
+## 41. P-MF (L6w) against the OM-1's PreMF (2026-12-20; E143 1.9, D unless tagged)
+
+Manual = E-M1 Mark II manual, pp. 44, 69, 112 (same feature; the OM-1's own manual wasn't readable from here).
+
+**When the OM-1 drives.** "PreMF Drive" `0x609d0eb3` (runs only with the PreMF flag `0x8791` = 1) is called from five events of its focus task:
+
+| Event | Handler | Note |
+|---|---|---|
+| MODE_UPDATE | `0x609c295d` | the focus settings changed (twice: two lock states) |
+| LV_START | `0x609cc6ba` | live view starts; I: also after playback and menus |
+| LV_UPDATE | `0x609ccb4a` | only when a drive was under way: `fcs_limit_drive_cancel` `0x60993e7a` stops it, then it is sent again |
+| FIXED_FOCUS | `0x609cd578` | the saved distance changed |
+| MOVIE_MODE_UPDATE | `0x609ce2f0` | so movies have it too |
+
+No drive was found on a zoom event.
+
+**Skip rule.** It moves only if |position now - target| > "dof_pulse": a depth-of-field allowance, from the lens record per zoom step (OM-1 record + 1776 + 2 x step), or worked out (`0x60993cfa`).
+
+**The shutter waits.** LOCK_START (half-press) and RELEASE_READY_START call `fcs_limit_clear_after_drive` `0x60993eb1`, which goes through `fcs_limit_drive_wait` `0x60993fca`: up to 10,000 (I: ms) for the drive to end. **P-MF has no such
+wait**; whether a shutter press during our drive can expose while the lens moves isn't known.
+
+**Settings.** Distance 22082 in tenths of a metre or foot (unit 22097), 9999 = infinity. One distance (one property read). P-MF: 5 mm steps, one per lever side.
+
+**Base mode.** OM-1: MF plus a flag, so the ring works as in MF (I; not tried). P-MF: S-AF plus a flag and the lock byte, so the ring is off, by the user's choice.
+
+**Worth taking over:** (1) drive again on return to live view when the lens isn't at the preset, which brings it back after AF-ON; (2) hold the shutter until the drive has ended (decided against, §42); (3) a button function for P-MF (manual p. 69:
+press to switch, again to go back).
+
+## 42. Can the shutter fire while P-MF moves the lens? (2026-12-20; D unless tagged): yes, just; left as it is
+
+- **P-MF has no wait.** `release_ready_start` (`0x60471ff2`) with the lock byte at 1 takes the branch at `0x604723c2`: no AF, nothing that asks whether a lens move is under way. `premf_busy` is only read by `premf_tick`.
+- **MF has a step there that P-MF skips.** `0x6047bd10` ("manual:", 256 / 257) does nothing unless the mode byte (+6) is MF or +7 is 1. P-MF's mode byte is S-AF.
+- **One lens command that could hold it back isn't certain to run.** `0x6047d171` ("limit:") reaches `0x6016b177`, which sends lens command 8 through `0x6016a57a`, only when `0x6182dbce` is not 0. Who sets that in P-MF wasn't traced.
+- **The queue:** lens commands run one at a time (§36), so an aperture command behind our drive would wait for it. Where a still shot sends its aperture command, and whether it sends one at all with the aperture wide open, wasn't found.
+- **Also open:** the drive is sent by the first live-view message after the lever moves (about 0.15 s apart), so a press before that finds nothing to wait for.
+- om-emu can't show it: its focus task never runs.
+
+**Camera test** (Panasonic 20 mm, wide open, fast shutter speed, distant subject): P-MF in both lever positions, 0.5 m and infinity. Flick to infinity and press fully at once, five times; then the same with a 2 s wait.
+Quick shots soft and waited ones sharp = it fires during the move.
+
+**Result (X, the user, L6w; lens not stated):** very hard to time, but it looks just possible to flick the lever and fire before the lens has reached its final focus.
+
+**Decision (the user): leave it.** The shutter stays immediate, which suits a mode made for quick shots. No wait is added, unlike the OM-1.
+
+**If it is ever wanted:** in `premf_lock`, which the focus task runs before every half-press, wait while a drive is pending or unanswered, with a time limit, as the OM-1 does at LOCK_START (§41).

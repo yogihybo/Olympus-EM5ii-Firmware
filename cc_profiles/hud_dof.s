@@ -84,13 +84,29 @@ hud_hook:
 	beq	.Lhook_done
 	movhu	(0x615f7be0),d1
 	cmp	PANEL10_ID,d1
+	.ifdef	EXT_BLOCK
+	beq	2f
+	cmp	240,d1                       /* the Preset MF screen, once its bar is built (PMF_FL bit 4): on every */
+	bne	.Lhook_done                  /* message, so the focus mark follows the lens there too (notes/45 §39) */
+	btst	16,(PMF_FL)
+	beq	.Lhook_done
+	add	-8,sp
+	mov	d0,(4,sp)
+	btst	32,(PMF_FL)                  /* the target too, after a half-press and until the dial turns */
+	beq	3f
+	call	premf_take,[],0
+	mov	(BSS_PACK_PTR),a1
+3:	bra	4f
+2:
+	.else
 	bne	.Lhook_done
+	.endif
 	mov	(HUD_OFF+S_EVT,a1),d1
 	cmp	EVT_LV_TICK,d1
 	bne	.Lhook_done
 	add	-8,sp
 	mov	d0,(4,sp)
-	mov	a1,a0
+4:	mov	a1,a0
 	call	hud_update,[],0
 	mov	(4,sp),d0
 	add	8,sp
@@ -117,6 +133,11 @@ hud_update:
 	mov	d0,(S_MAGIC,a2)
 1:	mov	1,d0
 	mov	d0,(S_DBG0,a2)
+	.ifdef	EXT_BLOCK
+	movhu	(0x615f7be0),d0              /* the Preset MF screen: premf_build made the widgets */
+	cmp	240,d0
+	beq	.Lwidgets_ok
+	.endif
 
 	call	GetGScreen,[],0              /* Panel 10 = GScreen + 412 */
 	cmp	0,a0
@@ -312,6 +333,11 @@ hud_update:
 	bra	.Lret
 
 .Lno_dist:
+	.ifdef	EXT_BLOCK
+	movhu	(0x615f7be0),d0              /* the Preset MF screen keeps its bar */
+	cmp	240,d0
+	beq	.Lret
+	.endif
 	mov	(S_VIS,a2),d0
 	cmp	0,d0
 	beq	.Lret

@@ -471,6 +471,10 @@ live-view frames and OSD planes; and a file writer that runs from the HLS task (
 
 ## Suggested order
 
+0. **Wanted (the user, 2026-12-20): unlock focus stacking.** The lens check is `0x602eb0ce` (`Take_Check_Focus_Stacking`) -> `0x60413a8e`, which compares the
+   lens's identity with the list at `0x605e3c30`. ExifTool's names: 60mm F2.8 Macro (12), 12-40 F2.8 (19), 40-150 F2.8 (20), 7-14 F2.8 (23), 300 F4 (24), 8mm F1.8
+   (25), 12-100 F4 (26), 30mm F3.5 Macro (27). The user has none of these (Panasonic 14-42), so unlocking means getting
+   past this check, and a lens outside the list may not step as the code expects.
 1. **Focus stacking, zero-flash probe** over Wi-Fi (`mcon focus stacking 1`, plus the lens flag if needed), then shoot
    Focus BKT and see whether a composite JPEG is saved. Read the `mcon` handler first to confirm what each argument sets.
 2. **Recording limit:** a 4-byte ladder step (emulator check, RAM test, then flash, as for every step). Camera test: record past 29 minutes.

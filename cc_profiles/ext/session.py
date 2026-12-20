@@ -29,7 +29,7 @@ def cmd(s, c):
 
 def main():
     cmds = (OUT / "ram/commands.txt").read_text().split("\n")[:-1]
-    assert len(cmds) == 23
+    assert len(cmds) == 24
     go = OUT / "go"
     go.unlink(missing_ok=True)
     end = time.time() + 60

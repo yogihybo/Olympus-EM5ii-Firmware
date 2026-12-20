@@ -160,7 +160,7 @@ What the firmware says (E118, D):
   focus distance is the u32 mm at `0xa1c0064c` (notes/29: `0xffffffff` = infinity). One 512-byte dump from `a1c00600`
   holds the pointer (+0x08) and the distance (+0x4c).
 
-Setup (the user): dev card in; an electronic lens (the 12-40 with its clutch **forward**, not pulled back); AF mode
+Setup (the user): dev card in; an electronic lens (if it has a clutch ring, **forward**, not pulled back); AF mode
 MF; focus set near by hand (so a move to 3 m or infinity shows); Wi-Fi on for U_SHELL. Don't touch the ring during
 the run. Each command waits for the shell (`--wait`, 4 s by default), which also gives the lens time to move.
 
@@ -172,7 +172,7 @@ Seven commands, each 30 characters or less, one connection; nothing is written o
 (F0..F3, to be deleted by the user later). Read back: each file's u32 at +0x08 (`a1c00640`) and +0x4c (the distance,
 mm). Watch also: whether the lens visibly moves and where the focus scale / a half-press distance bar ends up.
 
-**Result (X, 2026-12-18, the 12-40, two runs: F0..F3, and G0..G3 after a power cycle; logs and dumps in the
+**Result (X, 2026-12-18, lens not recorded (an earlier version said 12-40, which the user doesn't have), two runs: F0..F3, and G0..G3 after a power cycle; logs and dumps in the
 gitignored `build/premf-step1*`).** The lens moved to each target (seen by the user). The record pointer read
 `a1c00640` in every dump.
 
@@ -929,7 +929,7 @@ main (`build/L6n-ph2/main.decoded.bin`): only these bytes differ.
 - no fault.
 
 **The batch** (the user runs it; dev card in D: with PA..PF at the root, U_SHELL enabled):
-1. L6n as flashed, the 12-40 with its clutch **forward**, AF mode **MF**, Wi-Fi on. Open the Menu (as notes/22).
+1. L6n as flashed, an electronic lens (a clutch ring, if any, **forward**), AF mode **MF**, Wi-Fi on. Open the Menu (as notes/22).
 2. One connection:
    ```
    python cc_profiles/ushell.py "file memload PA a03f9000 5120" "file memload PB a0df5200 512" "file memload PC a0df5c00 512" "file memload PD a0f39a00 512" "file memload PE a0d94e00 512" "file memload PF a0bb4200 512"
@@ -955,7 +955,7 @@ the real entry):
 If the marker never shows or a half-press on the screen does nothing, the I-cache is the first suspect (step 3 again).
 A power cycle removes everything. The dev card's PA..PF are left for the user to delete.
 
-**Result (X, 2026-12-18, the camera, L6n flashed, the 12-40): PASS.** The six memloads all read `status = 0x0000`
+**Result (X, 2026-12-18, the camera, L6n flashed; lens not recorded): PASS.** The six memloads all read `status = 0x0000`
 (PA needed one retry, as RM did in RAM test 2; log `build/premf-ram/ushell-run1.log`, gitignored). The user
 reported that every check worked: the screen, the dial, the half-press taking the lens's distance, **OK driving
 the lens to the target** (and to infinity), MENU leaving without a drive, and the camera as before afterwards.
@@ -1150,7 +1150,7 @@ falls to 0 when PreMF, the lens or the still AF mode goes, and on every exit fro
 | no request free | armed stays 0 and the next message tries again |
 
 No drive with no electronic lens, in another AF mode, in movie, in menus, playback or the AF bar. The clutch is not
-checked: with the 12-40's clutch back the lens is in its own MF and a request should do nothing (to see).
+checked: with a clutch ring pulled back the lens is in its own MF and a request should do nothing (to see).
 
 **Timing.** The check runs per message, and om-emu shows no timer messages in idle live view (a diagnostic build
 logged only inputs, e.g. `0xf001` for Fn3), so after power-on or a lens attach the drive may wait for the first
@@ -1422,7 +1422,7 @@ AF-ON did nothing in S-AF. **Not reproduced; the cause is not known.** What the 
   is set in every "not ready" result. From the lens record's flag word (`0xa1c00644`), used when bit 15 (ready) is clear:
   bit 20 collapsed by hand (35), 21 by motor (37), 22 stepped out (41), 23 actuator trouble (49), none (33). No
   connection or no lens power (`0x6182dcd6` = 0): 33. The names are those of the debug command `lens trouble set`. X: each
-  value checked; the camera's dumps of §7 (12-40) read `0xa000` / `0xa020`, ready. No collapsed lens has been read yet.
+  value checked; the camera's dumps of §7 (lens not recorded) read `0xa000` / `0xa020`, ready. No collapsed lens has been read yet.
 
 **The safeguards** (`premf_tick`, `premf_drive`, `premf_done`; two bytes in the block, `premf_lost` and `premf_busy`):
 1. No drive while one is unanswered, so a silent lens holds three slots at most. The cost: if a request is ever lost, P-MF
@@ -1440,13 +1440,242 @@ no focus ring and collapses by hand. Panasonic's firmware notes say the body can
 - **Lens commands run one at a time.** The one in hand is at `0x6182da54`; the rest wait in a ring of 16 (count `0x6182da10`; full = error
   `0x6504`). The completion (`0x6016011a`) starts the next (`0x60164c34`). So a single command that never completes holds up every later one,
   AF included, in any AF mode: the reported symptoms. **The safeguards above don't prevent that**, they only stop a second one.
-  Open: whether a command has a time limit.
+  A command does have a time limit: see "Time limits" below.
 - **A lens that isn't ready:** the gate `0x60164b48` tests the record's bit 15 and answers most commands with error `0x650a` instead of
-  sending them; a few command classes (by the message's byte +18) pass. Which class DST_ABS is in was not read. If refused, 1.1.1 took the drive as
+  sending them; a few command classes (by the message's byte +18) pass. DST_ABS is not one of them (message +18 = `0xb0` / `0xb1`, +19 = `0xa3`), so it is
+  refused: a lens whose bit 15 is clear never gets it. 1.1.1 took the refused drive as
   done and didn't repeat it when the lens was extended; L6s waits and drives then.
 - **Suspect now:** the lens's handling of DST_ABS itself. First question for the reporter: did the 12-32 ever move to the preset?
+
+**A second review of the causes, checked in the code** (2026-12-20; D unless marked; nothing here was seen on a 12-32):
+
+- **Who sends DST_ABS in stock:** of the callers of `0x6016a696` (two in U_SHELL's `lens focus`, and `0x6016a57a`), only the shell and the test
+  command handler `0x60ae43ec` pass command 3. `0x6016b177` passes command 8, not 3. Autofocus has its own senders. (Corrected below: PLS_ABS, 2, `0x6044f005`, is only sent by the
+  test routine `0x604208f0`; normal AF moves the lens with `0x60` action 3.) So normal shooting doesn't show whether a lens handles DST_ABS.
+  PLS_ABS takes the same path (`0x60161400` against `0x6016140b`): same class byte, `0xa2` in place of `0xa3`.
+- **Autofocus waits without a limit.** Its senders wait through `0x604562c8` with -1: 10,000 (ms, by its use) first, then an error is logged
+  (`0x604562f6`), then a wait with no limit. AF behind a held-up command waits until that one ends (see "Time limits" below). Why the SCP
+  and playback would be slow was not traced.
+- **Retries:** a failed command is sent again, up to 2 times (`0x6016047a`, count `0x6182da04`), then answered with its error. A lens that says
+  nothing counts as a failure once its time is up ("Time limits" below).
+- **Distance below the lens's nearest focus:** neither `0x6016a696` nor `premf_drive` limits it. The dial goes down to 0.25 m. Can be tried
+  with any lens whose nearest focus is further than that (Olympus 45 mm: 0.5 m).
+- **Panasonic commands:** live-view status is asked with `0x54` in place of `0x51` / `0x45` (`0x60147dc9`) when `0x601526cb` is true: a test of
+  the lens record (`0x601529b0`) and bit 1 of record + 8468 (from `l_func_flag_pana`). No link to DST_ABS found. Whether the 14-42 sets that bit was not read.
+- **Bytes not set in the message:** ruled out on the path read. For commands 2, 3 and 4 the builder (`0x601611d1`) reads only +16 and +18, both set.
+
+**The reporter's results** (issue 4, 2026-12-20T05:12Z; lens firmware 1.2): in P-MF the 12-32 never moves to the saved distance, on 1.1.1 and on
+1.1.2-alpha.1, extended before or after power-on; the alpha is still slow; S-AF in both lever positions after a restart is fine, AF-ON too. Fits
+DST_ABS not being answered by this lens (not seen directly). One command is enough, so L6s's safeguards don't help.
+
+**Telling the lens apart** (D; no camera has been read for it): the lens record (`0xa1c00640`) holds the lens's identity at +572:
+
+| Record | Content |
+|---|---|
+| +576 (`0xa1c00880`) | maker: 0 Olympus, 1, 2 and 3 others (`0x60152980`, `0x60152998`, `0x601529b0` = 2 or 3) |
+| +577 | 0 in all three tests |
+| +578 | model, read as two decimal digits (`0x601536d9`) |
+| +579 | high half of the model word (`0x60153590`) |
+| +582 | name, up to 32 characters |
+
+ExifTool's lens list gives the 12-32 as `2 20 10` (maker, model, last byte; the 14-42 is `2 07 10`, its version II `2 18 10`). If the record has the
+same bytes, the 12-32 is the word `0x10200002` at `0xa1c00880`: one load and one compare, about 14 B, and the block has 4 B left. No
+general "takes DST_ABS" flag was found among the fields the shell names.
+
+**MF and a lens without a ring** (D; not run): P-MF is MF plus a flag (raw 290 = 1), so anything MF does to the 12-32 happens in P-MF too.
+
+- With live view's lens polling active (`0x60174071`), `0x6016a8e9` sends command `0x60` with focus action 6 (`LENS_FCS_ACT_MODE_MF`): the lens is to
+  act on its own ring. Off is action 255 (stop). Without the polling, `0x6016aa54` sends a plain mode message (type 1).
+- No test for a ring was found on this path.
+- Once the command is answered, `0x6016abdb` looks at bit 7 of the lens flags (set = in MF). If it isn't as asked, an error is logged (`0x6016ac42`)
+  and the camera goes on. So a lens that answers but ignores MF does no harm; one that never answers would hold the queue until the time limit.
+- **Plain MF has not been tried on the 12-32.** If that is slow too, DST_ABS isn't the (only) cause and leaving out the drive won't cure it.
+- Stock can step the focus from the body: `api_rec_Exec_Lens_Mf_Drive` (`0x602e8e3b`: direction, amount), called from `0x608515e9` (who uses it, not traced).
+- The `0x60` command also has a distance action (5, `LENS_FCS_ACT_MODE_DST`): another way to ask for a distance, not tried.
+
+**Time limits** (D; the unit is taken to be ms). The send `0x6016fca2` starts a timer (`0x6008a1f2`) by the message's class byte (+18); when it runs out,
+`0x6016ffb7` fails the command with `0x6c20` and works the lens lines (`0x6016bdc9`):
+
+| Class | Limit |
+|---|---|
+| `0xb0`, `0xb1`, `0xb2`, `0x70` (DST_ABS is `0xb0` / `0xb1`) | 3,500 |
+| `0xf0`, `0x90` | 31,000 |
+| others (the `0x60` MF action is here) | 1,500 |
+
+A failed focus command is sent again up to 2 times (`0x60161d1e`), unless it was refused with `0x650a`. So one DST_ABS the lens never answers holds the queue
+for about 3 x 3.5 = 10.5 s; an unanswered MF action about 4.5 s. Both then end: neither blocks for good. That is the size of the reported
+"5+ seconds". For the lag to go on, something must send again. Possible, not shown: the failure makes the lens look lost, then ready, and P-MF drives
+again. 1.1.1 has no limit to that; the alpha stops after 8. **Test:** on the alpha, does the lag end after a few minutes in P-MF?
+
+**Is the missing ring known to the camera?** No check for one was found in the lens code or in the fields the shell names. The nearest is `0xa1c0037a`,
+set from bit 28 of the lens's state flags (`0x6014d554`; protocol 0x110a or later): taken to be a focus ring pulled back to MF (I; `mfcd` "MF clutch disable" belongs
+to it). Only lenses with such a ring have that state, so it doesn't separate the 12-32 from the 14-42.
+
+**Lens lists and what a lens reports** (D):
+
+- The table at `0x601a369e`, by Panasonic model 0 to 25 (12-32 = model 20): a value per model, used when the lens gives none (I: current draw, from
+  the name of the record's field). `0x6015133f` knows Panasonic models up to 20. `0x601685ef` treats Panasonic 1 to 4 apart at lens firmware 1.0. None concerns focus distance.
+- `0x601685ef` compares the identity as `0x00021001`: maker 2, mount `0x10`, model 1. So the record has the same bytes as ExifTool's list, and 12-32 = `2 20 10`.
+- The lens's function word is at record + 572 (`0xa1c0087c`). Focus code tests bits 1, 4, 18, 19, 24 and 27. No test was found before DST_ABS, and no bit named for it.
+
+**How the OM-1 drives PreMF: by motor position, not DST_ABS** (D, E143 1.9, main block at `0x60021020`; `fcs_limit_preset_mf_drive_exec`, `0x60993a2d`, called from
+"PreMF Drive" `0x609d0eb3`). It reads the saved distance (9999 = infinity) and the lens record, for the current zoom step:
+
+- infinity: the lens's infinity position (record + 8288 + 36 x zoom step);
+- at or below the nearest focus (`dst_min` / 100): infinity position + `ld_max_min`, so it stops at the nearest focus;
+- between: infinity position + `ld_max_min` x `dst_min` / distance (both in mm; the code works in m, or feet), so linear in 1 / distance;
+- it moves only if the lens is further off than a tolerance, through the AF module's own lens move (`0xa33d8b60`, kind 2). The command that ends up on the wire was
+  not traced.
+- `0x60993613` first checks that the lens's position data make sense. A newer kind of lens (`0x6098e829`) takes a second path.
+
+So Olympus doesn't rely on DST_ABS for this, which fits a lens that ignores it. E118's record has `ld_max_min` and `dst_min` per zoom step too (record + 640 + 16 x step, at +12 and +14;
+`0x60157453`). Traced next.
+
+**The same on E118** (D unless marked). Record = `0xa1c00640`, n = zoom step, the byte at record + 8:
+
+| Value | Where |
+|---|---|
+| infinity position (s16) | record + 7312 + 36 n, if the byte at record + 34138 is not 0 (else 0) |
+| focus range `ld_max_min` | record + 652 + 16 n |
+| nearest focus `dst_min`, mm | record + 654 + 16 n |
+| position now (s16) | record + 38 |
+
+`0x60165c8c` builds the two ends from them: infinity, and nearest = infinity + `ld_max_min`. So
+**position = infinity + `ld_max_min` x `dst_min` / distance**, and the nearest end at or below `dst_min`.
+
+Check against step 1's dumps (lens not recorded; X): infinity `0x0656`. Steps from it x distance (m): 0.700 m 3072 -> 2150; 3.000 m 694 -> 2082; 15.065 m 135 -> 2034. Constant within about
+3% of the middle, so linear in 1 / distance holds. `ld_max_min`, `dst_min` and the infinity entry themselves haven't been read from a camera yet.
+
+**The move.** Normal AF (`0x6044e7ce` -> `0x60452680`, micro four thirds lenses) sends command `0x60` with action 3 (`LENS_FCS_ACT_MODE_ABS`) and the position. The 148-B message, zeroed first:
++0 owner, +4 callback, +12 = 3, +14 = 0, +16 = `0x60`, +24 = 3, +25 = 254 (aperture: keep), +26 = record + 7274 (u16; I: speed), +31 = 4 in one case, +40 = position, +42 = a byte from the AF
+state (its +10; open). It is posted with `0x6014e751`, not `0x6014b295`. The AF task then waits; P-MF would use the callback, as now. The 12-32 autofocuses in S-AF, so it takes this
+command (I: not seen on one).
+
+**Open:** +42; whether posting this from the GUI task can meet AF's own use of `0x60`; zoom (n changes, so the position has to be sent again, which DST_ABS lenses do by themselves).
+Room: a second memory block, 4 B are left.
+
+**First test, no flash** (dev card; the Panasonic 14-42 only; plain MF, not P-MF; one connection). Reads, plus three focus moves with the shell's own command:
+`file memdump K0 a1c00600 1536`, `file memdump K1 a1c022c0 1280`, `file memdump K2 a1c08b00 256`, `lens focus 3 3e8`, `file memdump K3 a1c00600 512`,
+`lens focus 3 bb8`, `file memdump K4 a1c00600 512`, `lens focus 3 ffffffff`, `file memdump K5 a1c00600 512`.
+K0 and K1 hold the tables for every zoom step; K3 to K5 give the position at 1 m, 3 m and infinity to check the formula against. K0 also holds the lens's identity.
+
+**Result (X, 2026-12-20, the camera, L6s, Panasonic 14-42, plain MF, zoom step 0 = 14 mm; dumps as `QL0`..`QL5`, copies in the gitignored `build/lens1442`): the static
+formula above is wrong for this lens; the lens's live position table is right.**
+
+- Identity at record + 576: `02 00 07 10`, mount `0x10`, name `LUMIX G VARIO 14-42/F3.5-5.6`: the ID reading is confirmed. 32 zoom steps.
+- `lens focus 3` at 1 m, 3 m, infinity: position 1261, 1065, 974.
+- Step 0 in the static tables: infinity 968, `ld_max_min` 2631, `dst_min` 300. Infinity + `ld_max_min` x `dst_min` / distance gives 1757 at 1 m: 496 too far.
+- The OM-1 has two paths (its check `0x6098e829`). The static one is for the lenses that fail that check; those that pass use positions in the live record
+  (infinity and nearest, OM-1 record + 24 and + 34). E118's are 2 lower: record + 22 to + 32, six u16.
+- The 14-42's table: 974, 1161, 1366, 1593, 1844, 2124 (then 2877 at + 34, I: the end of travel). **It is infinity, then five positions evenly spaced in 1 / distance, the
+  last at `dst_min`** (I, from the fit). Straight lines between the entries, x = 5 x `dst_min` / distance:
+
+| Lens | Distance | Real steps from infinity | Table | OM-1's single straight line |
+|---|---|---|---|---|
+| 14-42 | 1 m | 287 | 290 (+0.9%) | 345 (+20%) |
+| 14-42 | 3 m | 91 | 94 (+2.7%) | 115 (+26%) |
+| step 1's lens (`dst_min` 200 assumed) | 0.7 m | 3072 | 3121 (+1.6%) | 3732 (+21%) |
+| same | 3 m | 694 | 708 (+2.1%) | 871 (+25%) |
+| same | 15.07 m | 135 | 141 (+4.5%) | 173 (+28%) |
+
+So a drive by position should use all six entries, not only the two ends as the OM-1 does; it then lands slightly nearer than asked (3 m -> about 2.9 m).
+
+**Still open:** the table at other zoom positions (it should follow the zoom); whether action 3 lands on these positions; whether the 12-32 fills the table in.
 
 ### Rolling back to 1.0 and forward again (2026-12-20; camera, the user)
 
 L6s -> L6n (1.0, update `8920666cdbf98f5e...`) -> L6s: PASS both ways. The saved distances were still there afterwards: L6n leaves property `0xe22`
 elements 3 and 4 alone. Not tried: rolling back with P-MF still chosen.
+
+## 37. L6t: the lens moved by position (flashed 2026-12-20)
+
+**Camera (the user, Panasonic 14-42): flashed, P-MF works.** The details (distances, zoom speed, AF-ON) weren't reported one by one. One fault, older than L6t: §38.
+
+**What changes.** In P-MF the lens is sent to a focus motor position from its own table (above), with the command autofocus uses, not to a distance with DST_ABS. All
+native lenses take this path, so the 14-42 tests the code a 12-32 would run. Without a usable table (no nearest focus, not rising, or a lens for which the stock
+check `0x6014d6a3` fails) DST_ABS is sent as before.
+
+- `premf_target`: units of 5 mm -> position, by straight lines between the six entries; at or inside the nearest focus, the last one.
+- `premf_go`: the 148-B message of `0x60452680` (command `0x60`, action 3, aperture 254 = keep, exposure delay `0xffff` as the stock MF sender `0x6016a8e9` has it), posted
+  with `0x6014e751`, which locks for itself (the MF sender uses it from outside the AF task too). +42, open before, is the hysteresis direction (0 = near to far; help text of `lens ctrl`).
+  If it answers non-zero (lens power off) no callback comes, so the message is freed there.
+- `premf_tick` works the position out on every GUI message and drives again when it is more than 3 steps from the last one sent. That covers the zoom, which the lens handled by itself with DST_ABS.
+  L6s's safeguards stay: one at a time, none to a lens that isn't ready, none after eight drop-outs.
+
+**The second heap block.** `ext_init` allocates 4,144 B for the two largest tables (the setting bar, the menu index); without it the block declines and the camera stays
+stock. 10,270 B stored, 3,824 B left of 16,384 (was 4).
+
+**Tests (X).** `premf/postest.mjs` 29 of 29 (the 14-42's real table), `lensdroptest` 17/17, `levertest` 21/21, `touchtest`, `touchshoottest`, `verify_flash_ext.mjs` 35/35, all of `preflash.py`.
+Update `b4db369b483a0a4f...`. Only the block differs from L6s.
+
+**Only the camera can show:** that action 3 lands where the table says; that the table follows the zoom, and how fast; that nothing else (AF-ON, half-press on the Preset MF screen) is disturbed.
+A RAM test isn't practical on a camera with L6s flashed: its block is already loaded and its tables are in use before the shell can connect. `lens ctrl`, which can send action 3, needs 34
+characters, over the shell's 30.
+
+## 38. L6u: the Preset MF screen takes infinity (flashed 2026-12-20)
+
+**Report (the user, L6t):** a half-press on the Preset MF screen, pointed into the distance, didn't register infinity.
+
+**Cause (D).** `premf_take` kept the old target when the lens's distance read `0xffffffff`, as "unknown". That rule came from before §25, when no AF ran on this screen. But
+the value is infinity (step 1's dumps; `QL5`: position 974, the table's infinity), and AF on a distant subject leaves it. The same in 1.1 to 1.1.2-alpha.1.
+
+**Fix.** `0xffffffff` is taken as infinity. So is 82 m and over, which the lever-down side already saved as infinity. 0, no distance, still keeps the target.
+
+If AF stops a little short, the lens reports a real distance and that is what is taken: at 14 mm on the 14-42, 10 m is only about 28 steps from infinity (the table).
+
+**Tests (X).** `premf/taketest.mjs` 10/10, `levertest`, `postest`, `preflash.py`. Update `2c3564717ec0631b...`; only the block differs from L6t.
+
+## 39. The lens ends up off the saved distance (open, 2026-12-20)
+
+**Report (the user, L6u, Panasonic 14-42):** the distance looks right on the Preset MF screen (the yellow marker); back in live view the bar's mark is 1/4 to 1/3 of the scale away, "several
+meters". The zoom position wasn't given.
+
+**Ruled out (X, om-emu, `build/bar/cmp.mjs`):** the drawing. 8 m gives bar x 269 on both screens, with the numbers in the same places. So the lens reports another distance than the saved one.
+
+**Known (D).** `0x60154219` stores the lens's status: position, zoom step and distance (u16 x 5 mm, the lens's own number), and the table at + 20..+ 34 when the request asked for it (flag 2).
+The request built at `0x60162e81` (commands 50 / 52) always does; `0x60151814` takes a short status without the table. At 14 mm the table fits within 3% (§35), and 10 m is only
+about 28 steps from infinity there, so a miss of a few tens of steps is meters. Infinity itself goes from 968 at 14 mm to 225 at 42 mm.
+
+**Open:** whether action 3 lands short, whether the table is wrong away from 14 mm, or whether it is out of date when P-MF reads it.
+
+**Camera reading (no flash, dev card, L6u).** P-MF at 5 m (the dial: infinity, then 10 clicks nearer), at the zoom that shows the fault; then one batch:
+`file memdump QM0 a1c00600 512` (where P-MF left the lens), `lens focus 3 1388`, `file memdump QM1 a1c00600 512` (the lens's own 5 m), `lens focus 3 3e8`, `file memdump QM2 a1c00600 512`,
+`lens focus 3 ffffffff`, `file memdump QM3 a1c00600 512`.
+
+**A likely cause (the user, later the same day): "the yellow didn't follow when the white box moved from the af".** `premf_take` read the lens's distance once, at the release of the half-press. If the
+lens reports its new distance after that (I), the old one is kept and saved, and P-MF drives the lens back to it. The reading above is only needed if L6v doesn't settle it.
+
+**L6v (flashed 2026-12-20; its camera result is in §40).** On the Preset MF screen the white focus mark now follows the lens (it stayed where the lens was when the screen opened), and after a half-press so does the yellow
+target, until the next half-press or a dial turn. `hud_hook` does both on every GUI message with panel 240 up (PMF_FL bit 4 = the bar is built, bit 5 = the target follows).
+It needs messages: the live-view tick (`0xf001`, 6.6 Hz) was only seen with panel 10 up, so whether it also comes on this screen is for the camera to show. Without it the marks move at the next
+button; OK reads the lens first, so what is saved is right either way.
+
+**Tests (X).** `premf/followtest.mjs` 6/6 (a distance reported late; OK right after; a dialled distance stays), `postest`, `taketest`, `lensdroptest`, `levertest`, `touchtest`, `touchshoottest`, all of `preflash.py`.
+Block 10,392 B stored, 3,696 B left. Update `e9fc2a8028d51623...`; only the block differs from L6u. om-emu must be restarted after a build: it starts from `emu.bin`.
+
+**Camera check:** (1) a half-press on something near, then far: white and yellow move together on the screen; (2) OK: the white box in live view settles where yellow was; (3) the dial to 5 m, OK: the same;
+(4) zoom: it returns. If (3) is off, the fault is the landing position: take the reading above.
+
+## 40. L6w: the distance command again, positions only where it isn't answered (flashed 2026-12-20)
+
+**Camera (the user, L6w, the Panasonic 20 mm): the distance on the Preset MF screen and in live view "match every time".** So the 20 mm doesn't report in coarse steps: the positions from its table
+were off. The 14-42: "seems to be working" (zoom and AF-ON not reported one by one).
+
+**Camera (the user, L6v, the Panasonic 20 mm; read off the bar):** infinity set: infinity. 10 m set: 4.75 m. 0.5 m set: 0.47 m. A near distance, OK, then infinity, OK: the lens goes to infinity. So
+moves do reach the lens, and the position is off, or the number it reports is.
+
+**What it says.** In 1 / distance the two misses are alike: + 0.11 and + 0.13 per m, always too near. So it isn't the bar's scale. Not settled which of these it is: the lens's table isn't what it is on the
+14-42 (the 20 mm's hasn't been read), the hysteresis direction (+42; P-MF always sends 0, near to far), or coarse steps in the distance the lens reports. The OM-1 always goes by position, with one
+straight line between infinity and the nearest end, so it would be no nearer on the 14-42 (§35: + 20 % to + 26 % of the travel).
+
+**Change.** DST_ABS is the default again, as up to L6s: the lens finds the position, holds it over the zoom, and reported exactly 1 m and 3 m for them on the 14-42. By position go only
+- the Panasonic 12-32, by its identity (`02 00 20 10`; model `0x14` too, as the notes read the number both ways), and
+- a lens whose DST_ABS ends in the time-out `0x6c20`: at the next message, for as long as it stays on (`premf_by`, cleared when no lens is there).
+
+**Also:** `premf_go` now asks `0x60174071` (live view polls the lens) before it posts, as the stock MF sender `0x6016a8e9` does. Without the polling nothing works the queue `0x6182d324` (D, I), so the
+request would never be answered and every later one would wait for it. Not sent then; the next message tries again.
+
+**Tests (X).** `postest` (by distance, refused, never answered, lens changed, not polled, then as before with the 12-32's identity), `followtest`, `taketest`, `lensdroptest`, `levertest`, `touchtest`,
+`touchshoottest`, all of `preflash.py`. Block 10,516 B stored, 3,568 B left. Update `6504213db2dba30a...`; only the block differs from L6v.
+
+**Open:** whether the position path lands right on a 12-32. None of the user's lenses takes it now, so only its owner can tell. The 20 mm's table (QM0, §39) would help if it doesn't.

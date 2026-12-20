@@ -24,7 +24,7 @@
 	.global	premf_enter
 premf_enter:
 	add	-12,sp
-	bclr	4,(PMF_FL)			/* PMF_FL: premf_af.s. Bit 2 = the side this screen sets, the AF mode in use */
+	bclr	52,(PMF_FL)			/* (4, and 16 + 32: bar built, target follows the lens) PMF_FL: premf_af.s. Bit 2 = the side this screen sets, the AF mode in use */
 	call	premf_on,[],4
 	cmp	2,d0
 	bne	1f
@@ -75,7 +75,7 @@ premf_side:
 premf_exit:
 	add	-12,sp
 	call	AF_END,[d2,d3,a2],40		/* auto release off again; live view turns it on itself */
-	bclr	9,(PMF_FL)			/* re-arm the live-view drive (premf_tick): OK's new distance, or the saved one
+	bclr	57,(PMF_FL)			/* (9 + 16 + 32) re-arm the live-view drive (premf_tick): OK's new distance, or the saved one
 					   after MENU (a half-press here may have moved the lens) */
 	btst	2,(PMF_FL)
 	beq	1f
@@ -199,6 +199,7 @@ premf_build:
 	call	SET_VIS_ALL,[],0
 	mov	1,d0
 	mov	d0,(S_VIS,a2)
+	bset	16,(PMF_FL)			/* hud_hook keeps it up to date from here on */
 99:	ret	[d2,d3,a2,a3],28
 
 /* premf_xt(a2 = state): S_PMF_XT := pos_of(target in mm), infinity for 0xffff. Clobbers d0, d1, a0 */
@@ -284,7 +285,8 @@ premf_dial:
 	beq	2f
 	add	-2,a0
 	bra	4b
-2:	movhu	d0,(S_PMF_TGT,a2)
+2:	bclr	32,(PMF_FL)			/* the dial's target stays */
+	movhu	d0,(S_PMF_TGT,a2)
 	call	premf_xt,[],0
 	call	RENDER,[],0
 	mov	a0,a1
@@ -311,8 +313,13 @@ premf_hook:
 	cmp	PANEL,d1
 	bne	8f
 	mov	(a3),d1
-	cmp	0x9001,d1
+	cmp	0x9000,d1			/* a press: the target waits for its release */
+	bne	1f
+	bclr	32,(PMF_FL)
+	bra	8f
+1:	cmp	0x9001,d1
 	bne	8f
+	bset	32,(PMF_FL)			/* from here the target follows the lens: AF may settle after the release */
 	add	-8,sp
 	call	premf_take,[],0
 	add	8,sp
@@ -320,6 +327,7 @@ premf_hook:
 
 /* premf_take: target := the lens's focus distance (record +12, mm; -1 = infinity) in 5 mm units, then the marker
    and the bar redrawn. Nothing without an electronic lens (LensInfoGet(0) = 0) or a distance. */
+	.global	premf_take
 premf_take:
 	movm	[d2,d3,a2,a3],(sp)
 	add	-4,sp
@@ -340,17 +348,20 @@ premf_take:
 	mov	(12,a0),d0
 	cmp	0,d0
 	beq	9f
-	cmp	-1,d0				/* unknown (the camera reads -1 before AF, notes/29): keep the target */
-	beq	9f
+	cmp	-1,d0				/* infinity, as AF on a distant subject leaves it (notes/45 §38) */
+	beq	1f
 	add	2,d0				/* mm -> 5 mm units, rounded */
 	clr	d1
 	mov	d1,mdr
 	mov	5,d1
 	divu	d1,d0
-	cmp	0xfffe,d0			/* 327 m and over: the last value below infinity */
-	bls	2f
-	mov	0xfffe,d0
-2:	movhu	d0,(S_PMF_TGT,a2)
+	cmp	0x3fff,d0			/* 82 m and over: infinity too, as premf_save has it for the lever-down side */
+	bcs	2f
+1:	mov	0xffff,d0
+2:	movhu	(S_PMF_TGT,a2),d1
+	cmp	d0,d1				/* the same: nothing to draw */
+	beq	9f
+	movhu	d0,(S_PMF_TGT,a2)
 	call	premf_xt,[],0
 	call	RENDER,[],0
 	mov	a0,a1

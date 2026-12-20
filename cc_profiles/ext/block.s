@@ -5,10 +5,12 @@
  * (premf/*.s). The image holds only guarded stubs (stubs.s), which jump to the entry table here once the loader has
  * published the block, and the loader. Everything written at run time is in .work, the part of the 16 KiB heap
  * block after the blob, and only through the cached alias. No stock data is stored in the blob: tables that extend a
- * stock one are built from it at load.
+ * stock one are built from it at load. The two largest (w_bar, w_p4_idx) are in a second heap block, big_ptr, the same way.
  */
 	.am33_2
 	.equ	DELTA_UC,	0x40000000
+	.equ	B_P4_IDX,	2704			/* in the second block */
+	.equ	BIG_SIZE,	2704 + 1440
 
 	.section .header, "ax"
 	.ascii	"E11X"
@@ -82,6 +84,16 @@ ext_init:
 	add	-1,d1
 	bne	1b
 
+	mov	BIG_SIZE,d0			/* the second block: none = declined, the camera stays stock */
+	call	SCHEAP_PHYALLOC,[],4
+	cmp	0,a0
+	bne	1f
+	mov	1,d0
+	ret	[d2,d3,a2,a3],20
+1:	add	-DELTA_UC,a0
+	mov	a0,(big_ptr)
+	mov	a0,a3				/* a3 = it, throughout */
+
 	/* GUI parents (19 of them): 2 (SS_REC) and 4 (the menus over live view) are ours */
 	COPY	w_mach, 0x60f39ab4, 76
 	PUT	w_ss, w_mach+4
@@ -122,13 +134,19 @@ ext_init:
 	COPY	w_p4, 0x60f80e04, 32
 	mov	119,d0
 	movhu	d0,(w_p4+4)
-	PUT	w_p4_idx, w_p4+8
+	mov	a3,d0
+	add	B_P4_IDX,d0
+	mov	d0,(w_p4+8)
 	PUT	w_p4_hnd, w_p4+12
 	COPY	w_p4_hnd, 0x60f805ec, 472
 	PUT	premf_info, w_p4_hnd+472
-	COPY	w_p4_idx, 0x60f807c4, 1440
+	mov	a3,a0
+	add	B_P4_IDX,a0
+	mov	0x60f807c4,a1
+	mov	1440,d0
+	call	cpy,[],0
 	mov	118,d0
-	movbu	d0,(w_p4_idx+10*20+6)
+	movbu	d0,(B_P4_IDX+10*20+6,a3)
 
 	/* the AF group: a sixth record {0, 0, 0, 1} for value 9 */
 	COPY	w_afdesc, 0x603ad020, 20
@@ -142,18 +160,25 @@ ext_init:
 	PUT	(0x603ad4bc), w_afdesc2
 
 	/* the setting bar: 52 records of 52 B, number 11 (the AF mode) with a sixth icon and label */
-	COPY	w_bar, 0x60f63f48, 2704
+	mov	a3,a0
+	mov	0x60f63f48,a1
+	mov	2704,d0
+	call	cpy,[],0
 	COPY	w_ta, 0x60f61030, 60
 	COPY	w_ta+60, row_icon, 12
 	COPY	w_tb, 0x60f6106c, 60
 	COPY	w_tb+60, row_icon, 12
 	COPY	w_ts, 0x60f610a8, 60
 	COPY	w_ts+60, row_text, 12
-	PUT	w_ta, w_bar+572+4
-	PUT	w_tb, w_bar+572+8
-	PUT	6, w_bar+572+12
-	PUT	w_ts, w_bar+572+36
-	PUT	6, w_bar+572+40
+	mov	w_ta,d0
+	mov	d0,(572+4,a3)
+	mov	w_tb,d0
+	mov	d0,(572+8,a3)
+	mov	w_ts,d0
+	mov	d0,(572+36,a3)
+	mov	6,d0
+	mov	d0,(572+12,a3)
+	mov	d0,(572+40,a3)
 
 	/* the AF icon's image lists (SCP cell; live view) with a sixth entry, and our panel's descriptor */
 	COPY	premf_scpl, 0x60ec0b7c, 80
@@ -210,7 +235,7 @@ ext_bar:
 	bne	1f
 	mov	52,d0
 	movhu	d0,(a1)
-	mov	w_bar,a0
+	mov	(big_ptr),a0			/* w_bar is its start */
 	retf	[d2,d3,a2],12
 1:	mov	0,a0				/* the 5 bytes the jmp replaced */
 	clr	d1
@@ -256,6 +281,7 @@ hud_ptr:	.long	w_hud - 7360		/* the bar's BSS_PACK_PTR: its state no longer sits
 	.global	premf_scpl, premf_lvl, premf_desc
 work:
 w_hud:		.space	160			/* hud_dof's state + Preset MF's fields (premf_screen.s) */
+big_ptr:	.space	4				/* the second block, cached: w_bar, then w_p4_idx */
 w_node:		.space	4
 w_node2:	.space	4
 w_mach:		.space	76
@@ -265,11 +291,9 @@ w_ss_codes:	.space	304
 w_ss_idx:	.space	192
 w_p4:		.space	32
 w_p4_hnd:	.space	476
-w_p4_idx:	.space	1440
 w_afdesc:	.space	20
 w_afdesc2:	.space	20
 w_afrec:	.space	384
-w_bar:		.space	2704
 w_ta:		.space	72
 w_tb:		.space	72
 w_ts:		.space	72

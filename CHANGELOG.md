@@ -11,6 +11,24 @@ What changed in each version, newest first. Every version was flashed and tested
 **Numbering:** the second number goes up for new features (1.1 → 1.2); a third number is for fixes and small additions (1.1.1). The build name in brackets is the one used in the
 [technical docs](docs/TECHNICAL.md#4-flash-ladder).
 
+## 1.1.2-alpha.2 (2026-12-20, build L6w)
+
+A test version, mainly for the Panasonic 12-32mm. It includes everything in 1.1.2-alpha.1.
+
+**Changed**
+- P-MF moves the Panasonic 12-32mm in a new way, the one autofocus uses, because that lens doesn't react to the "go to this distance" command. Any other lens that
+  doesn't answer that command is moved the same way. All other lenses work as before.
+
+**Fixed**
+- Preset MF screen: a half-press on something very far away now sets ∞. Before, the old distance stayed.
+- Preset MF screen: the white focus mark now follows the lens, and after a half-press so does the yellow mark. Both used to be read only once.
+
+**Known**
+- With the new way, the 12-32mm may focus a little nearer than the distance you set: a 20mm did when it was tried with it. The distance bar shows where the lens really is.
+
+**Not tested yet**
+- The Panasonic 12-32mm, and whether the slow camera reported with it is gone ([issue 4](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues/4)).
+
 ## 1.1.2-alpha.1 (2026-12-20, build L6s)
 
 A test version, for the lens problem under "Known". If you don't have that problem, use 1.1.1.

@@ -308,15 +308,21 @@ if (fs.existsSync(path.join(REAL, 'image.bin'))) {
   setupMem(real); const g = gui(real, 0x0108);
   check('feature block: live view marked by the menu task', !g.fault && g.d0 === 0x1234 && M.ld32(BSS_EXT_BASE) === 2, g.fault || '');
   const live = new Set(), heapState = { n: 0 }, r = go(real, { live, heapState }), B = (HEAP_SLOTS[0] - 0x40000000) >>> 0;
-  check('feature block: next event: read from the flash tail, checked, set up, published', !r.fault && r.regsOk && r.d0 === HALF && M.ld32(BSS_EXT_BASE) === B && live.size === 1 && r.uncachedExec === 0, r.fault || `state 0x${M.ld32(BSS_EXT_BASE).toString(16)}`);
+  check('feature block: next event: read from the flash tail, checked, set up, published', !r.fault && r.regsOk && r.d0 === HALF && M.ld32(BSS_EXT_BASE) === B && live.size === 2 && r.uncachedExec === 0, r.fault || `state 0x${M.ld32(BSS_EXT_BASE).toString(16)}`);
   check('feature block: one flash call, a read', r.calls.filter(c => c.startsWith('BML_READ')).length === 1 && r.bmlCheck?.ok === true);
   const w = B + sy.block.w_mach;
   check('feature block: its tables are built', M.ld32(w) === real.readUInt32LE(0x60f39ab4 - BASE) && M.ld32(w + 4) === B + sy.block.w_ss && M.ld32(w + 12) === B + sy.block.w_p4);
   const r2 = go(real, { live, heapState });
+  const B2 = M.ld32(B + sy.block.big_ptr), at = a => a - BASE, same = (a, from, n, skip = []) => { for (let i = 0; i < n; i++) if (!skip.includes(i) && M.ld8(a + i) !== real[at(from) + i]) return false; return true; };
+  const ours = [4, 8, 12, 36, 40].flatMap(o => [0, 1, 2, 3].map(k => 572 + o + k));
+  check('feature block: the second heap block holds the bar and the menu index', B2 === (HEAP_SLOTS[1] - 0x40000000) >>> 0 && same(B2, 0x60f63f48, 2704, ours) && M.ld32(B2 + 576) === B + sy.block.w_ta && M.ld32(B2 + 584) === 6
+    && same(B2 + 2704, 0x60f807c4, 1440, [206]) && M.ld8(B2 + 2704 + 206) === 118 && M.ld32(B + sy.block.w_p4 + 8) === B2 + 2704);
   check('feature block: loads once', !r2.fault && r2.regsOk && r2.calls.length === 0);
   const bad = Buffer.from(real); bad[EXT_PAYLOAD_OFF + 5000] ^= 4;
   setupMem(bad); gui(bad, 0x0108); const l3 = new Set(), r3 = go(bad, { live: l3 });
   check('feature block: one wrong bit in flash: refused, heap given back', !r3.fault && r3.regsOk && r3.d0 === HALF && M.ld32(BSS_EXT_BASE) === EXT_TRIED && l3.size === 0, r3.fault || '');
+  setupMem(real); gui(real, 0x0108); const l4 = new Set(), r4 = go(real, { live: l4, heapState: { n: HEAP_SLOTS.length - 1 } });
+  check('feature block: no heap for the second block: declined, the camera stays stock', !r4.fault && r4.regsOk && r4.d0 === HALF && M.ld32(BSS_EXT_BASE) === EXT_TRIED && l4.size === 1, r4.fault || '');
 }
 
 const passed = results.filter(Boolean).length;

@@ -3,6 +3,7 @@
 # (537, 538, 539 = 0 and 2002 = 1), with a distance of its own. "Side" below: 1 = lever up, 2 = lever down.
 # PMF_FL bits: 0 / 3 = the lens was driven for side 1 / 2, 1 = the Preset MF screen's S-AF is ours to undo, 2 = it is side 2's. The P-MF icons and label under new image and string ids, and the SCP
 # cell / bar-screen icon / INFO hooks.
+	.equ NO_POS, 0x10000
 	.text
 	.global premf_dist, premf_save, premf_touch
 	.global premf_ev, premf_tick, premf_drive, premf_get, premf_set, premf_lock, premf_judge, premf_mfs, premf_img, premf_on, premf_rec, premf_str, premf_idx, premf_scpl, premf_lvl, premf_info, premf_lvcode
@@ -278,7 +279,11 @@ premf_tick:                      # Step 6, the drive (notes/45 §6): on every GU
 	clr d0
 	call LENS_INFO,[d2],8
 	cmp 0,a0
-	beq 7f
+	bne 3f
+	clr d0                   # no lens: the next one gets its distance by command again
+	movbu d0,(premf_by)
+	bra 7f
+3:	mov a0,a2                # the lens record
 	call LENS_STAT,[d2,a2],12 # bit 0 = not ready
 	btst 1,d0
 	bne 7f
@@ -286,17 +291,50 @@ premf_tick:                      # Step 6, the drive (notes/45 §6): on every GU
 	cmp 1,d2
 	beq 1f
 	mov 8,d3
-1:	movbu (PMF_FL),d0
-	and d3,d0
-	bne 9f
-	movhu (premf_lost),d0    # a drive unanswered (0x100 up), or the lens lost too often
+1:	movhu (premf_lost),d0    # a drive unanswered (0x100 up), or the lens lost too often
 	cmp 8,d0
 	bcc 9f
 	mov d2,d0
 	call premf_dist,[],4
+	mov d0,d2
+	mov a2,a0
+	call premf_target,[d2,d3,a2,a3],24
+	mov d0,a3                # (a3 comes back at the ret)
+	movbu (premf_by),d0      # by motor position only for a lens that doesn't answer DST_ABS, and the Panasonic 12-32, known
+	cmp 0,d0                 # for that (identity 02 00 20 10; model 0x14 too, the number may be decimal). The others find the
+	bne 3f                   # distance better by themselves: the table put a 20 mm 4.75 m for 10 m (notes/45 §40)
+	movbu (576,a2),d0
+	cmp 2,d0
+	bne 4f
+	movbu (579,a2),d0
+	cmp 0x10,d0
+	bne 4f
+	movbu (578,a2),d0
+	cmp 0x20,d0
+	beq 3f
+	cmp 0x14,d0
+	beq 3f
+4:	mov NO_POS,a3
+3:
+	movbu (PMF_FL),d0
+	and d3,d0
+	beq 2f
+	cmp NO_POS,a3            # driven: again only when the position has changed, as it does with the zoom. 3 steps or
+	beq 9f                   # less don't count. Without a table the lens keeps the distance itself
+	mov a3,d1
+	movhu (premf_last),d0
+	exth d0
+	sub d0,d1
+	add 3,d1
+	cmp 6,d1
+	bls 9f
+2:	mov d2,d0
+	mov a3,d1
 	call premf_drive,[d2,d3,a2,a3],24
 	cmp 0,d0                 # no request free: the next message tries again
 	beq 9f
+	mov a3,d0
+	movhu d0,(premf_last)
 	bclr 9,(PMF_FL)
 	mov PMF_FL,a0
 	bset d3,(a0)
@@ -316,7 +354,111 @@ premf_tick:                      # Step 6, the drive (notes/45 §6): on every GU
 	mov (16,sp),a0
 	mov (20,sp),a1
 	ret [d2,d3,a2,a3],44
-premf_drive:                     # d0 = distance in 5 mm units (0xffff = infinity): one async DST_ABS request, posted as the
+premf_target:                    # d0 = distance in 5 mm units (0xffff = infinity), a0 = the lens record -> d0 = its focus motor position,
+	mov d0,d2                # or NO_POS without a usable table. Record + 22: six u16, infinity and then evenly spaced in
+	mov a0,a2                # 1 / distance up to the nearest focus (record + 654 + 16 x zoom step, mm), for the zoom as it
+	clr d0                   # is (notes/45 §37). Straight lines between them: x = 5 x nearest / distance = nearest / units.
+	call LENS_NATIVE,[],4    # (the lenses the camera's own code reads this table for.) call [d2,d3,a2,a3],24
+	exthu d0
+	cmp 0,d0
+	beq 9f
+	movbu (8,a2),d0
+	asl 4,d0
+	mov a2,a0
+	add d0,a0
+	movhu (654,a0),d3
+	cmp 0,d3
+	beq 9f
+	mov a2,a3
+	add 22,a3
+	movhu (a3),d1
+	exth d1
+	movhu (2,a3),d0
+	exth d0
+	cmp d1,d0
+	ble 9f
+	movhu (8,a3),d1
+	exth d1
+	movhu (10,a3),d0
+	exth d0
+	cmp d1,d0
+	ble 9f
+	cmp 0xffff,d2
+	beq 1f
+	cmp 0,d2
+	beq 1f
+	clr d1
+	mov d1,mdr
+	mov d3,d0
+	divu d2,d0
+	cmp 5,d0
+	bcc 2f
+	mov mdr,d3               # the rest
+	add d0,d0
+	add d0,a3
+	movhu (a3),d1
+	exth d1
+	movhu (2,a3),d0
+	exth d0
+	sub d1,d0
+	mul d3,d0
+	ext d0
+	div d2,d0
+	add d1,d0
+	ret [d2,d3,a2,a3],24
+2:	add 10,a3                # at or inside the nearest focus: there
+1:	movhu (a3),d0
+	exth d0
+	ret [d2,d3,a2,a3],24
+9:	mov NO_POS,d0
+	ret [d2,d3,a2,a3],24
+premf_go:                        # d1 = the position: autofocus's own move (0x60452680; notes/45 §37), command 0x60 with action 3. d0
+	mov d1,d3                # and the frame as premf_drive, which jumps here
+	call LENS_POLL,[d2],8    # only while live view polls the lens, as the camera's own senders check: otherwise nothing
+	extbu d0                 # works the queue it goes to, and no answer ever comes (notes/45 §40). The next message tries again
+	cmp 0,d0
+	beq 0f
+	mov 148,d0
+	call LENS_ALLOC,[d2,d3,a2],28
+	cmp 0,a0
+	beq 0f
+	mov a0,a2
+	mov 37,d1
+	clr d0
+1:	mov d0,(a0)
+	inc4 a0
+	add -1,d1
+	bne 1b
+	mov premf_done,d0
+	mov d0,(4,a2)
+	mov 0x60,d0
+	movhu d0,(16,a2)
+	mov 0xffff,d0            # exposure delay: the camera's own value
+	movhu d0,(26,a2)
+	mov 254,d0               # aperture: as it is
+	movbu d0,(25,a2)
+	movhu d3,(40,a2)
+	mov 3,d0
+	movhu d0,(12,a2)
+	movbu d0,(24,a2)         # LENS_FCS_ACT_MODE_ABS
+	mov 1,d0
+	movbu d0,(premf_busy)    # (1) a position
+	mov a2,a0
+	call LENS_ACT,[d2,d3,a2],24
+	exthu d0
+	cmp 0,d0
+	beq 2f
+	mov a2,a0                # not taken (lens power off): no callback comes
+	mov premf_done,a1
+	calls (a1)
+0:	clr d0
+	ret [d2,d3,a2,a3],24
+2:	mov 1,d0
+	ret [d2,d3,a2,a3],24
+premf_drive:                     # d1 = motor position: premf_go. NO_POS: by distance,
+	cmp NO_POS,d1
+	bne premf_go
+                                 # d0 = distance in 5 mm units (0xffff = infinity): one async DST_ABS request, posted as the
 	mov d0,d2                # U_SHELL `lens focus` handler 0x60155b40 does (notes/45 §8, §22): alloc(96), {callback,
 	mov -1,d3                # 0, u16 3, u32 mm}, post; mm = units x 5, or -1 for infinity. d0 = 1 when posted,
 	cmp 0xffff,d2            # else 0. call [d2,d3,a2,a3],24. The GUI task never waits.
@@ -343,7 +485,16 @@ premf_drive:                     # d0 = distance in 5 mm units (0xffff = infinit
 	ret [d2,d3,a2,a3],24
 premf_done:                      # the request's callback (the done-handler calls it with calls, a0 = the request, also for a
 	add -8,sp                # refused or failed command): free it
-	clr d0
+	exthu d0
+	cmp 0x6c20,d0            # the lens never answered DST_ABS: by position from here on, and at the next message
+	bne 1f
+	movbu (premf_busy),d0
+	cmp 3,d0
+	bne 1f
+	movbu d0,(premf_by)
+	mov 0x8000,d0
+	movhu d0,(premf_last)
+1:	clr d0
 	movbu d0,(premf_busy)
 	call LENS_FREE,[d2,d3],20
 	add 8,sp
@@ -351,6 +502,9 @@ premf_done:                      # the request's callback (the done-handler call
 	.balign 2
 premf_lost: .byte 0              # times the lens has gone after a drive since P-MF was last off
 premf_busy: .byte 0              # a drive is unanswered. Read with premf_lost as one halfword
+premf_last: .short 0             # the position last driven to
+premf_by: .byte 0                # this lens is driven by position: it didn't answer DST_ABS
+	.balign 2
 premf_lvcode:                    # the bar screen's AF icon (0x60c53a6c, jmp over movbu (a3),d0 / mov a0,a2 / cmp 0,d0):
 	movbu (a3),d0            # its 1-based icon code is 0 (hidden) for an AF mode the stock table lacks; with PreMF
 	mov a0,a2                # set, code 6 = entry 5 of premf_lvl, P-MF

@@ -1455,7 +1455,7 @@ no focus ring and collapses by hand. Panasonic's firmware notes say the body can
   PLS_ABS takes the same path (`0x60161400` against `0x6016140b`): same class byte, `0xa2` in place of `0xa3`.
 - **Autofocus waits without a limit.** Its senders wait through `0x604562c8` with -1: 10,000 (ms, by its use) first, then an error is logged
   (`0x604562f6`), then a wait with no limit. AF behind a held-up command waits until that one ends (see "Time limits" below). Why the SCP
-  and playback would be slow was not traced.
+  and playback would be slow: §43.
 - **Retries:** a failed command is sent again, up to 2 times (`0x6016047a`, count `0x6182da04`), then answered with its error. A lens that says
   nothing counts as a failure once its time is up ("Time limits" below).
 - **Distance below the lens's nearest focus:** neither `0x6016a696` nor `premf_drive` limits it. The dial goes down to 0.25 m. Can be tried
@@ -1744,3 +1744,36 @@ Quick shots soft and waited ones sharp = it fires during the move.
 **Decision (the user): leave it.** The shutter stays immediate, which suits a mode made for quick shots. No wait is added, unlike the OM-1.
 
 **If it is ever wanted:** in `premf_lock`, which the focus task runs before every half-press, wait while a drive is pending or unanswered, with a time limit, as the OM-1 does at LOCK_START (§41).
+
+## 43. Why one unanswered lens command slows the SCP and playback (2026-12-22; D with the Ghidra decompiler unless tagged)
+
+Issue 4's 12-32 on 1.1.1: the SCP and playback took 5 s or more. §36 left this open. The decompiler (`build/ghidra/decompile.ps1`, ghidra-mn103) made the chain
+quick to follow. Every link below was read in the code, except the first one, which is marked.
+
+| Step | Who waits | For what | Limit |
+|---|---|---|---|
+| 1 | the SCP, playback (I: through the camera's control layer, `mode_start` `0x6046c6cd` and the `iaf_*` functions; reached by state tables, so not followed call by call) | the AF task's answer | |
+| 2 | `iaf_exe8` `0x6047ccf0` -> `0x60411dcd`: sends to the AF task (queue `0x600410c4`), then reads its answer queue `0x600410c6` (`0x60411ef1`, `OlyQeRdCpu`) | the AF task | none (-1) |
+| 3 | the AF task `0x604554f3`: one request at a time; a focus move (`0x60452680` and the like) posts to the lens and waits in `0x604562c8` | the lens queue | 10 s, then error `0xf8010d0` is logged and it waits with no limit |
+| 4 | the lens queue (§36): one command at a time; the next starts only when the current one ends | the lens's answer | 3.5 s for DST_ABS (class `0xb0`/`0xb1`), sent up to 3 times |
+
+So one DST_ABS the 12-32 never answers holds the lens queue for about 10.5 s. Any AF move behind it waits that long, and so does anything that asks the
+AF task for an answer, the SCP and playback included (I for step 1). After 10.5 s everything carries on: no hang, only lag, as reported. A second unanswered
+command adds another 10.5 s. 1.1.1 had no limit on sending again after a failed drive (§36), which fits a lag that came back.
+
+**Also seen on the way** (D):
+- The asynchronous AF requests (`0x60411a8c`) go to the same queue but don't wait for the answer. Only the queue write waits, and only when the queue is full.
+- The lens's own request task `0x60168cf7` (queue `0x600410ec`) also waits with no limit (`OlyEvWtCpu` -1, functions `0x601693a7` to `0x6016a57a`). Only test
+  commands (`ADJ_WaiF`, `adj_p15740`) and an AF helper (`0x60456136`) use it, not the GUI.
+- AF's own move `0x60452680` checks afterwards that the lens's position (record + 38) is within 5 % of the target. If it isn't, it logs `0xf806002`. Lenses with
+  bit 1 of the record's flag word (record + 4) are exempt. P-MF sends the same move but doesn't check. A ready-made test of whether a lens landed.
+- The reply handler `0x60161941` fills the six-entry position table (§36) only from one particular lens reply. A request whose second class byte (+19) is `0xff`
+  is followed by a request for that table. So a lens that never sends it has no table.
+
+**What 1.1.2 (L6w) changes, for a 12-32** (D, from `premf_af.s`):
+- With a position table: the 12-32 is moved by position (§40) with the `0x60` command, which it answers (S-AF works on it). No DST_ABS, so no 10.5 s hold.
+- Without one: `premf_target` gives NO_POS, so one DST_ABS is sent. If it times out (`0x6c20`), `premf_by` is set, and without a table nothing more is sent
+  until the lens is lost and comes back. That is at most 8 times (`premf_lost`), each about 10.5 s of lag, against no limit on 1.1.1.
+
+**For the 12-32's owner:** lag of about 10 s right after P-MF moves (or fails to move) the lens, then normal, means the lens has no table and ignores DST_ABS.
+No lag and the lens moves: the position path works. Nothing to flash for this; it is what the current alpha already does.

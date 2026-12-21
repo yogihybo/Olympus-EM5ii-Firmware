@@ -322,6 +322,8 @@ tested in the camera's memory over Wi-Fi first, then flashed one group at a time
   *Atrophy*), **Osan** (*Classic Cuban Neg*), **GarethB** (*Kodachrome 25*), and om-recipes.com contributors.
 - **[flatpanda/om-emu](https://github.com/flatpanda/om-emu)** (MIT): the MN103 emulator used to verify every
   build offline.
+- **[nsud-dev/ghidra-mn103](https://github.com/nsud-dev/ghidra-mn103)** (GPL-3.0), a Ghidra processor and
+  decompiler module for MN103 / AM33: used as a tool to read the E-M5 II firmware as C; none of its code is included.
 - **[atx/fenykl](https://github.com/atx/fenykl)** (MIT), the E-M10 Mark II mod loader: the screenshot feature
   follows its design (a Button Function that saves the screen), and its notes on the display buffers and the OSD
   layout guided ours.

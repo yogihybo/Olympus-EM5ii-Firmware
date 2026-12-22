@@ -8,7 +8,12 @@ premf_case:
 	mov	a0,d1
 	mov	(8,sp),a0
 	mov	OBJ_ID,d0
+	.ifdef	EXT_BLOCK
+	mov	(big_ptr),a1			/* in the second block (ext/block.s) */
+	add	B_PDESC,a1
+	.else
 	mov	premf_desc,a1
+	.endif
 	jmp	CI_TAIL
 	.ifndef	EXT_BLOCK
 	.balign	4

@@ -400,6 +400,7 @@ desc_strip2:
 1:	.hword	640, 439, 80, 42, 640, 439, 80, 42
 desc_exit:	TEXT 0x300, 20, 443, 220, 32
 desc_set:	TEXT 0x301, 616, 443, 104, 32
+	.global	desc_title			/* also lookinfo.s's template */
 desc_title:	TEXT 0x302, 20, 20, 400, 32
 desc_hint:	TEXT 0x304, 230, 443, 380, 32
 key_zero:	.long	0, 0

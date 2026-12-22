@@ -132,12 +132,12 @@ def build_block():
     objs = []
     (OBJ / "build_str.inc").write_text(f's_build:\t.asciz\t"{VERSION}"\n', encoding="utf8")
     icons = dict(ICON_SIZE=(CC / "premf/pmf_icon.rle").stat().st_size - 4, ICON2_SIZE=(CC / "premf/pmf_thin.rle").stat().st_size - 4)
-    for src, arch in ((CC / "ext/block.s", 0), (CC / "hud_dof.s", 1), (CC / "premf/premf_af.s", 1), (CC / "premf/premf_screen.s", 0),
+    for src, arch in ((CC / "ext/block.s", 0), (CC / "ext/lookinfo.s", 0), (CC / "hud_dof.s", 1), (CC / "premf/premf_af.s", 1), (CC / "premf/premf_screen.s", 0),
                       (CC / "premf/premf_state.s", 0), (CC / "premf/premf_panel.s", 0), (CC / "premf/premf_ctor.s", 0)):
         o = asm(src, src.stem, arch and ".am33_2" not in src.read_text(encoding="utf8"), **CONST, **icons)
         run(MN / "mn10300-elf-objcopy.exe", *[f"--redefine-sym={k}={v}" for k, v in ALIAS.items()], o)
         objs.append(o)
-    work, elf, raw, blob, meta = 0x3800, OBJ / "block.elf", OBJ / "block.raw", OBJ / "block.bin", OBJ / "block.json"
+    work, elf, raw, blob, meta = 0x3C00, OBJ / "block.elf", OBJ / "block.raw", OBJ / "block.bin", OBJ / "block.json"
     for _ in range(2):                       # .work starts after the packed blob, at the next 64 B
         (OBJ / "block.ld").write_text("SECTIONS {\n . = 0;\n .header : { *(.header) }\n .text : { *(.text) *(.text2) *(.rodata*) }\n"
                                       " .work %#x (NOLOAD) : { *(.work) }\n}\n" % work)

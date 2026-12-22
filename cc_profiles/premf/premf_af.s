@@ -50,10 +50,20 @@ premf_idx:                       # image item set-index 0x60cd8fa0 (call [d2,a2]
 	cmp 0,a2
 	beq 9f
 	mov (136,a2),a0          # the item's image list: ours already, or the stock SCP one, or one of the six equal
-	cmp premf_scpl,a0        # live-view ones. While PreMF is set the item gets our list and six entries, for good
-	beq 4f                   # (entries 0-4 are the stock ones)
+	.ifdef EXT_BLOCK         # live-view ones. While PreMF is set the item gets our list and six entries, for good
+	mov (big_ptr),a1         # (entries 0-4 are the stock ones). Ours are in the second block (ext/block.s)
+	add B_SCPL,a1
+	cmp a1,a0
+	beq 4f
+	add 96,a1                # B_LVL
+	cmp a1,a0
+	beq 4f
+	.else
+	cmp premf_scpl,a0
+	beq 4f
 	cmp premf_lvl,a0
 	beq 4f
+	.endif
 	cmp 0x60ec0b7c,a0
 	beq 2f
 	cmp 0x60f02608,a0
@@ -68,9 +78,16 @@ premf_idx:                       # image item set-index 0x60cd8fa0 (call [d2,a2]
 	beq 3f
 	cmp 0x60eb66b8,a0
 	bne 1f
+	.ifdef EXT_BLOCK
+3:	mov a1,a0
+	bra 4f
+2:	mov a1,a0
+	add -96,a0
+	.else
 3:	mov premf_lvl,a0
 	bra 4f
 2:	mov premf_scpl,a0
+	.endif
 4:	add -8,sp
 	mov a0,(4,sp)
 	call premf_on,[],4

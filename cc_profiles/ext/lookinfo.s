@@ -1,0 +1,989 @@
+/* SPDX-License-Identifier: Apache-2.0
+ * lookinfo.s — the look info panel on the Color Creator wheel (GUI state 0x0202, panel 129; notes/51).
+ *
+ * INFO shows and hides the settings of the look the wheel is on, from its LOOKS.BIN record. Stock INFO there only closes
+ * the wheel, as OK does. Everything on it is a stock label (class 0x8010): the box, the divider lines and the colour bars
+ * are labels without text and with a fill colour (descriptor +0x34 = 0, +0x38 = palette index; widget +0xa6, +0xa8).
+ *
+ * Child 2 of parent 2 serves every Multifunction screen: wheel_enter and wheel_key do the stock thing first, and ours only
+ * when the function is Color Creator (5032) and a pack is loaded. All run in the menu task, as the stock handlers.
+ * Frames: (0,sp) is always the callees' return slot.
+ */
+	.am33_2
+	.equ	FN_SEL,		0x615f7730		/* u16: the function the state serves */
+	.equ	FN_CC,		5032
+	.equ	PANEL_NO,	0x615f7be0		/* u16: the panel showing */
+	.equ	PACK,		0xa1c18afc		/* the loader's LOOKS.BIN block */
+	.equ	SET_RECT,	0x60bb4896		/* GControl +0x2c: a1 = {s16 left, top, right, bottom}, inclusive */
+	.equ	WHEEL_KEY,	0x60ccd287		/* stock handler 5 */
+	.equ	WHEEL_ENTER,	0x60ccd05a		/* stock enter hook of child 2 */
+	.equ	ID0,		0x310
+	.equ	X0,		52
+	.equ	Y0,		52
+	.equ	XT,		X0 + 16
+	.equ	WT,		328
+	.equ	MID,		144			/* the colour bars' zero line */
+	.equ	NBAR,		12
+	.equ	NROW,		9
+	/* widgets, in drawing order */
+	.equ	W_BOX,		0
+	.equ	W_LINE,		1			/* 4 */
+	.equ	W_HEAD,		5
+	.equ	W_ZERO,		6
+	.equ	W_BAR,		7			/* 12 */
+	.equ	W_LAB,		19			/* 9 */
+	.equ	W_VAL,		28			/* 9 */
+	.equ	W_HINT,		37
+	.equ	NWID,		38
+	.equ	DESC,		104			/* a label's descriptor and its two rects */
+	.equ	DESC_W,		DESC / 4
+	/* text colours: the font draws its edges in the next two palette entries, so these are the heads of such ramps */
+	.equ	C_WHITE,	22
+	.equ	C_ON,		1			/* (229, 255, 0) */
+	.equ	C_OFF,		25			/* light grey (195, 205, 220) */
+	.equ	ID_QUIT,	0x90e			/* the wheel's own label at the bottom left: "Quit [MENU] 01: Velvia" */
+	.equ	STR_QUIT,	1259			/* "Quit [MENU]" */
+
+	.text
+strs:	/* the panel's words: named by their offset here, one byte (before the code, so that it is a constant) */
+s_bw:		.asciz	"BW "
+s_sat:		.asciz	"Saturation"
+s_grain:	.asciz	"Grain"
+s_glow:		.asciz	"Glow"
+s_wb:		.asciz	"WB shift"
+s_hi:		.asciz	"Highlights"
+s_mid:		.asciz	"Midtones"
+s_sh:		.asciz	"Shadows"
+s_htint:	.asciz	"Highlight tint"
+s_stint:	.asciz	"Shadow tint"
+s_filter:	.asciz	"Filter"
+s_none:		.asciz	"None"
+s_fine:		.asciz	"Fine"
+s_film:		.asciz	"Film"
+s_bloom:	.asciz	"Bloom"
+s_halo:		.asciz	"Halation"
+s_clar:		.asciz	"Clarity"
+s_ab:		.asciz	"A-B "
+s_gm:		.asciz	"G-M "
+s_yellow:	.asciz	"Yellow"
+s_orange:	.asciz	"Orange"
+s_verm:		.asciz	"Vermilion"
+s_red:		.asciz	"Red"
+s_mag:		.asciz	"Magenta"
+s_violet:	.asciz	"Violet"
+s_blue:		.asciz	"Blue"
+s_azure:	.asciz	"Azure"
+s_cyan:		.asciz	"Cyan"
+s_teal:		.asciz	"Teal"
+s_green:	.asciz	"Green"
+s_lime:		.asciz	"Lime"
+s_offw:		.asciz	"Off"
+s_quit:		.asciz	"Quit @A025@ "
+strs_end:
+	.if	strs_end - strs > 255
+	.error	"too many words"
+	.endif
+	.balign	2
+
+/* enter hook of state 0x0202 */
+	.global	wheel_enter
+wheel_enter:
+	add	-12,sp
+	mov	WHEEL_ENTER,a1
+	calls	(a1)
+	mov	d0,(4,sp)
+	clr	d0
+	mov	d0,(li_panel)			/* a new panel: its widgets are to make */
+	call	li_update,[],0
+	mov	(4,sp),d0
+	ret	[],12
+
+/* every key and event stock handler 5 gets in state 0x0202: d0 = the code, a0 = the machine, d1 / a1 = its arguments */
+	.global	wheel_key
+wheel_key:
+	movm	[d2,d3,a2,a3],(sp)
+	add	-16,sp
+	mov	d0,d2
+	mov	a0,(4,sp)
+	mov	a1,(8,sp)
+	mov	d1,(12,sp)
+	cmp	0x9014,d2			/* INFO, and its release */
+	beq	1f
+	cmp	0x9015,d2
+	bne	3f
+1:	call	li_ours,[],0
+	cmp	0,d0
+	beq	3f				/* another function, or no pack: as stock */
+	cmp	0x9014,d2
+	bne	2f
+	mov	(li_have),d0			/* no look in this slot: nothing to show or hide */
+	cmp	0,d0
+	beq	2f
+	mov	(li_on),d0
+	xor	1,d0
+	mov	d0,(li_on)
+	call	li_update,[],0
+2:	clr	d0
+	bra	9f
+3:	mov	d2,d0
+	mov	(12,sp),d1
+	mov	(4,sp),a0
+	mov	(8,sp),a1
+	mov	WHEEL_KEY,a2
+	calls	(a2)
+	mov	d0,d3
+	exthu	d0
+	cmp	0,d0				/* a new state: the wheel is going */
+	bne	4f
+	call	li_update,[],0
+4:	mov	d3,d0
+9:	ret	[d2,d3,a2,a3],32
+
+/* d0 = 1 on the Color Creator wheel with a pack loaded (then a0 = the pack). Uses d1 */
+li_ours:
+	movhu	(FN_SEL),d1
+	cmp	FN_CC,d1
+	bne	8f
+	movhu	(PANEL_NO),d1
+	cmp	129,d1
+	bne	8f
+	mov	(PACK),a0			/* set once the loader has checked the file */
+	cmp	0,a0
+	beq	8f
+	mov	1,d0
+	retf	[],0
+8:	clr	d0
+	retf	[],0
+
+/* bring the panel up to date with the wheel and li_on */
+li_update:
+	movm	[d2,d3,a2,a3],(sp)
+	add	-12,sp
+	call	li_ours,[],0
+	cmp	0,d0
+	beq	99f
+	mov	a0,(4,sp)
+	call	GetGScreen,[],0
+	cmp	0,a0
+	beq	99f
+	mov	(412,a0),a3			/* a3 = the panel */
+	cmp	0,a3
+	beq	99f
+	mov	(li_panel),d0			/* ours are on it already? */
+	cmp	d0,a3
+	bne	1f
+	mov	a3,a0
+	mov	ID0,d0
+	mov	GPanel_GetChild,a1
+	calls	(a1)
+	mov	a0,d2
+	clr	d0
+	call	li_wp,[],0
+	cmp	a0,d2
+	beq	2f
+1:	call	li_build,[],0
+	cmp	0,d0
+	beq	99f
+2:
+	/* the record: colour looks from the pack, at Vivid -4 the built-in B&W ones */
+	mov	0,a2
+	mov	617,d0
+	call	GETTER_W,[],4
+	mov	d0,d2				/* d2 = slot */
+	mov	618,d0
+	call	GETTER_W,[],4
+	extb	d0
+	mov	d0,d3
+	cmp	0,d2
+	beq	5f
+	mov	d2,d0
+	add	-1,d0
+	mov	d0,d1
+	asl	6,d1
+	mov	(4,sp),a0
+	cmp	-4,d3
+	beq	4f
+	mov	d0,a1
+	movhu	(24,a0),d0			/* how many the pack has */
+	cmp	d0,a1
+	bcc	5f
+	cmp	29,a1
+	bcc	5f
+	mov	a0,a2
+	add	64,a2
+	add	d1,a2
+	bra	5f
+4:	cmp	10,d0
+	bcc	5f
+	mov	a0,a2
+	add	6400,a2
+	add	d1,a2
+5:	mov	d2,(li_slot)
+
+	clr	d2				/* d2 = the layout: 0 none, 1 colour, 2 B&W */
+	cmp	0,a2
+	beq	6f
+	inc	d2
+	movbu	(45,a2),d0
+	cmp	1,d0
+	bne	6f
+	inc	d2
+6:	mov	d2,(li_have)
+	mov	d2,d1				/* the hint, where there is a look */
+	cmp	0,d2
+	beq	7f
+	mov	s_hide,a1
+	mov	(li_on),d0
+	cmp	0,d0
+	bne	8f
+	clr	d2
+	mov	s_show,a1
+8:	mov	W_HINT,d0
+	call	li_text,[],0
+	mov	1,d1
+7:	mov	W_HINT,d0
+	call	li_vis,[],0
+	mov	a3,a0				/* the bottom label: the name goes to the panel's top */
+	mov	ID_QUIT,d0
+	mov	GPanel_GetChild,a1
+	calls	(a1)
+	mov	a0,a3
+	mov	(li_mode),d3
+	cmp	d3,d2
+	beq	7f
+	call	li_layout,[],0
+7:	cmp	0,d2
+	beq	8f
+	call	li_fill,[],0
+	cmp	0,a3
+	beq	99f
+	mov	a3,a0
+	mov	STR_QUIT,d0
+	call	SET_STRID,[],0
+	bra	99f
+8:	cmp	0,d3				/* just hidden: the name back; a slot without one has had its label from the wheel */
+	beq	99f
+	mov	(li_have),d2
+	cmp	0,d2
+	beq	99f
+	cmp	0,a3
+	beq	99f
+	mov	a3,d3
+	mov	li_buf,a3
+	mov	s_quit - strs,d0
+	call	li_cat,[],0
+	call	li_name,[],0
+	mov	d3,a0
+	mov	li_buf,a1
+	call	li_text1,[],0
+99:	ret	[d2,d3,a2,a3],28
+
+/* li_layout(d2 = layout): all but the hint hidden, then that layout's places and row names. Keeps d2, a2 */
+li_layout:
+	movm	[d2,d3,a2,a3],(sp)
+	add	-8,sp
+	mov	d2,(li_mode)
+	clr	d3
+1:	mov	d3,d0
+	clr	d1
+	call	li_vis,[],0
+	inc	d3
+	cmp	W_HINT,d3
+	bne	1b
+	cmp	0,d2
+	beq	9f
+	mov	0x80808080,d0			/* no bar height is known */
+	mov	d0,(li_sat)
+	mov	d0,(li_sat+4)
+	mov	d0,(li_sat+8)
+	mov	lay_colour,a3
+	cmp	1,d2
+	beq	2f
+	mov	lay_bw,a3
+2:
+	clr	d3				/* W_BOX, W_LINE.. */
+3:	mov	(a3),d0				/* the box, the lines: {y, height}, 0 = no more */
+	inc4	a3
+	cmp	0,d0
+	beq	4f
+	mov	d3,d1
+	call	li_place,[],0
+	inc	d3
+	bra	3b
+4:	mov	W_HEAD,d0
+	mov	1,d1
+	call	li_vis,[],0
+	mov	a3,(li_rows)
+	clr	d3
+5:	movhu	(a3),d0				/* rows: {y, kind, offset, name} */
+	cmp	0,d0
+	beq	6f
+	movhu	(a3),d0
+	or	32 << 16,d0
+	mov	d3,d1
+	add	W_LAB,d1
+	call	li_place,[],0
+	movhu	(a3),d0
+	or	32 << 16,d0
+	mov	d3,d1
+	add	W_VAL,d1
+	call	li_place,[],0
+	mov	d3,d0
+	add	W_LAB,d0
+	movbu	(4,a3),d1
+	mov	d1,a1
+	add	strs,a1
+	call	li_text,[],0
+	add	6,a3
+	inc	d3
+	bra	5b
+6:	cmp	1,d2
+	bne	9f
+	mov	W_ZERO,d0
+	mov	1,d1
+	call	li_vis,[],0
+9:	ret	[d2,d3,a2,a3],24
+
+/* li_name(a2 = record, d2 = layout): "NN: name" or "BW NN: name" at a3, as the wheel's own label. Uses d0, d1, a0, a1 */
+li_name:
+	add	-4,sp
+	cmp	2,d2
+	bne	1f
+	mov	s_bw - strs,d0
+	call	li_cat,[],0
+1:	mov	(li_slot),d0
+	clr	d1
+2:	cmp	10,d0
+	bcs	3f
+	add	-10,d0
+	inc	d1
+	bra	2b
+3:	add	0x30,d1
+	movbu	d1,(a3)
+	add	0x30,d0
+	movbu	d0,(1,a3)
+	mov	0x3a,d0
+	movbu	d0,(2,a3)
+	mov	0x20,d0
+	movbu	d0,(3,a3)
+	add	4,a3
+	mov	a2,a1
+	add	48,a1
+	mov	12,d1
+4:	movbu	(a1),d0
+	inc	a1
+	cmp	0x20,d0
+	bcs	5f
+	cmp	0x7f,d0
+	bcc	5f
+	movbu	d0,(a3)
+	inc	a3
+	add	-1,d1
+	bne	4b
+5:	clr	d0
+	movbu	d0,(a3)
+	ret	[],4
+
+/* li_fill(a2 = record, d2 = layout): name, values, bars */
+li_fill:
+	movm	[d2,d3,a2,a3],(sp)
+	add	-12,sp
+	mov	li_buf,a3
+	call	li_name,[],0
+	mov	W_HEAD,d0
+	mov	li_buf,a1
+	call	li_text,[],0
+
+	mov	(li_rows),a0
+	mov	a0,(4,sp)
+	clr	d3
+6:	mov	(4,sp),a0			/* each row's value: li_buf, d0 = 1 if the look sets it */
+	movhu	(a0),d0
+	cmp	0,d0
+	beq	8f
+	movbu	(3,a0),d2			/* its offset in the record */
+	movbu	(2,a0),d0			/* its kind */
+	asl2	d0
+	mov	d0,a0
+	add	kinds,a0
+	mov	(a0),a0
+	mov	li_buf,a3
+	calls	(a0)
+	mov	C_OFF,d1
+	cmp	0,d0
+	beq	7f
+	mov	C_ON,d1
+7:	clr	d0
+	movbu	d0,(a3)
+	mov	d3,d0
+	add	W_VAL,d0
+	call	li_wp,[],0
+	mov	d1,(0x84,a0)			/* its text colour; the text differs whenever this does, and redraws */
+	mov	d3,d0
+	add	W_VAL,d0
+	mov	li_buf,a1
+	call	li_text,[],0
+	mov	(4,sp),a0
+	add	6,a0
+	mov	a0,(4,sp)
+	inc	d3
+	bra	6b
+8:	mov	(li_mode),d0
+	cmp	1,d0
+	bne	9f
+	call	li_bars,[],0
+9:	ret	[d2,d3,a2,a3],28
+
+/* the 12 colour bars from li_cur (k_sat): 5 px a step, up from the zero line or down. Only those that changed */
+li_bars:
+	movm	[d2,d3,a2,a3],(sp)
+	add	-8,sp
+	clr	d3
+1:	mov	d3,a2
+	add	li_cur,a2
+	movbu	(a2),d2
+	extb	d2
+	mov	d3,a3
+	add	li_sat,a3
+	movbu	(a3),d0
+	extb	d0
+	cmp	d0,d2
+	beq	5f
+	movbu	d2,(a3)
+	mov	d3,d0				/* hidden first, so that its old place is redrawn */
+	add	W_BAR,d0
+	clr	d1
+	call	li_vis,[],0
+	cmp	0,d2
+	beq	5f
+	mov	d2,d0
+	asl2	d0
+	add	d2,d0				/* 5 v */
+	cmp	0,d0
+	blt	2f
+	mov	d0,d1				/* up: from MID - 5v, 5v high */
+	asl	16,d1
+	mov	MID,a0
+	sub	d0,a0
+	mov	a0,d0
+	bra	3f
+2:	not	d0				/* down: from MID + 1 */
+	inc	d0
+	mov	d0,d1
+	asl	16,d1
+	mov	MID + 1,d0
+3:	or	d1,d0
+	mov	d3,d1
+	add	W_BAR,d1
+	call	li_place,[],0
+5:	inc	d3
+	cmp	NBAR,d3
+	bne	1b
+	ret	[d2,d3,a2,a3],24
+
+/* li_place(d0 = y | height << 16, d1 = widget): its new top and height, then shown */
+li_place:
+	movm	[d2,d3,a2],(sp)
+	add	-16,sp
+	mov	d1,d2
+	mov	d0,d3
+	mov	d1,d0
+	call	li_wp,[],0
+	mov	a0,a2
+	mov	d3,d0
+	mov	d0,d1
+	exthu	d0
+	movhu	d0,(6,sp)			/* top */
+	lsr	16,d1
+	add	d1,d0
+	add	-1,d0
+	movhu	d0,(10,sp)			/* bottom */
+	movhu	(8,a2),d0
+	movhu	d0,(4,sp)			/* left and right as they are */
+	movhu	(12,a2),d1
+	add	d1,d0
+	add	-1,d0
+	movhu	d0,(8,sp)
+	mov	a2,a0
+	mov	sp,a1
+	add	4,a1
+	mov	SET_RECT,a2
+	calls	(a2)
+	mov	d2,d0
+	mov	1,d1
+	call	li_vis,[],0
+	ret	[d2,d3,a2],28
+
+/* a0 = widget d0. Uses d0 */
+li_wp:	asl2	d0
+	mov	(big_ptr),a0
+	add	d0,a0
+	mov	(B_LI_W,a0),a0
+	retf	[],0
+
+/* li_vis(d0 = widget, d1 = 0 / 1) */
+li_vis:
+	add	-4,sp
+	call	li_wp,[],0
+	mov	d1,d0
+	call	SetVisible,[d2,d3,a2],16
+	ret	[],4
+
+/* li_text(d0 = widget, a1 = ASCII): the setter keeps its own copy, and does nothing if the text is the same */
+li_text:
+	add	-4,sp
+	call	li_wp,[],0
+	bra	1f
+li_text1:					/* the same with a0 = the widget */
+	add	-4,sp
+1:	mov	a0,d0
+	mov	(big_ptr),a0
+	add	B_LI_U16,a0
+1:	movbu	(a1),d1
+	inc	a1
+	movhu	d1,(a0)
+	add	2,a0
+	cmp	0,d1
+	bne	1b
+	mov	d0,a0
+	mov	(big_ptr),a1
+	add	B_LI_U16,a1
+	call	TEXT_SETTER,[d2,d3,a2,a3],24
+	ret	[],4
+
+/* li_cat(d0 = word): copied to a3, which ends on its 0. Uses d0, a1 */
+li_cat:	mov	d0,a1
+	add	strs,a1
+1:	movbu	(a1),d0
+	movbu	d0,(a3)
+	cmp	0,d0
+	beq	2f
+	inc	a1
+	inc	a3
+	bra	1b
+2:	retf	[],0
+
+/* li_num(d0 = -9..9): "0" or its sign and digit, at a3. Uses d0, d1 */
+li_num:
+	mov	0x2b,d1
+	cmp	0,d0
+	beq	2f
+	bgt	1f
+	mov	0x2d,d1
+	not	d0
+	inc	d0
+1:	movbu	d1,(a3)
+	inc	a3
+2:	add	0x30,d0
+	movbu	d0,(a3)
+	inc	a3
+	retf	[],0
+
+/* the rows' values: a2 = record, d2 = the row's offset, a3 = where to write (left on its end); d0 = 1 if set. May use d0-d2,
+   a0, a1 */
+k_sat:	/* li_cur := the 12 saturations as the look engine reads them (cc_stub.s cc_selector_hook); the average, one decimal */
+	movm	[d3],(sp)
+	add	-8,sp
+	clr	d3				/* their sum */
+	clr	d2
+1:	clr	d0
+	movbu	(32,a2),d1			/* a v3 pack: one byte each from 33 */
+	cmp	0,d1
+	bne	2f
+	mov	a2,a0
+	add	d2,a0
+	movbu	(33,a0),d0
+	extb	d0
+	bra	3f
+2:	movbu	(44,a2),d1			/* later ones: nibbles from 38, if there are any */
+	cmp	1,d1
+	bne	3f
+	mov	d2,a0
+	mov	d2,d1
+	lsr	1,d1
+	mov	d1,a0
+	add	a2,a0
+	movbu	(38,a0),d0
+	btst	1,d2
+	beq	4f
+	lsr	4,d0
+4:	asl	28,d0
+	asr	28,d0
+3:	mov	d0,d1
+	add	5,d1
+	cmp	11,d1
+	bcs	5f
+	clr	d0
+5:	mov	d2,a0
+	add	li_cur,a0
+	movbu	d0,(a0)
+	add	d0,d3
+	inc	d2
+	cmp	NBAR,d2
+	bne	1b
+	mov	0x2b,d2
+	cmp	0,d3
+	bge	6f
+	mov	0x2d,d2
+	not	d3
+	inc	d3
+6:	mov	d3,d0				/* tenths = (10 sum + 6) / 12 */
+	asl2	d0
+	add	d3,d0
+	add	d0,d0
+	add	6,d0
+	clr	d1
+	mov	d1,mdr
+	mov	12,d1
+	divu	d1,d0
+	cmp	0,d0
+	beq	8f
+	movbu	d2,(a3)
+	clr	d1
+	mov	d1,mdr
+	mov	10,d1
+	divu	d1,d0
+	add	0x30,d0
+	movbu	d0,(1,a3)
+	mov	0x2e,d0
+	movbu	d0,(2,a3)
+	mov	mdr,d0
+	add	0x30,d0
+	movbu	d0,(3,a3)
+	add	4,a3
+	mov	1,d0
+	bra	9f
+8:	mov	0x30,d0
+	movbu	d0,(a3)
+	inc	a3
+	clr	d0
+9:	ret	[d3],12
+
+k_grain:
+	add	-4,sp
+	movbu	(24,a2),d0
+	mov	d0,d1
+	mov	s_fine - strs,d0
+	cmp	1,d1
+	beq	k_word
+	mov	s_film - strs,d0
+	cmp	2,d1
+	beq	k_word
+k_off:	mov	s_offw - strs,d0
+	call	li_cat,[],0
+	clr	d0
+	ret	[],4
+k_word:	call	li_cat,[],0
+	mov	1,d0
+	ret	[],4
+
+k_glow:	/* colour looks only (cc_stub.s job_init_hook) */
+	add	-4,sp
+	movbu	(28,a2),d0
+	add	-1,d0
+	cmp	3,d0
+	bcc	k_off
+	movbu	(29,a2),d1
+	add	-1,d1
+	cmp	5,d1
+	bcc	k_off
+	mov	d0,a1
+	add	glows,a1
+	movbu	(a1),d0
+	call	li_cat,[],0
+	mov	0x20,d0
+	movbu	d0,(a3)
+	movbu	(29,a2),d0
+	add	0x30,d0
+	movbu	d0,(1,a3)
+	add	2,a3
+	mov	1,d0
+	ret	[],4
+
+k_wb:	/* A-B and G-M, those that are not 0 (cc_stub.s cc_wb_shift) */
+	movm	[d3],(sp)
+	add	-8,sp
+	clr	d2
+	clr	d3
+	movbu	(25,a2),d0
+	and	0x81,d0
+	cmp	1,d0
+	bne	1f
+	movbu	(26,a2),d2
+	extb	d2
+	movbu	(27,a2),d3
+	extb	d3
+	mov	d2,d0				/* either out of range: neither */
+	add	7,d0
+	cmp	15,d0
+	bcc	0f
+	mov	d3,d0
+	add	7,d0
+	cmp	15,d0
+	bcs	1f
+0:	clr	d2
+	clr	d3
+1:	mov	d2,d0
+	or	d3,d0
+	bne	2f
+	call	li_num,[],0
+	clr	d0
+	bra	9f
+2:	cmp	0,d2
+	beq	3f
+	mov	s_ab - strs,d0
+	call	li_cat,[],0
+	mov	d2,d0
+	call	li_num,[],0
+	cmp	0,d3
+	beq	8f
+	mov	0x2020,d0
+	movbu	d0,(a3)
+	movbu	d0,(1,a3)
+	add	2,a3
+3:	mov	s_gm - strs,d0
+	call	li_cat,[],0
+	mov	d3,d0
+	call	li_num,[],0
+8:	mov	1,d0
+9:	ret	[d3],12
+
+k_tone:	/* the signed byte at the offset, -7..7, if the look has a tone (cc_stub.s) */
+	add	-4,sp
+	clr	d0
+	movbu	(32,a2),d1
+	cmp	1,d1
+	bne	1f
+	mov	d2,a0
+	add	a2,a0
+	movbu	(a0),d0
+	extb	d0
+	mov	d0,d1
+	add	7,d1
+	cmp	15,d1
+	bcs	1f
+	clr	d0
+1:	mov	d0,d2
+	call	li_num,[],0
+	mov	d2,d0				/* 0 or not */
+	ret	[],4
+
+k_tint:	/* split toning at the offset: colour in the low nibble, strength -5..5 in the high (cc_stub.s st_valid) */
+	add	-4,sp
+	mov	d2,a0
+	add	a2,a0
+	movbu	(a0),d0
+	mov	d0,d2
+	asl	24,d2
+	asr	28,d2				/* the strength */
+	beq	k_off
+	mov	d2,d1
+	add	5,d1
+	cmp	11,d1
+	bcc	k_off
+	and	15,d0
+	cmp	12,d0
+	bcc	k_off
+	mov	d0,a1
+	add	tints,a1
+	movbu	(a1),d0
+	call	li_cat,[],0
+	mov	0x20,d0
+	movbu	d0,(a3)
+	inc	a3
+	mov	d2,d0
+	call	li_num,[],0
+	mov	1,d0
+	ret	[],4
+
+k_filter: /* what the B&W mix does, by its red weight (of 128): the built-in stocks have 24, 38, 58 or 96 */
+	add	-4,sp
+	movbu	(a2),d1
+	cmp	38,d1
+	beq	k_none
+	mov	s_green - strs,d0
+	cmp	38,d1
+	bcs	k_word
+	mov	s_yellow - strs,d0
+	cmp	90,d1
+	bcs	k_word
+	mov	s_red - strs,d0
+	bra	k_word
+k_none:	mov	s_none - strs,d0
+	call	li_cat,[],0
+	clr	d0
+	ret	[],4
+
+/* li_build(a3 = the wheel's panel): our widgets, hidden but for the hint; their descriptors in the second heap block.
+   d0 = 1, or 0 if one could not be made (none are used then) */
+li_build:
+	movm	[d2,d3,a2,a3],(sp)
+	add	-20,sp
+	clr	d0
+	mov	d0,(li_panel)
+	mov	d0,(li_mode)
+	mov	(big_ptr),a2
+	add	B_LI,a2				/* a2 = the descriptor */
+	clr	d3				/* d3 = the widget */
+	mov	li_items,a0
+1:	mov	a0,(4,sp)			/* the item: {x, y, w, h, text colour, align, fill, count - 1} */
+	clr	d0
+	mov	d0,(8,sp)			/* k of count */
+2:	mov	a2,a0
+	mov	desc_title,a1			/* a stock label and its rects (premf_screen.s); what differs is set below */
+	mov	DESC_W,d0
+3:	mov	(a1),d1
+	inc4	a1
+	mov	d1,(a0)
+	inc4	a0
+	add	-1,d0
+	bne	3b
+	mov	d3,d0
+	add	ID0,d0
+	movhu	d0,(2,a2)
+	mov	a2,d0
+	add	88,d0
+	mov	d0,(4,a2)
+	mov	(4,sp),a1
+	movbu	(8,a1),d0
+	mov	d0,(0x18,a2)
+	movbu	(9,a1),d0
+	movbu	d0,(0x24,a2)
+	movbu	(10,a1),d0
+	movhu	(a1),d2				/* x */
+	cmp	1,d0				/* 1 = a colour bar: 27 px apart, its own colour */
+	bne	4f
+	mov	(8,sp),d1
+	mov	d1,a0
+	add	bar_col,a0
+	movbu	(a0),d0
+	mov	27,a0
+	mov	d0,(12,sp)
+	mov	a0,d0
+	mulu	d1,d0
+	add	d0,d2
+	mov	(12,sp),d0
+4:	cmp	0,d0
+	beq	5f
+	mov	d0,(0x38,a2)			/* filled */
+	clr	d0
+	movhu	d0,(0x34,a2)
+5:	movhu	d2,(88,a2)
+	movhu	d2,(96,a2)
+	movhu	(2,a1),d0
+	movhu	d0,(90,a2)
+	movhu	d0,(98,a2)
+	movhu	(4,a1),d0
+	movhu	d0,(92,a2)
+	movhu	d0,(100,a2)
+	movhu	(6,a1),d0
+	movhu	d0,(94,a2)
+	movhu	d0,(102,a2)
+	mov	a2,a1
+	call	create_hud_widget,[],0
+	mov	d3,d0
+	asl2	d0
+	mov	d0,a1
+	mov	(big_ptr),d0
+	add	d0,a1
+	mov	a0,(B_LI_W,a1)
+	clr	d0
+	cmp	0,a0
+	beq	9f
+	cmp	W_HINT,d3
+	beq	6f
+	mov	d3,d0
+	clr	d1
+	call	li_vis,[],0
+6:	add	DESC,a2
+	inc	d3
+	mov	(4,sp),a0
+	movbu	(11,a0),d1
+	mov	(8,sp),d0
+	cmp	d1,d0
+	beq	7f
+	inc	d0
+	mov	d0,(8,sp)
+	bra	2b
+7:	add	12,a0
+	cmp	NWID,d3
+	bne	1b
+	mov	a3,(li_panel)
+	mov	1,d0
+9:	ret	[d2,d3,a2,a3],36
+
+	.balign	4
+kinds:	.long	k_sat, k_grain, k_glow, k_wb, k_tone, k_tint, k_filter
+	.macro	WORDS w:vararg
+	.irp	x, \w
+	.byte	s_\x - strs
+	.endr
+	.endm
+glows:	WORDS	bloom, halo, clar
+tints:	WORDS	yellow, orange, verm, red, mag, violet, blue, azure, cyan, teal, green, lime
+	.balign	2
+	.equ	K_SAT,		0
+	.equ	K_GRAIN,	1
+	.equ	K_GLOW,		2
+	.equ	K_WB,		3
+	.equ	K_TONE,		4
+	.equ	K_TINT,		5
+	.equ	K_FILTER,	6
+	.macro	AT y, h
+	.hword	\y, \h
+	.endm
+	.macro	ROW name, y, kind, offs
+	.hword	\y
+	.byte	\kind, \offs, \name - strs, 0
+	.endm
+	.balign	4
+lay_colour:
+	AT	Y0, 378
+	AT	88, 1
+	AT	175, 1
+	AT	265, 1
+	AT	355, 1
+	.long	0
+	ROW	s_sat, 89, K_SAT, 0
+	ROW	s_grain, 176, K_GRAIN, 0
+	ROW	s_glow, 204, K_GLOW, 0
+	ROW	s_wb, 232, K_WB, 0
+	ROW	s_hi, 266, K_TONE, 35
+	ROW	s_mid, 294, K_TONE, 36
+	ROW	s_sh, 322, K_TONE, 37
+	ROW	s_htint, 356, K_TINT, 62
+	ROW	s_stint, 384, K_TINT, 61
+	.hword	0
+	.balign	4
+lay_bw:
+	AT	Y0, 260
+	AT	88, 1
+	AT	150, 1
+	AT	240, 1
+	.long	0
+	ROW	s_filter, 89, K_FILTER, 0
+	ROW	s_grain, 117, K_GRAIN, 0
+	ROW	s_hi, 151, K_TONE, 35
+	ROW	s_mid, 179, K_TONE, 36
+	ROW	s_sh, 207, K_TONE, 37
+	ROW	s_htint, 241, K_TINT, 62
+	ROW	s_stint, 269, K_TINT, 61
+	.hword	0
+	.macro	ITEM x, y, w, h, col, align, fill, n
+	.hword	\x, \y, \w, \h
+	.byte	\col, \align, \fill, \n - 1
+	.endm
+li_items:
+	ITEM	X0, Y0, 360, 378, C_WHITE, 0, 17, 1		/* the box: black, 140 of 255 */
+	ITEM	XT - 2, 88, WT + 4, 1, C_WHITE, 0, 69, 4	/* the lines */
+	ITEM	XT, Y0 + 3, WT, 32, C_ON, 0, 0, 1		/* the name */
+	ITEM	XT, MID, WT, 1, C_WHITE, 0, 5, 1		/* the bars' zero line */
+	ITEM	XT + 5, MID, 21, 1, C_WHITE, 0, 1, NBAR	/* the bars */
+	ITEM	XT, 89, 160, 32, C_WHITE, 0, 0, NROW		/* row names */
+	ITEM	XT + 128, 89, 200, 32, C_WHITE, 2, 0, NROW	/* values, right-aligned */
+	ITEM	440, 403, 240, 32, C_WHITE, 1, 0, 1		/* the hint, under the wheel */
+bar_col:	/* yellow, orange, orange-red, red, magenta, violet, blue, blue-cyan, cyan, green-cyan, green, yellow-green */
+	.byte	1, 55, 31, 54, 116, 60, 51, 53, 38, 81, 7, 57
+s_show:		.asciz	"Look info @A028@"
+s_hide:		.asciz	"Hide info @A028@"
+	.balign	4

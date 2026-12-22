@@ -1,6 +1,6 @@
 # 51. Look info panel on the Color Creator wheel: design and first steps
 
-Branch `look-info` (from `release-1.2`). **Nothing is drawn yet and nothing here was flashed.** Tags: X = seen in om-emu, D = from
+Branch `look-info` (from `release-1.2`). **Built and working in om-emu (§4); not flashed, not seen on the camera.** Tags: X = seen in om-emu, D = from
 the disassembly, U = the user's decision.
 
 ## 1. Design (U, 2026-12-23)
@@ -35,7 +35,7 @@ could choose a row and change its value (an editor, idea only).
   go on to `0x60ccd287`.
 - om-emu now draws panel 129 with our look names (it did not in notes/42), so the panel can be tested there. Its ring looks different from the camera's.
 
-## 3. Room in the feature block
+## 3. Room in the feature block, first step (before the panel was written; §4 has the figures with it)
 
 Ten tables that only the camera's own descriptors point at moved to the second heap block (`B_*` in `ext/block.s`), after the tab icon's
 bitmaps and from a new 64 B line, as the icon is written uncached and the tables through the cache.
@@ -51,6 +51,37 @@ bitmaps and from a new 64 B line, as the icon is written uncached and the tables
 and each pointer. om-emu: `levertest`, `taketest`, `followtest` ALL PASS; P-MF in the AF Mode menu, the Custom Features tab and its icon.
 **Not tested on the camera.** The build still calls itself L7a / 1.2.0-alpha.1 until it gets a version of its own.
 
-## 4. Next
+## 4. The panel (`ext/lookinfo.s`)
 
-Drawing the panel (text as the Preset MF screen's; whether a see-through box this large can be drawn is unknown), the INFO handler, then a camera test.
+**All labels, no images (D, X).** A stock label (`0x8010`) can have a fill: descriptor +0x34 = 0 (0xffff = none; widget +0xa6) and +0x38 = the
+palette colour (widget +0xa8). So the see-through box is one empty label 360 x 378 with colour 17 (black, 140 of 255), the divider lines and the 12
+colour bars are empty labels too: 38 widgets. **This corrects notes/30 §2.1:** descriptor +0x14 is the string id (widget +0x82), not a background.
+
+| Need | How |
+|---|---|
+| place and size | vtable +0x2c `0x60bb4896`: a1 = {s16 left, top, right, bottom}, inclusive. It does not redraw: hide, place, show |
+| shown or not | `0x60cd8f7c`; the flag is bit 0 of widget +16 |
+| text colour | widget +0x84. The font draws its edges in the next two palette entries, so use the head of a ramp: 1 (yellow-green), 22 (white), 25 (light grey). 47 is the same yellow-green but 48 and 49 are green and blue: coloured edges |
+| the wheel's own label | id `0x90e`; "Quit [MENU]" = string 1259 while the panel shows the name, our text with the name when it is hidden again |
+
+**Hooks: none new.** Only our copies of state 2's tables: child 2's handler 5 becomes `wheel_key` (24) and its enter hook `wheel_enter`. Both call the
+stock one and then `li_update`, which reads slot and Vivid (settings 617, 618) and redraws what changed. Outside the feature block the image
+is byte for byte 1.2.0-alpha.1's.
+
+- INFO toggles; the choice lasts until the camera is turned off, and starts hidden.
+- No look in the slot (0, or 11-29 at Vivid -4): no panel, no hint, INFO does nothing. No pack loaded, or another function in this state: all stock.
+- Values are checked as the look engine checks them (`cc_stub.s`): out of range shows as Off or 0. Whites and blacks (33, 34), hue, lightness and
+  the v4 matrix are not shown.
+
+**Room:** more tables moved to the second block (the menu's, the AF icon lists, Preset MF's panel descriptor), which also holds the panel's
+descriptors and widget pointers. Feature block: 15,794 B stored + 520 B of tables, **56 B left**. The next feature needs new room.
+
+**Tests (om-emu):** `ext/lookinfocheck.mjs` ALL PASS: the texts and bars of all 29 colour looks and 10 B&W stocks against `LOOKS.BIN` and `bw_table`;
+empty slots; 20 fast dial turns; 25 times closed and opened with the memory given back; a half-press; Highlight & Shadow (the same state) with stock INFO.
+`levertest`, `taketest`, `followtest` ALL PASS; `verify_flash_ext.mjs` 43/43; `preflash.py` ALL PASS (update `972eee32fdadb69d...`, still named L7a).
+
+**Only the camera can show:** how readable it is over a live picture (om-emu has none), and how fast it follows the dial.
+
+## 5. Next
+
+A version and ladder step of its own, then a camera test. An editor (rows by UP / DOWN, values by LEFT / RIGHT) is an idea, not decided.

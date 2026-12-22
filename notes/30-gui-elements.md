@@ -55,7 +55,8 @@ the text equals `*(widget + 0x9c)`; splits lines on `\n`). Descriptor 92 B (stoc
 | +8 | flags (9) |
 | +0x0C | key pointer (8 zero bytes, one per widget) |
 | +0x10 | OSD plane (2) |
-| **+0x14** | **background colour**: 0 = none, **194** = transparent fill (stock live-view labels 216 / 217) |
+| **+0x14** | string id (corrected, notes/51; it is not a background colour: 194 is a text) |
+| **+0x34 / +0x38** | **fill**: 0 = filled, 0xffff = none / its palette colour |
 | +0x18 / +0x1C / +0x20 | text colour (22 white, 25 light grey), 15, 15 |
 | +0x24 / +0x25 | horizontal (0 left, 1 centre, 2 right) / vertical alignment |
 | +0x30 | font: **1 in every one of 1,599 stock label descriptors** (one UI font, one size) |

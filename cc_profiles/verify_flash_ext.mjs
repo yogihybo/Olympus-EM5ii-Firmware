@@ -320,17 +320,22 @@ if (fs.existsSync(path.join(REAL, 'image.bin'))) {
   // the tables that moved to the second block: stock bytes, our additions, and every pointer to them
   const own = (a, sym, n) => { for (let i = 0; i < n; i++) if (M.ld8(a + i) !== M.ld8(B + S[sym] + i)) return false; return true; };
   const p = a => M.ld32(a) - B2, T = S.B_AFM_TBL, L4 = o => [0, 1, 2, 3].map(k => o + k), afm = [12, 16, 28, 32, 84, 88, 100, 104];
-  let col = true; // [code][child]: four stock columns and ours, then our three codes
-  for (let i = 0; i < 35; i++) for (let c = 0; c < 5; c++) col &&= M.ld8(B2 + S.B_SS_IDX + 5 * i + c) === (c < 4 ? real[at(0x60f87118) + 4 * i + c] : M.ld8(B + S.ss_col5 + i));
+  let col = true; // [code][child]: four stock columns (the wheel's handler 5 -> wheel_key, 24) and ours, then our three codes
+  for (let i = 0; i < 35; i++) for (let c = 0; c < 5; c++) col &&= M.ld8(B2 + S.B_SS_IDX + 5 * i + c) === (c === 1 && real[at(0x60f87118) + 4 * i + 1] === 5 ? 24 : c < 4 ? real[at(0x60f87118) + 4 * i + c] : M.ld8(B + S.ss_col5 + i));
   for (let i = 0; i < 15; i++) col &&= M.ld8(B2 + S.B_SS_IDX + 175 + i) === (i % 5 < 4 ? 1 : 20);
   check('feature block: moved tables: the GUI state 0x02xx', p(B + S.w_ss + 8) === S.B_SS_IDX && p(B + S.w_ss + 12) === S.B_SS_HND && p(B + S.w_ss + 16) === S.B_SS_CODES && M.ld32(B + S.w_ss + 20) === B + S.ss_enter && M.ld32(B + S.w_ss + 24) === B + S.ss_exit
-    && same(B2 + S.B_SS_HND, 0x60f870c8, 80) && own(B2 + S.B_SS_HND + 80, 'ss_hnd_ours', 16) && same(B2 + S.B_SS_CODES, 0x60f86fb0, 280) && own(B2 + S.B_SS_CODES + 280, 'ss_codes_ours', 24) && col);
+    && same(B2 + S.B_SS_HND, 0x60f870c8, 80) && own(B2 + S.B_SS_HND + 80, 'ss_hnd_ours', 20) && M.ld32(B2 + S.B_SS_HND + 96) === B + S.wheel_key && M.ld32(B + S.ss_enter + 4) === B + S.wheel_enter && same(B2 + S.B_SS_CODES, 0x60f86fb0, 280) && own(B2 + S.B_SS_CODES + 280, 'ss_codes_ours', 24) && col);
   check('feature block: moved tables: the setting bar\'s handlers', p(B + S.w_p4 + 12) === S.B_P4_HND && same(B2 + S.B_P4_HND, 0x60f805ec, 472) && M.ld32(B2 + S.B_P4_HND + 472) === B + S.premf_info);
   check('feature block: moved tables: the AF group', p(B + S.w_afdesc + 4) === S.B_AFREC && p(B + S.w_afdesc2 + 4) === S.B_AFREC && same(B2 + S.B_AFREC, 0x6039fa20, 320) && [...Array(16).keys()].every(i => M.ld32(B2 + S.B_AFREC + 320 + 4 * i) === (i === 3 ? 1 : 0)));
   check('feature block: moved tables: the bar\'s AF lists', [572, 624].every(r => p(B2 + r + 4) === S.B_TA && p(B2 + r + 8) === S.B_TB && p(B2 + r + 36) === S.B_TS && M.ld32(B2 + r + 40) === 6)
     && [['B_TA', 0x60f61030, 'row_icon'], ['B_TB', 0x60f6106c, 'row_icon'], ['B_TS', 0x60f610a8, 'row_text']].every(([t, f, o]) => same(B2 + S[t], f, 60) && own(B2 + S[t] + 60, o, 12)));
   check('feature block: moved tables: the menu\'s AF Mode', p(B + S.w_afm_rec + 4) === T && same(B2 + T, 0x60f92990, 144, afm.flatMap(L4)) && afm.every((o, i) => i % 2 ? M.ld32(B2 + T + o) === 6 : p(B2 + T + o) === S.B_AFM_LIST)
     && same(B2 + S.B_AFM_LIST, 0x60f903b0, 60) && own(B2 + S.B_AFM_LIST + 60, 'afm_pmf', 12));
+  check('feature block: moved tables: the main menu', [0x60000, B2 + S.B_M_TABS, B2 + S.B_M_HELP, B2 + S.B_M_ITEMS, 0x60f6faec].every((v, i) => M.ld32(B2 + S.B_M_MASTER + 4 * i) === v)
+    && same(B2 + S.B_M_TABS, 0x60f6fa5c, 72, [...Array(12).keys()].map(i => 48 + i)) && own(B2 + S.B_M_TABS + 48, 'cf_tab', 12) && same(B2 + S.B_M_HELP, 0x60f6faa4, 72, [...Array(12).keys()].map(i => 48 + i)) && own(B2 + S.B_M_HELP + 48, 'cf_tabhelp', 12)
+    && same(B2 + S.B_M_ITEMS, 0x60f6f9b4, 168, [...Array(28).keys()].map(i => 112 + i)) && own(B2 + S.B_M_ITEMS + 112, 'cf_items', 28));
+  check('feature block: moved tables: the AF icon lists and our panel', same(B2 + S.B_SCPL, 0x60ec0b7c, 80) && own(B2 + S.B_SCPL + 80, 'ent_scp', 16) && same(B2 + S.B_LVL, 0x60f02608, 80) && own(B2 + S.B_LVL + 80, 'ent_lv', 16)
+    && same(B2 + S.B_PDESC, 0x60df33c0, 44, [0, 1]) && M.ld8(B2 + S.B_PDESC) === 0xf0 && M.ld8(B2 + S.B_PDESC + 1) === 0x60);
   check('feature block: the tables share no 64 B with the uncached tab icon', S.B_TABS % 64 === 0 && S.B_TABS >= S.B_ICON + 64 + 2 * S.ICON_BITS && S.BIG_SIZE <= 16384);
   check('feature block: loads once', !r2.fault && r2.regsOk && r2.calls.length === 0);
   const bad = Buffer.from(real); bad[EXT_PAYLOAD_OFF + 5000] ^= 4;

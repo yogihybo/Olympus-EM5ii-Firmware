@@ -21,12 +21,23 @@
 	.equ	B_SS_CODES,	B_AFREC + 384		/* 304 */
 	.equ	B_SS_IDX,	B_SS_CODES + 304	/* 192 */
 	.equ	B_AFM_TBL,	B_SS_IDX + 192		/* 144 */
-	.equ	B_SS_HND,	B_AFM_TBL + 144		/* 96 */
-	.equ	B_TA,		B_SS_HND + 96		/* 72 each */
+	.equ	B_SS_HND,	B_AFM_TBL + 144		/* 100 */
+	.equ	B_TA,		B_SS_HND + 100		/* 72 each */
 	.equ	B_TB,		B_TA + 72
 	.equ	B_TS,		B_TB + 72
 	.equ	B_AFM_LIST,	B_TS + 72
-	.equ	BIG_SIZE,	B_AFM_LIST + 72
+	.equ	B_LI,		B_AFM_LIST + 72		/* the look info panel's label descriptors (lookinfo.s) */
+	.equ	B_LI_W,		B_LI + 38 * 104		/* its widgets, 152 */
+	.equ	B_LI_U16,	B_LI_W + 152		/* its text on the way to a label, 64 */
+	.equ	B_M_TABS,	B_LI_U16 + 64		/* 72 */
+	.equ	B_M_HELP,	B_M_TABS + 72		/* 72 */
+	.equ	B_M_ITEMS,	B_M_HELP + 72		/* 168 */
+	.equ	B_M_MASTER,	B_M_ITEMS + 168		/* 20 */
+	.equ	B_PDESC,	B_M_MASTER + 20		/* 44 */
+	.equ	B_SCPL,		B_PDESC + 44		/* 96 */
+	.equ	B_LVL,		B_SCPL + 96		/* 96 */
+	.equ	BIG_SIZE,	B_LVL + 96
+	.global	B_LI, B_LI_W, B_LI_U16, B_PDESC, B_SCPL, B_LVL, big_ptr, s_off
 	.equ	TABS_WORDS,	(BIG_SIZE - B_TABS) / 4
 	.equ	CF_FIRST,	2287			/* Custom Features' rows: 2287-2291 (notes/49) */
 	.equ	CF_PROP,	0x9192			/* their store: property 0x919 element 2, u16, "P" + bits */
@@ -152,7 +163,7 @@ ext_init:
 	BPUT	B_SS_HND, w_ss+12
 	BPUT	B_SS_CODES, w_ss+16
 	BCOPY	B_SS_HND, 0x60f870c8, 80
-	MORE	ss_hnd_ours, 16
+	MORE	ss_hnd_ours, 20
 	BCOPY	B_SS_CODES, 0x60f86fb0, 280
 	MORE	ss_codes_ours, 24
 	mov	a3,a0
@@ -168,6 +179,19 @@ ext_init:
 	inc	a0
 	add	-1,d2
 	bne	2b
+	mov	a3,a0				/* child 2, the wheel: what stock handler 5 gets goes to wheel_key (lookinfo.s) */
+	add	B_SS_IDX + 1,a0
+	mov	35,d2
+4:	movbu	(a0),d0
+	cmp	5,d0
+	bne	5f
+	mov	24,d0
+	movbu	d0,(a0)
+5:	add	5,a0
+	add	-1,d2
+	bne	4b
+	mov	a3,a0
+	add	B_SS_IDX + 175,a0
 	mov	3,d2				/* our three codes: ignored (1) by the stock children, MENU (20) by ours */
 3:	mov	0x01010101,d0
 	movbu	d0,(a0)
@@ -241,13 +265,13 @@ ext_init:
 	mov	d0,(624+40,a3)
 
 	/* the AF icon's image lists (SCP cell; live view) with a sixth entry, and our panel's descriptor */
-	COPY	premf_scpl, 0x60ec0b7c, 80
-	COPY	premf_scpl+80, ent_scp, 16
-	COPY	premf_lvl, 0x60f02608, 80
-	COPY	premf_lvl+80, ent_lv, 16
-	COPY	premf_desc, 0x60df33c0, 44
+	BCOPY	B_SCPL, 0x60ec0b7c, 80
+	MORE	ent_scp, 16
+	MORE	0x60f02608, 80
+	MORE	ent_lv, 16
+	BCOPY	B_PDESC, 0x60df33c0, 44
 	mov	0x60f0,d0
-	movhu	d0,(premf_desc)
+	movhu	d0,(B_PDESC,a3)
 
 	/* the menu's AF Mode (Custom Menu A; setting group 15: 290, 291, 537, 540): its 20-B record, the four 36-B rows and the
 	   value list, with a sixth value (P-MF) for 290 and 537, the Still Picture rows. Each of those rows has two pointers to
@@ -267,12 +291,22 @@ ext_init:
 
 	/* Custom Features: the main menu's tab names, help and row descriptors (6 each), tab 4 (Accessory Port, which the
 	   E-M5 II hides) ours. Its rows: cf_names, cf_helps; three Off/On pickers, then two of status (notes/49) */
-	COPY	m_tabs, 0x60f6fa5c, 72
-	COPY	m_tabs+48, cf_tab, 12
-	COPY	m_help, 0x60f6faa4, 72
-	COPY	m_help+48, cf_tabhelp, 12
-	COPY	m_items, 0x60f6f9b4, 168
-	COPY	m_items+112, cf_items, 28
+	BCOPY	B_M_TABS, 0x60f6fa5c, 72 + 72		/* the names, then the help: one after the other in the camera too */
+	BCOPY	B_M_TABS+48, cf_tab, 12
+	BCOPY	B_M_HELP+48, cf_tabhelp, 12
+	BCOPY	B_M_ITEMS, 0x60f6f9b4, 168
+	BCOPY	B_M_ITEMS+112, cf_items, 28
+	mov	0x00060000,d0			/* the main menu: 6 tabs; names, help, rows, the stock bottom line */
+	mov	d0,(B_M_MASTER,a3)
+	mov	a3,d0
+	add	B_M_TABS,d0
+	mov	d0,(B_M_MASTER+4,a3)
+	add	72,d0
+	mov	d0,(B_M_MASTER+8,a3)
+	add	72,d0
+	mov	d0,(B_M_MASTER+12,a3)
+	mov	0x60f6faec,d0
+	mov	d0,(B_M_MASTER+16,a3)
 
 	clr	d0
 	ret	[d2,d3,a2,a3],20
@@ -345,7 +379,8 @@ ext_menu:
 	bne	1f
 	call	cf_looks,[d2,d3],12
 	call	cf_icon,[d2,d3,a2,a3],44
-	mov	m_master,d0
+	mov	(big_ptr),d0
+	add	B_M_MASTER,d0
 	jmp	MENU_CONT
 1:	add	0x60f6fb4c,d0
 	jmp	MENU_CONT
@@ -720,8 +755,6 @@ scpy:	movbu	(a1),d0
 1:	retf	[],0
 
 	.balign	4
-m_master:					/* the main menu: 6 tabs; names, help, rows, the stock bottom line */
-	.long	0x00060000, m_tabs, m_help, m_items, 0x60f6faec
 cf_tab:		.long	4, 5, s_title
 cf_tabhelp:	.long	4, 5, s_tabhelp
 cf_items:	.hword	4, 5				/* tab 4, 5 rows */
@@ -762,15 +795,15 @@ s_notloaded:	.asciz	"Not loaded"
 	.balign	4
 ss_desc:
 	.byte	5, 0
-	.hword	38, 24, 38
+	.hword	38, 25, 38
 	.long	0, 0, 0, ss_enter, ss_exit	/* the index, handlers and codes: ext_init */
 	.long	0, 0
 ss_enter:
-	.long	0x60ccd78b, 0x60ccd05a, 0x60ccd40c, 0x60ccd60c, premf_enter
+	.long	0x60ccd78b, wheel_enter, 0x60ccd40c, 0x60ccd60c, premf_enter
 ss_exit:
 	.long	0x60ccd9cf, 0x60ccd456, 0, 0x60ccd6c0, premf_exit
 ss_hnd_ours:
-	.long	premf_menu, premf_goto, premf_dial, premf_ok	/* 20 .. 23 */
+	.long	premf_menu, premf_goto, premf_dial, premf_ok, wheel_key	/* 20 .. 24 */
 ss_codes_ours:
 	.long	0x9033, 35, 0x9030, 36, 0x9734, 37
 af_vals:
@@ -798,7 +831,7 @@ hud_ptr:	.long	w_hud - 7360		/* the bar's BSS_PACK_PTR: its state no longer sits
 
 	.section .work, "aw", @nobits
 	.balign	4
-	.global	premf_scpl, premf_lvl, premf_desc
+	.global	li_have, li_on, li_panel, li_mode, li_rows, li_slot, li_sat, li_cur, li_buf
 work:
 w_hud:		.space	160			/* hud_dof's state + Preset MF's fields (premf_screen.s) */
 big_ptr:	.space	4				/* the second block, cached: the bar, then B_* */
@@ -809,16 +842,20 @@ w_ss:		.space	32
 w_p4:		.space	32
 w_afdesc:	.space	20
 w_afdesc2:	.space	20
-premf_scpl:	.space	96
-premf_lvl:	.space	96
-premf_desc:	.space	44
 w_afm_rec:	.space	20
-m_tabs:		.space	72
-m_help:		.space	72
-m_items:	.space	168
 cf_lbuf:	.space	16
 cf_area:	.space	4				/* cf_icon */
 cf_es:		.space	16
 cf_rs:		.space	32				/* cf_icon's row: ink lo / hi, rim lo / hi, colour, rim colour, colour 2, y & 1 */
+/* the look info panel (lookinfo.s) */
+li_on:		.space	4			/* shown; kept until the camera is turned off */
+li_have:	.space	4			/* the layout of the slot's look, 0 = none */
+li_panel:	.space	4			/* the panel our widgets are on */
+li_mode:	.space	4			/* the layout showing */
+li_rows:	.space	4
+li_slot:	.space	4
+li_sat:		.space	12			/* the bars as drawn */
+li_cur:		.space	12
+li_buf:		.space	32
 work_end:
 	.equ	work_words, (work_end - work) / 4

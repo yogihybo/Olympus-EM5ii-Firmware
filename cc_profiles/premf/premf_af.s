@@ -311,8 +311,9 @@ premf_tick:                      # Step 6, the drive (notes/45 §6): on every GU
 	call LENS_INFO,[d2],8
 	cmp 0,a0
 	bne 3f
-	clr d0                   # no lens: the next one gets its distance by command again
+	clr d0                   # no lens: the next one gets its distance by command again, and no correction
 	movbu d0,(premf_by)
+	movhu d0,(premf_k)
 	bra 7f
 3:	mov a0,a2                # the lens record
 	call LENS_STAT,[d2,a2],12 # bit 0 = not ready
@@ -349,10 +350,19 @@ premf_tick:                      # Step 6, the drive (notes/45 §6): on every GU
 3:
 	movbu (PMF_FL),d0
 	and d3,d0
-	beq 2f
-	cmp NO_POS,a3            # driven: again only when the position has changed, as it does with the zoom. 3 steps or
+	bne 5f
+	movbu d0,(premf_fixn)    # (0) a new drive: the correction may look again
+	bra 2f
+5:	cmp NO_POS,a3            # driven: again only when the position has changed, as it does with the zoom. 3 steps or
 	beq 9f                   # less don't count. Without a table the lens keeps the distance itself
-	mov a3,d1
+	call premf_fix,[d2,d3,a2,a3],24
+	cmp 0,d0                 # the lens says it landed elsewhere: the position again, with the corrected table
+	beq 5f
+	mov d2,d0
+	mov a2,a0
+	call premf_target,[d2,d3,a2,a3],24
+	mov d0,a3
+5:	mov a3,d1
 	movhu (premf_last),d0
 	exth d0
 	sub d0,d1
@@ -400,7 +410,12 @@ premf_target:                    # d0 = distance in 5 mm units (0xffff = infinit
 	movhu (654,a0),d3
 	cmp 0,d3
 	beq 9f
-	mov a2,a3
+	movhu (premf_k),d0       # the correction premf_fix found, x 1/1024 (0 = none)
+	cmp 0,d0
+	beq 3f
+	mul d0,d3
+	lsr 10,d3
+3:	mov a2,a3
 	add 22,a3
 	movhu (a3),d1
 	exth d1
@@ -442,6 +457,71 @@ premf_target:                    # d0 = distance in 5 mm units (0xffff = infinit
 	exth d0
 	ret [d2,d3,a2,a3],24
 9:	mov NO_POS,d0
+	ret [d2,d3,a2,a3],24
+premf_fix:                       # d2 = distance (5 mm units), a2 = the lens record, a3 = the position driven to -> d0 = 1 when the
+	movbu (8,a2),d0          # correction changed. Once the lens has got there (record + 38 within 3 steps), compare the distance
+	movbu (premf_kz),d1      # it reports (record + 12, mm; what the bar shows) with the one set. More than 1/16 off: scale the
+	cmp d1,d0                # nearest focus premf_target uses by reported / set. The Panasonic 12-32 at 12 mm lands 1.5 x too
+	beq 1f                   # far with the table as it is (notes/45 §45). At most twice per drive and zoom step, between x 1/2
+	movbu d0,(premf_kz)      # and x 2. Not for infinity or the nearest end, which the table holds as they are
+	clr d0
+	movbu d0,(premf_fixn)
+1:	movbu (premf_fixn),d0
+	cmp 2,d0
+	bcc 9f
+	cmp 0xffff,d2
+	beq 9f
+	cmp 0,d2
+	beq 9f
+	movhu (32,a2),d0
+	exth d0
+	cmp a3,d0
+	beq 9f
+	movhu (38,a2),d0
+	exth d0
+	movhu (premf_last),d1
+	exth d1
+	sub d1,d0
+	add 3,d0
+	cmp 6,d0
+	bhi 9f
+	mov (12,a2),d3           # reported, mm
+	cmp 0,d3
+	beq 9f
+	cmp 0xfffe,d3
+	bhi 9f
+	mov d2,d1                # set, mm
+	asl2 d1
+	add d2,d1
+	mov d3,d0
+	sub d1,d0
+	bcc 2f
+	mov d1,d0
+	sub d3,d0
+2:	asl 4,d0
+	cmp d1,d0
+	bls 9f
+	movbu (premf_fixn),d0
+	inc d0
+	movbu d0,(premf_fixn)
+	movhu (premf_k),d0
+	cmp 0,d0
+	bne 3f
+	mov 1024,d0
+3:	mul d3,d0
+	clr d2
+	mov d2,mdr
+	divu d1,d0
+	cmp 512,d0
+	bcc 4f
+	mov 512,d0
+4:	cmp 2048,d0
+	bls 5f
+	mov 2048,d0
+5:	movhu d0,(premf_k)
+	mov 1,d0
+	ret [d2,d3,a2,a3],24
+9:	clr d0
 	ret [d2,d3,a2,a3],24
 premf_go:                        # d1 = the position: autofocus's own move (0x60452680; notes/45 §37), command 0x60 with action 3. d0
 	mov d1,d3                # and the frame as premf_drive, which jumps here
@@ -535,6 +615,10 @@ premf_lost: .byte 0              # times the lens has gone after a drive since P
 premf_busy: .byte 0              # a drive is unanswered. Read with premf_lost as one halfword
 premf_last: .short 0             # the position last driven to
 premf_by: .byte 0                # this lens is driven by position: it didn't answer DST_ABS
+premf_fixn: .byte 0              # corrections since the last drive or zoom step (premf_fix)
+premf_kz: .byte 0                # the zoom step they were for
+	.balign 2
+premf_k: .short 0                # the correction to the nearest focus, x 1/1024 (0 = none)
 	.balign 2
 premf_lvcode:                    # the bar screen's AF icon (0x60c53a6c, jmp over movbu (a3),d0 / mov a0,a2 / cmp 0,d0):
 	movbu (a3),d0            # its 1-based icon code is 0 (hidden) for an AF mode the stock table lacks; with PreMF

@@ -11,6 +11,28 @@ What changed in each version, newest first. Every version was flashed and tested
 **Numbering:** the second number goes up for new features (1.1 → 1.2); a third number is for fixes and small additions (1.1.1). The build name in brackets is the one used in the
 [technical docs](docs/TECHNICAL.md#4-flash-ladder).
 
+## 1.1.2 (2026-12-22, build L6z)
+
+Fixes for Preset MF, mainly for the Panasonic 12-32mm. It includes everything in the three 1.1.2 test versions below.
+
+**Changed**
+- P-MF moves the Panasonic 12-32mm the way autofocus does, because that lens ignores the "go to this distance" command. Any other lens that
+  doesn't answer that command is moved the same way. All other lenses work as before.
+- New: with a lens moved that way, P-MF checks where the lens says it landed. If that is noticeably off the distance you set, it makes a second focus move. With
+  the 12-32mm at 12mm, the first move was reported to land about 1.5 times too far (10 m showed about 15 m).
+- P-MF waits until a lens that collapses is extended before it moves it, sends no command to a lens that hasn't answered the last one, and stops after a
+  lens has dropped out eight times. Switch to S-AF and back to P-MF to start it again.
+
+**Fixed**
+- With the Panasonic 12-32mm, P-MF now moves the lens, the camera is no longer slow, and AF-ON works (reported by a user on 1.1.2-alpha.2,
+  [issue 4](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues/4)).
+- Custom Menu A › AF Mode › Still Picture lists P-MF. Before, it showed a blank row when P-MF was set.
+- Preset MF screen: a half-press on something very far away sets ∞, and the white and yellow focus marks follow the lens.
+
+**Tested**
+- Flashed and tried with the Panasonic 14-42mm and 20mm and the Olympus 12mm and 45mm: all work. The distance shown for the same subject varies a little from lens to lens.
+- The second focus move was tested in an emulator, not yet on a 12-32mm. If you have one, please tell us in issue 4 what live view shows after you set 10 m and 0.5 m.
+
 ## 1.1.2-alpha.3 (2026-12-22, build L6y)
 
 A test version. It includes everything in 1.1.2-alpha.2.

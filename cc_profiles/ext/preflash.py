@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """preflash.py — L7a's update file and its checks (notes/23 rules, notes/31). Run make_ext.py first. Never flashes.
 
-Writes build/L7a/SD card/DCOLYMP/E1184100.BIN, "build/L7a/back to L6y/DCOLYMP/..." and "build/L7a/restore stock/...".
+Writes build/L7a/SD card/DCOLYMP/E1184100.BIN, "build/L7a/back to L6z/DCOLYMP/..." and "build/L7a/restore stock/...".
 With a folder of RAM-tested slices as argument, also lists what differs from them."""
 import hashlib
 import json
@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_ext as X             # noqa: E402
 import flash_ladder as F         # noqa: E402
 ROOT, OUT = X.ROOT, X.ROOT / "build" / X.STEP
-PREV = "L6y"                     # the step on the camera now
+PREV = "L6z"                     # the step on the camera now
 repack, sha = X.l6j.repack, X.sha
 bad = 0
 

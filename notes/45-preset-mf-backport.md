@@ -1804,3 +1804,31 @@ choosing S-AF and then P-MF there sets Still Picture to each; on fresh starts `p
 
 **Camera (C, flashed 2026-12-22, released as 1.1.2-alpha.3).** The menu's AF Mode › Still Picture lists P-MF; choosing it there sticks after power-off and
 on and shows in the Super Control Panel. The Super Control Panel and the distance setting work as before.
+
+## 45. L6z: correcting a lens that lands off the distance set (2026-12-22; om-emu = X, camera = C, inferred = I)
+
+**Report (issue 4, clarence-35, 2026-12-22, alpha.2, Panasonic 12-32 at 12 mm).** Set 10 m: the bar shows about 15 m. Set 0.5 m: about 0.75 m. Infinity: infinity.
+The miss changes as the lens zooms; at 32 mm it usually lands on the distance.
+
+**Reading (I).** The same ratio (1.5) near and far means the scale in 1 / distance is off, not the table's shape or timing. P-MF spaces the six table entries
+from infinity to the nearest focus the lens reports for the zoom step (record + 654 + 16 n). The 12-32 focuses to 0.2 m at 12-20 mm and 0.3 m at 21-32 mm, and
+0.3 / 0.2 = 1.5. A table spaced for 0.3 m at every zoom would fit all three readings. Not checked: we have no 12-32.
+
+**Fix: check after the move (`premf_fix`, called from `premf_tick`).** Only for lenses moved by position (the 12-32, and lenses that never answered DST_ABS).
+Once the lens has got there (record + 38 within 3 steps of the position sent), its own distance (record + 12, mm; what the bar shows) is compared with the
+one set. More than 1/16 off: a factor `premf_k` (x 1/1024, 0 = none) becomes k x reported / set, and `premf_target` scales the nearest focus by it. The new
+position differs from the last, so the existing check sends it.
+- At most two corrections per drive and zoom step; `premf_k` stays between x 1/2 and x 2.
+- Kept while the lens stays on, so the next distance starts corrected. It is cleared when the lens goes.
+- Not for infinity or the nearest end, which the table holds exactly, nor for reports of 0 or past 65 m.
+
+**Checks (X).** `make_ext.py` (block 11,046 B stored, 2,820 B left). `preflash.py` all pass (against L6y only the block differs). The new
+`fixtest.mjs` (the 12-32's identity, the 14-42's table): lands 3% off, left alone; lands at 15 m for 10 m, k = 1536 and moved to the table's 10 m with
+the nearest focus x 1.5; the next distance (0.5 m) is sent corrected; infinity, far-off reports and lenses moved by distance are left alone; the factor stops
+at x 1/2; lens off and on clears it. On fresh starts: `postest`, `followtest`, `taketest`, `lensdroptest`, `touchtest`, `touchshoottest`, `levertest`.
+
+**Camera (C, flashed 2026-12-22, released as 1.1.2).** P-MF works with the Panasonic 14-42 and 20 and the Olympus 12 and 45. The distance shown for the same
+subject varies a little between lenses (I: each lens's own distance report). None of them is moved by position, so the correction itself wasn't exercised.
+
+**Open (C).** Whether the 12-32's reported distance is as reliable as its table. If it is coarse, the correction could still miss. clarence-35's bar readings suggest it
+tracks.

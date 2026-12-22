@@ -1,6 +1,6 @@
 # 49. Custom Features menu, stacking with any lens, movies past 29 minutes (L7a, 1.2.0-alpha.1)
 
-L7a builds on L6y (1.1.2-alpha.3). It adds a sixth main-menu tab, **Custom Features**, after Setup, with our own
+L7a builds on L6z (1.1.2), merged in after L6z was released, with its P-MF correction (notes/45 §45; fixtest passes on the merge). It adds a sixth main-menu tab, **Custom Features**, after Setup, with our own
 icon. Its rows:
 
 | Row | Id | Kind | Default | Effect |
@@ -69,7 +69,7 @@ here (below). Everything was tested in om-emu E118 (Panasonic 14-42 II emulated)
 
 ## Checks
 
-- **preflash:** ALL PASS. Against L6y, outside the block, only the menu's and the two switches' hooks, the menu
+- **preflash:** ALL PASS. Against L6z (1.1.2), outside the block, only the menu's and the two switches' hooks, the menu
   edits and the stubs differ. The existing stubs keep their addresses (the new data is at the end of `.s1a` and
   `.s2`).
 - **P-MF tests (om-emu, fresh starts):** postest, followtest, taketest, lensdroptest, touchtest, touchshoottest and
@@ -78,4 +78,4 @@ here (below). Everything was tested in om-emu E118 (Panasonic 14-42 II emulated)
   Off hides the bar.
 - **Not tested in om-emu:** keeping the setting across power cycles (`--nvram off`). That is for the camera test.
 
-Block: 13010 B stored + 2872 B tables, 456 B of 16384 left. Stub cave `.text` 928 / 981 B.
+Block (with 1.1.2 merged in): 13258 B stored + 2872 B tables, 200 B of 16384 left. Stub cave `.text` 928 / 981 B.

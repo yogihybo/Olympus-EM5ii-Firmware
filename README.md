@@ -26,6 +26,16 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
 
 ## What's new
 
+**Version 1.1.2 (22 December 2026)**: Preset MF fixes, mainly for the Panasonic 12-32mm
+- **Panasonic 12-32mm works in P-MF.** In 1.1.1 the lens didn't move, the camera could become slow, and AF-ON could stop working. P-MF now moves it
+  the way autofocus does, because this lens ignores the camera's "go to this distance" command.
+- **A second focus move when the lens lands off.** At the wide end the 12-32mm was reported to land about 1.5 times too far (10 m showed about 15 m).
+  P-MF now checks where the lens says it landed and, if that is noticeably off, moves it again. Not yet tried on a 12-32mm: please report in
+  [issue 4](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues/4).
+- **Safer with any lens:** P-MF waits for a collapsible lens to extend, never sends a command to a lens that hasn't answered the last one,
+  and stops after a lens has dropped out eight times (switch to S-AF and back to restart it).
+- The menu's AF Mode list (Custom Menu A) shows P-MF instead of a blank row, and a half-press on the Preset MF screen can set ∞.
+
 **Version 1.1.1 (19 December 2026)**
 - **Fixed:** if your Fn lever switches AF modes, the camera no longer gets stuck in P-MF. Each lever position has its own AF mode again.
 - **P-MF in both lever positions**, each with its own saved distance: flick the lever to move the lens from one to the other.
@@ -282,10 +292,10 @@ You need a lens with electronic focus; it works for stills (movie mode has its o
 | Olympus 45mm | Works |
 | Panasonic 14-42mm (not the power zoom) | Works. After zooming, give the lens a moment to return to the preset distance (same behaviour as in S-AF) |
 | Panasonic 20mm | Works |
-| Panasonic 12-32mm | **Doesn't work in 1.1.1:** the lens doesn't move, the camera can become slow, and AF-ON may stop working. Works in the test version 1.1.2-alpha.2 and later (reported by a user; how closely it lands not checked yet) |
-| OM System 12-45mm | Seemed fine in 1.1.2-alpha.2 (reported by a user) |
+| Panasonic 12-32mm | Works in 1.1.2: the lens moves, the camera stays quick and AF-ON works (reported by a user). At 12mm the first move landed too far; 1.1.2 then makes a second move, not yet tried on this lens. In 1.1.1 the lens doesn't move, the camera can become slow, and AF-ON may stop working |
+| OM System 12-45mm | Seemed fine in a 1.1.2 test version (reported by a user) |
 
-With the 12-32mm, use another AF mode or the test version. If the camera has become slow, choosing S-AF and turning it off and on may clear it. Other lenses should work but haven't been tried.
+With the 12-32mm, update to 1.1.2. If the camera has become slow on 1.1.1, choosing S-AF and turning it off and on may clear it. The distance shown for the same subject can differ a little between lenses: each lens reports its own distance. Other lenses should work but haven't been tried.
 Tell us how yours does in [issue 4](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues/4).
 
 ## Make and share looks

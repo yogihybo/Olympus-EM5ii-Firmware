@@ -1,6 +1,6 @@
 # 51. Look info panel on the Color Creator wheel: design and first steps
 
-Branch `look-info` (from `release-1.2`). **Built and working in om-emu (§4); not flashed, not seen on the camera.** Tags: X = seen in om-emu, D = from
+Branch `look-info` (from `release-1.2`). **Built (§4) and flashed as L7b, 1.2.0-alpha.2, on 2026-12-23: the user reports all working well.** Tags: X = seen in om-emu, D = from
 the disassembly, U = the user's decision.
 
 ## 1. Design (U, 2026-12-23)
@@ -80,9 +80,10 @@ descriptors and widget pointers. Feature block: 15,794 B stored + 520 B of table
 empty slots; 20 fast dial turns; 25 times closed and opened with the memory given back; a half-press; Highlight & Shadow (the same state) with stock INFO.
 `levertest`, `taketest`, `followtest` ALL PASS; `verify_flash_ext.mjs` 43/43; `preflash.py` ALL PASS.
 
-**Only the camera can show:** how readable it is over a live picture (om-emu has none), and how fast it follows the dial.
+**Camera (2026-12-23, L7b, update `e5b7d2ea301f5ede...`):** flashed by the user: "all working well". Not reported one by one: readability over bright and
+dark scenes, speed on the dial, which lens was on. The tab icon's outline, bolt and corner were redrawn in the same build (notes/49).
 
 ## 5. Next
 
-Ladder step **L7b**, version **1.2.0-alpha.2** (the user's choice: the same line of menu and screen improvements as alpha 1). Camera test, then the
-builder, `patch/`, README and changelog. An editor (rows by UP / DOWN, values by LEFT / RIGHT) is an idea, not decided.
+Ladder step **L7b**, version **1.2.0-alpha.2** (the user's choice: the same line of menu and screen improvements as alpha 1), camera test passed. To do: the
+builder, `patch/L7b.json`, README, changelog, notes/23, docs/TECHNICAL.md, merge into `release-1.2`. An editor (rows by UP / DOWN, values by LEFT / RIGHT) is an idea, not decided.

@@ -91,3 +91,4 @@ Block (with 1.1.2 merged in): 13258 B stored + 2872 B tables, 200 B of 16384 lef
   The menu builder (`0x60c8d569`, where `ext_menu` ran `cf_looks`) runs once per power-on, so the text was never redone. `cf_get` now runs `cf_looks`
   whenever the row's value is read. om-emu: "Not loaded", then a half-press, then the menu again shows "32 looks".
 - **Third flash (`c129a55c…`).** The user reports that Looks Pack now updates after the first half-press.
+- **Stacking, Any Lens on the camera** (same build): the user checked that the row takes effect: with it On, focus stacking is offered with a lens not on Olympus's list. The lens used wasn't stated.

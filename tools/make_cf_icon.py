@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 W, H = 64, 58
-CARD = [(17, 11), (38, 11), (47, 20), (47, 47), (17, 47)]          # a solid card, its top-right corner cut
+CARD = [(17, 11), (41.5, 11), (47, 16.5), (47, 47), (17, 47)]          # a solid card, its top-right corner cut
 # the bolt: both blades' outer edges parallel (dx/dy -0.42), offset shoulders, a sharp point
 BOLT = [(31.5, 15), (40.5, 15), (35.5, 26), (42.5, 26), (27, 44), (30, 31), (23.5, 31)]
 

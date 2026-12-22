@@ -55,7 +55,7 @@ here (below). Everything was tested in om-emu E118 (Panasonic 14-42 II emulated)
 
 ## The tab icon (our own drawing)
 
-- `tools/make_cf_icon.py` draws it: a solid SD card with the top-right corner cut and a lightning bolt cut out. It
+- `tools/make_cf_icon.py` draws it: a solid SD card with a small top-right corner cut (5.5 px) and a lightning bolt cut out. It
   writes a 64-bit mask per row to `cf_icon.inc` (rows 10-47 of 64 × 58, 304 B).
 - The first time the menu opens, `cf_icon` turns the mask into two RLE type-3 images in the second heap block
   (BIG_SIZE + 4160, uncached as the bar's bitmaps): image 4402 (bright) and image 4403 (dim). hud_dof's `emit` packs

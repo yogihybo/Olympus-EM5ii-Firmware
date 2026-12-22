@@ -6,9 +6,29 @@ import sys
 from pathlib import Path
 
 W, H = 64, 58
-CARD = [(17, 11), (41.5, 11), (47, 16.5), (47, 47), (17, 47)]          # a solid card, its top-right corner cut
+def rounded(pts, r, which):
+    """pts with corners in which (indexes) rounded to radius r (5 points per arc)"""
+    import math
+    out = []
+    for i, (x, y) in enumerate(pts):
+        if i not in which:
+            out.append((x, y))
+            continue
+        (px, py), (nx, ny) = pts[i - 1], pts[(i + 1) % len(pts)]
+        ax, ay = (px - x) / math.hypot(px - x, py - y), (py - y) / math.hypot(px - x, py - y)
+        bx, by = (nx - x) / math.hypot(nx - x, ny - y), (ny - y) / math.hypot(nx - x, ny - y)
+        cx, cy = x + (ax + bx) * r, y + (ay + by) * r          # right-angle corners: the arc's centre
+        a0, a1 = math.atan2(y + ay * r - cy, x + ax * r - cx), math.atan2(y + by * r - cy, x + bx * r - cx)
+        if a1 - a0 > math.pi: a1 -= 2 * math.pi
+        if a0 - a1 > math.pi: a1 += 2 * math.pi
+        out += [(cx + r * math.cos(a0 + (a1 - a0) * k / 4), cy + r * math.sin(a0 + (a1 - a0) * k / 4)) for k in range(5)]
+    return out
+
+
+# a solid card, its top-right corner cut, the other three corners rounded as the stock icons' are
+CARD = rounded([(17, 11), (41.5, 11), (47, 16.5), (47, 47), (17, 47)], 3.5, {0, 3, 4})
 # the bolt: both blades' outer edges parallel (dx/dy -0.42), offset shoulders, a sharp point
-BOLT = [(31.5, 15), (40.5, 15), (35.5, 26), (42.5, 26), (27, 44), (30, 31), (23.5, 31)]
+BOLT = [(31.5, 15), (40.5, 15), (35.5, 26), (42.5, 26), (26, 45), (29.5, 31), (23.5, 31)]
 
 
 def inside(poly, x, y):

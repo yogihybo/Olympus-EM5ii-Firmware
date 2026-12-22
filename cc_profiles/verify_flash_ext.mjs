@@ -314,8 +314,8 @@ if (fs.existsSync(path.join(REAL, 'image.bin'))) {
   check('feature block: its tables are built', M.ld32(w) === real.readUInt32LE(0x60f39ab4 - BASE) && M.ld32(w + 4) === B + sy.block.w_ss && M.ld32(w + 12) === B + sy.block.w_p4);
   const r2 = go(real, { live, heapState });
   const B2 = M.ld32(B + sy.block.big_ptr), at = a => a - BASE, same = (a, from, n, skip = []) => { for (let i = 0; i < n; i++) if (!skip.includes(i) && M.ld8(a + i) !== real[at(from) + i]) return false; return true; };
-  const ours = [4, 8, 12, 36, 40].flatMap(o => [0, 1, 2, 3].map(k => 572 + o + k));
-  check('feature block: the second heap block holds the bar and the menu index', B2 === (HEAP_SLOTS[1] - 0x40000000) >>> 0 && same(B2, 0x60f63f48, 2704, ours) && M.ld32(B2 + 576) === B + sy.block.w_ta && M.ld32(B2 + 584) === 6
+  const ours = [572, 624].flatMap(r => [4, 8, 12, 36, 40].flatMap(o => [0, 1, 2, 3].map(k => r + o + k)));   // records 11 and 12: the AF mode
+  check('feature block: the second heap block holds the bar and the menu index', B2 === (HEAP_SLOTS[1] - 0x40000000) >>> 0 && same(B2, 0x60f63f48, 2704, ours) && M.ld32(B2 + 576) === B + sy.block.w_ta && M.ld32(B2 + 584) === 6 && M.ld32(B2 + 628) === B + sy.block.w_ta && M.ld32(B2 + 636) === 6
     && same(B2 + 2704, 0x60f807c4, 1440, [206]) && M.ld8(B2 + 2704 + 206) === 118 && M.ld32(B + sy.block.w_p4 + 8) === B2 + 2704);
   check('feature block: loads once', !r2.fault && r2.regsOk && r2.calls.length === 0);
   const bad = Buffer.from(real); bad[EXT_PAYLOAD_OFF + 5000] ^= 4;

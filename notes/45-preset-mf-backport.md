@@ -1777,3 +1777,27 @@ command adds another 10.5 s. 1.1.1 had no limit on sending again after a failed 
 
 **For the 12-32's owner:** lag of about 10 s right after P-MF moves (or fails to move) the lens, then normal, means the lens has no table and ignores DST_ABS.
 No lag and the lens moves: the position path works. Nothing to flash for this; it is what the current alpha already does.
+
+## 44. L6y: P-MF in the menu's AF Mode list (2026-12-22; D, om-emu = X; not flashed)
+
+**Report (issue 4, clarence-35, 2026-12-21, on 1.1.2-alpha.2):** the 12-32 now moves in P-MF, the lag is gone and AF-ON works (so the 12-32 has a
+position table, and §43's fallback isn't taken). The OM 12-45 seemed fine too. One fault: Custom Menu A > AF Mode > Still Picture shows a blank row
+after C-AF+TR. The SCP shows P-MF.
+
+**Cause (D).** The SCP's AF cell gets its six entries from our copy of the setting bar (record 11). The menu doesn't use the bar: it looks up a setting
+group's 20-B record in the table at `0x60f94328` (`0x60cddb0f`), and group 15 (AF Mode: 290, 291, 537, 540) at `0x60f94454` points at four 36-B rows
+(`0x60f92990`). Each row has two pointers to copies of the same 5-entry value list (+12 and +28, counts at +16 and +32; `0x60f903b0` and `0x60f8e2b4`,
+identical). With P-MF set, 290 holds a sixth value the list doesn't have: a blank row.
+
+**Fix (from the other agent's `custom-menu` branch, taken on its own).** At load, the block copies the record, the four rows and the list, adds a sixth
+value (9, with the SCP cell's string 3301, as `row_text`), and points the Still Picture rows (290, 537) at it with count 6. Movie (291, 540) stays stock. A
+hook at `0x60cddb23` (5 bytes, at the match: d1 = the record, d3 = the group) hands back our record for group 15 (entry 14, `ext_afmenu`). Setting
+bar record 12 has its own copy of record 11's lists (byte for byte the same), so it gets our six entries too.
+
+The rest of `custom-menu` (the Custom Features tab) waits for the next release: its state words `0xa1c18b2c`/`0xa1c18b30` lie in a stock table
+(`0xa1c18b10`, 8-B entries; stock writes `0xa1c18b30` at `0x6021f224`), it writes into the loaded icon sheet at a fixed heap address, and its emulator image
+no longer matches the flash image.
+
+**Checks (X).** `make_ext.py` (block 10,798 B stored, 3,076 B left; emulator image within 4 B of the flash image), `preflash.py` all pass (against L6w only
+the hook and the stubs' sections differ; the loader suite now also checks record 12). In om-emu: Still Picture lists P-MF as its sixth entry, Movie keeps its five;
+choosing S-AF and then P-MF there sets Still Picture to each; on fresh starts `postest`, `followtest`, `taketest`, `lensdroptest`, `touchtest`, `touchshoottest`, `levertest`.

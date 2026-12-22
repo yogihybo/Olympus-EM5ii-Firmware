@@ -6,7 +6,7 @@ Starts from the L6n recipe: the distance bar's code and data leave the image (th
 the first, which holds the loader and the stubs) and go into one E11X block with Preset MF. The image gets the loader,
 the stubs, eleven hook jumps, the panel and constructor slots, the AF group's member row and the HLS exit jump.
 
-  python -I cc_profiles/ext/make_ext.py            # build/ext/: image.bin (with the block in the flash tail), L6w.json
+  python -I cc_profiles/ext/make_ext.py            # build/ext/: image.bin (with the block in the flash tail), L6y.json
                                                    # and ram/: the RAM-test slices + commands.txt
 The RAM test can't put the block in flash, so its loader reads the block from the blank section gap at RAM_SRC instead:
 the same code but for the address of one call. Never flashes; build/ is gitignored."""
@@ -25,7 +25,7 @@ import make_wb_unlock as l6j   # noqa: E402
 import build_hud_dof as hud    # noqa: E402
 MN = Path(r"C:\msys64\opt\mn10300\bin")
 OUT, OBJ = ROOT / "build/ext", CC / "build/ext"
-BASE_STEP, STEP = "L6n", "L6w"      # built from L6n; L6o was the first with the block
+BASE_STEP, STEP = "L6n", "L6y"      # built from L6n; L6o was the first with the block
 FLASH_BASE, EXT_FLASH, EXT_SIZE = 0x40300020, 0x41418000, 16384
 RAM_SRC, RAM_COPY = 0x603F9000, 0x603FD000     # blank gap, not boot-loaded: RAM tests only
 STATE = 0xA1C18AF4
@@ -50,7 +50,7 @@ FW = dict(
     LENS_POST=0x6016A696, LENS_FREE=0x6016D02C, LENS_NATIVE=0x6014D6A3, LENS_ACT=0x6014E751, LENS_POLL=0x60174071, PROP_READ=0x60076BC6, PROP_WRITE=0x60076C9D, GETTER_W=0x602D6BC4,
     INFO_STOCK=0x60CB7DDD, IDX_BACK=0x60CD8FA6, IDX_OUT=0x60CD8FC7, LV_SHOW=0x60C53A73, LV_HIDE=0x60C53A94,
     OSD_NEXT=0x605F6440, LOCK_BACK=0x6047D4FA, JUDGE_MF=0x6047E22C, JUDGE_NOT=0x6047E23C, MFS_BACK=0x6076F667,
-    IS_MFS=0x6076F047, GET_BACK=0x602D6BD2, SET_BACK=0x602D6C35, BAR_BACK=0x60C7DF27)
+    IS_MFS=0x6076F047, GET_BACK=0x602D6BD2, SET_BACK=0x602D6C35, BAR_BACK=0x60C7DF27, AFM_BACK=0x60CDDB28)
 # constants used as immediates: known to the assembler, so no relocation
 CONST = dict(EXT_BLOCK=1, PMF_ID=4400, STR_LABEL=3300, STR_CELL=3301, FLAG_ID=2001, FLAG_IX=4, PROP_DESC=0xE224, PROP_IX=3)
 ALIAS = dict(BSS_PACK_PTR="hud_ptr", RENDER="render", COLOUR="colour", POS_OF="pos_of", CREATE_W="create_hud_widget",
@@ -59,12 +59,13 @@ ALIAS = dict(BSS_PACK_PTR="hud_ptr", RENDER="render", COLOUR="colour", POS_OF="p
 IMG_FW = dict(STATE=STATE, GETTER_W=0x602D6BC4, EVENT_FILTER=0x60CEC1D1, ARROW_POST=ARROW_POST, IMG_BACK=0x60BC57A9, IMG_ID=0x60BC57AD, OSD_NEXT=0x605F6440,
               IDX_BACK=0x60CD8FA6, IDX_OUT=0x60CD8FC7, LV_BACK=0x60C53A71, BAR_BACK=0x60C7DF27, HLS_NEXT=SHOT_TRY, GET_BACK=0x602D6BD2,
               SET_BACK=0x602D6C35, LOCK_BACK=0x6047D4FA, JUDGE_MF=0x6047E22C, JUDGE_NOT=0x6047E23C, IS_MFS=0x6076F047,
-              MFS_BACK=0x6076F667, SCHEAP_PHYALLOC=0x60023452, SCHEAP_PHYFREE=0x60023491)
+              MFS_BACK=0x6076F667, SCHEAP_PHYALLOC=0x60023452, SCHEAP_PHYFREE=0x60023491, AFM_BACK=0x60CDDB28)
 # hook sites: address, stub, bytes expected there in L6n (the 5 a jmp replaces, no more)
 SITES = [(0x60BB43DC, "t_gui", jmp(0x60BB43DC, HUD_JMP)), (0x60BC57A3, "t_img", "811da500c9"), (0x60BC57E0, "t_str", jmp(0x60BC57E0, 0x605F6440)),
          (0x60CD8FA0, "t_idx", "8292ba00c8"), (0x60C53A6C, "t_lvcode", "f04392a000"), (0x60C7DF22, "t_bar", "9000040c1c"),
          (0x602D6BCD, "t_get", "820042041e"), (0x602D6C2E, "t_set", "f1e6820042"), (0x6047D4F0, "t_lock", "fca060cec1"),
-         (0x6047E226, "t_judge", "f84406a9c9"), (0x6076F662, "t_mfs", "cde5f98010"), (HLS_EXIT, "t_hls", jmp(HLS_EXIT, SHOT_TRY))]
+         (0x6047E226, "t_judge", "f84406a9c9"), (0x6076F662, "t_mfs", "cde5f98010"), (HLS_EXIT, "t_hls", jmp(HLS_EXIT, SHOT_TRY)),
+         (0x60CDDB23, "t_afmenu", "5c08644610")]
 
 for _a, _, _b in SITES:                        # nothing may return into the middle of a site: the jmp's bytes are there
     assert len(_b) == (5 if isinstance(_b, bytes) else 10), hex(_a)
@@ -287,9 +288,9 @@ def main():
     assert k > 0 and blob[:used].count(rec) == 1, "the stock widget record"
     r2["stock_copies"].append({"to": hex(base + t + k), "from": hex(REC_AT), "len": 80, "what": "widget record in the feature block"})
     r2["edits"] += [{"addr": hex(base + t), "new": blob[:k].hex()}, {"addr": hex(base + t + k + 80), "new": blob[k + 80:used].hex()}]
-    r2["notes"] = ("L6w = L6n with the distance bar moved into a feature block in the flash tail, together with Preset MF (P-MF), an AF mode "
+    r2["notes"] = (f"{STEP} = L6n with the distance bar moved into a feature block in the flash tail, together with Preset MF (P-MF), an AF mode "
                    "that keeps the lens at a saved distance. The image keeps a loader and guarded hooks; without a valid block they do "
-                   "what the stock code did (notes/31, 45, 46). Against L6o: P-MF follows the Fn lever and is offered in both its positions, each with its own distance; the touch screen neither focuses nor, as a shutter, refocuses (notes/45 §33-35); one lens command at a time, none to a lens that is not ready (§36); the lens is moved to a position from its own table, as autofocus moves it (§37) for lenses that don't answer the distance command (§40); the Preset MF screen takes infinity from a half-press (§38) and shows the lens's focus as it is (§39).")
+                   "what the stock code did (notes/31, 45, 46). Against L6o: P-MF follows the Fn lever and is offered in both its positions, each with its own distance; the touch screen neither focuses nor, as a shutter, refocuses (notes/45 §33-35); one lens command at a time, none to a lens that is not ready (§36); the lens is moved to a position from its own table, as autofocus moves it (§37) for lenses that don't answer the distance command (§40); the Preset MF screen takes infinity from a half-press (§38) and shows the lens's focus as it is (§39). Against L6w: P-MF is also offered in the menu's AF Mode list (Custom Menu A), which showed a blank row (notes/45 §44).")
     update = l6j.repack.reconstruct([l6j.repack.replace_payload(oem, bytes(img))])
     assert l6j.repack.parse(update)[0].payload == bytes(img) == l6j.build(r2, oem, penf)
     r2["patched_main_sha256"], r2["update_sha256"] = sha(img), sha(update)

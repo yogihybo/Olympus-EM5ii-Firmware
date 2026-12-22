@@ -18,7 +18,7 @@
 	.endm
 
 	.text
-	.global	t_gui, t_img, t_str, t_idx, t_lvcode, t_bar, t_case, t_ctor
+	.global	t_gui, t_img, t_str, t_idx, t_lvcode, t_bar, t_case, t_ctor, t_afmenu
 t_gui:	GO	0				/* 0x60bb43dc, in the menu task's loop: its state machine exists here */
 	add	-12,sp
 	mov	d0,(4,sp)
@@ -70,6 +70,11 @@ t_case:	mov	(STATE),a0			/* reached only through the block's own GUI state */
 t_ctor:	mov	(STATE),a0
 	add	32+16*12,a0
 	jmp	(a0)
+t_afmenu: GO	14				/* 0x60cddb23: the menu's AF Mode record */
+	mov	(8,sp),a0
+	mov	d1,(a0)
+	mov	d1,(16,sp)
+	jmp	AFM_BACK
 
 	.section .s1a, "ax"
 	.global	t_get, t_set

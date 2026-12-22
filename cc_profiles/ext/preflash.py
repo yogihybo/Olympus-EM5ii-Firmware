@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""preflash.py — L6w's update file and its checks (notes/23 rules, notes/31). Run make_ext.py first. Never flashes.
+"""preflash.py — L6y's update file and its checks (notes/23 rules, notes/31). Run make_ext.py first. Never flashes.
 
-Writes build/L6w/SD card/DCOLYMP/E1184100.BIN, "build/L6w/back to L6v/DCOLYMP/..." and "build/L6w/restore stock/...".
+Writes build/L6y/SD card/DCOLYMP/E1184100.BIN, "build/L6y/back to L6w/DCOLYMP/..." and "build/L6y/restore stock/...".
 With a folder of RAM-tested slices as argument, also lists what differs from them."""
 import hashlib
 import json
@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_ext as X             # noqa: E402
 import flash_ladder as F         # noqa: E402
 ROOT, OUT = X.ROOT, X.ROOT / "build" / X.STEP
-PREV = "L6v"                     # the step on the camera now
+PREV = "L6w"                     # the step on the camera now
 repack, sha = X.l6j.repack, X.sha
 bad = 0
 
@@ -50,7 +50,11 @@ def main():
     tail = X.EXT_FLASH - X.FLASH_BASE
     d = [i - tail for i in range(len(img)) if img[i] != prev[i]]
     d = [i for i in (j + tail for j in d) if not tail <= i < tail + X.EXT_SIZE]
-    chk(f"against {PREV}, nothing outside the block differs", not d, str([hex(base + i) for i in d[:8]]))
+    site = {off(0x60CDDB23) + k for k in range(5)}                     # L6y: the AF Mode menu's hook, and its stub in the code cave
+    stubs = [(X.HUD_JMP, X.hud.CAVE1_STR + X.hud.CAVE1_LEN), (X.S1A, X.S1A + X.S1_LEN), (X.S1B, X.S1B + X.S1_LEN), (X.hud.CAVE3_TEXT, X.hud.CAVE3_STR + X.hud.CAVE3_LEN)]
+    cave = {i for i in d if any(off(a) <= i < off(b) for a, b in stubs)}       # the stubs' sections: their addresses move
+    chk(f"against {PREV}, outside the block only the AF Mode hook and the stubs differ", site <= set(d) and set(d) <= site | cave,
+        str([hex(base + i) for i in sorted(set(d) - site - cave)[:8]]))
 
     # every changed byte is one we mean to change
     t = X.EXT_FLASH - X.FLASH_BASE

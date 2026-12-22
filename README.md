@@ -26,6 +26,11 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
 
 ## What's new
 
+**Version 1.2.0-alpha.1 (22 December 2026), a test version**
+- **Custom Features:** a new tab at the end of the menu, with this firmware's own settings ([how to use it](#custom-features)).
+  Turn the distance bar off, let any lens with Focus BKT do focus stacking, and record movies past 29 minutes. It also shows how many looks are loaded and which version you have.
+- Includes everything in 1.1.2.
+
 **Version 1.1.2 (22 December 2026)**: Preset MF fixes, mainly for the Panasonic 12-32mm
 - **Panasonic 12-32mm works in P-MF.** In 1.1.1 the lens didn't move, the camera could become slow, and AF-ON could stop working. P-MF now moves it
   the way autofocus does, because this lens ignores the camera's "go to this distance" command.
@@ -153,8 +158,18 @@ All versions are in the [changelog](CHANGELOG.md).
     <br>
     <sub>In the Picture Mode bar, the ▲ above Color Creator: press UP to open the wheel.</sub>
   </p>
-- **Nothing else changes:** all stock Picture Modes, Art Filters and AF modes are untouched. *Setup › Firmware* shows
-  **Body 4.1 CC** so you can tell the camera runs this firmware.
+- **Custom Features (1.2.0-alpha.1, test version):** a sixth menu tab, after Setup, with this firmware's settings: the distance bar,
+  focus stacking with any lens, and movies past 29 minutes, each Off or On. It also shows the looks loaded and the firmware version
+  ([how to use it](#custom-features)).
+
+  <p align="center">
+    <img src="docs/img/custom_features_menu.webp" width="480"
+         alt="E-M5 Mark II menu with a sixth tab, an SD card with a lightning bolt, after Setup: Custom Features, with Distance Bar Off, Stacking, Any Lens Off, Unlock Movie Time Limit Off, Looks Pack 32 looks and Firmware 1.2.0-alpha.1">
+    <br>
+    <sub>The Custom Features tab, last in the menu, on the camera.</sub>
+  </p>
+- **Nothing else changes:** all stock Picture Modes, Art Filters and AF modes are untouched, and with Custom Features at their
+  defaults the camera behaves as before. *Setup › Firmware* shows **Body 4.1 CC** so you can tell the camera runs this firmware.
 
 ## Install
 
@@ -297,6 +312,20 @@ You need a lens with electronic focus; it works for stills (movie mode has its o
 
 With the 12-32mm, update to 1.1.2. If the camera has become slow on 1.1.1, choosing S-AF and turning it off and on may clear it. The distance shown for the same subject can differ a little between lenses: each lens reports its own distance. Other lenses should work but haven't been tried.
 Tell us how yours does in [issue 4](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues/4).
+
+### Custom Features
+
+*In the test version 1.2.0-alpha.1.* Press **MENU** and go to the last tab, the SD card with a lightning bolt, after Setup.
+
+| Row | Default | What it does |
+|---|---|---|
+| Distance Bar | On | Off hides the focus distance bar in live view. The Preset MF screen keeps its scale either way |
+| Stacking, Any Lens | Off | On lets any lens that offers Focus BKT do focus stacking (*Shooting Menu 2 › Bracketing › Focus BKT › Focus Stacking*). Off keeps Olympus's list of lenses |
+| Unlock Movie Time Limit | Off | On lets a movie run past 29 minutes. The camera still splits files at 4 GB, stops after 5 files, and can stop when it gets hot |
+| Looks Pack | | How many looks are loaded from `LOOKS.BIN`, or *Not loaded*. Looks load at the first half-press after power-on |
+| Firmware | | This firmware's version |
+
+Settings are kept when the camera is off. With everything at its default the camera works as in 1.1.2.
 
 ## Make and share looks
 

@@ -5,11 +5,27 @@ What changed in each version, newest first. Every version was flashed and tested
 **To update:** download the latest version of this project, run the builder again and flash the new file
 ([Install](README.md#install), steps 3 to 6). You can go straight from any older version, or from stock 4.1. `LOOKS.BIN` on your card stays as it is.
 
-**Which version do I have?** The builder prints the version when it runs. The camera can't show it: *Setup › Firmware* reads
-**Body 4.1 CC** for every version. If the AF Mode bar has **P-MF**, you have 1.1 or newer.
+**Which version do I have?** The builder prints the version when it runs. From 1.2.0-alpha.1, the camera shows it under
+*Custom Features › Firmware*. Before that it can't show it: *Setup › Firmware* reads **Body 4.1 CC** for every version. If the AF Mode bar has **P-MF**, you have 1.1 or newer.
 
 **Numbering:** the second number goes up for new features (1.1 → 1.2); a third number is for fixes and small additions (1.1.1). The build name in brackets is the one used in the
 [technical docs](docs/TECHNICAL.md#4-flash-ladder).
+
+## 1.2.0-alpha.1 (2026-12-22, build L7a)
+
+A test version of 1.2. It includes everything in 1.1.2.
+
+**New: Custom Features**, a sixth tab at the end of the menu, after Setup, with its own icon:
+- **Distance Bar** (default On): Off hides the focus distance bar in live view. The Preset MF screen keeps its scale.
+- **Stacking, Any Lens** (default Off): On lets any lens that offers Focus BKT do focus stacking, not only the lenses on Olympus's list.
+- **Unlock Movie Time Limit** (default Off): On lets movies run past 29 minutes. Files still split at 4 GB, at most 5, and heat can still stop recording.
+- **Looks Pack:** how many looks are loaded, or *Not loaded*.
+- **Firmware:** this firmware's version, so the camera can show which one you have.
+
+The settings are kept when the camera is off. At their defaults the camera works as in 1.1.2.
+
+**Tested** on a real E-M5 Mark II: every row and its setting, kept after power-off and on; the Preset MF screen with the distance bar off; Looks Pack when
+the menu is opened before the looks load. Focus stacking with an unlisted lens and a movie past 29 minutes were tested in an emulator only.
 
 ## 1.1.2 (2026-12-22, build L6z)
 

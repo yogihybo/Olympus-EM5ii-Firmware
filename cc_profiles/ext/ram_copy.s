@@ -5,12 +5,18 @@
 	.global	ram_copy
 ram_copy:
 	cmp	EXT_FLASH,a1
-	bne	9f
-	cmp	0x101,d1
-	bne	9f
+	bne	2f
 	cmp	16384,d0
 	bne	9f
 	mov	RAM_SRC,a1
+	bra	3f
+2:	cmp	EXT2_FLASH,a1
+	bne	9f
+	cmp	4096,d0
+	bne	9f
+	mov	RAM_SRC2,a1
+3:	cmp	0x101,d1
+	bne	9f
 	lsr	2,d0
 1:	mov	(a1),d1
 	mov	d1,(a0)

@@ -160,6 +160,8 @@ premf_save:                      # d0 = a side, d1 = its new distance. call [d2]
 premf_get:                       # the getter wrapper 0x602d6bcd (d0 = setting id): PreMF's flags, settings 2001 and 2002, a fourth
 	mov d0,d1                # AF-group member after 290 / 1019 / 1024 and 537 / 538 / 539 (the store has neither), from
 	exthu d1                 # premf_word. PreMF is S-AF's own {0, 0, 0} plus this flag, which reads 0 while 290 (537)
+	cmp 0x8ef,d1
+	beq .Lget_distbar
 	cmp FLAG_ID,d1           # is not S-AF, so the camera's temporary MF (an Fn button; notes/45 §29) reads as MF and
 	beq 2f                   # not as a mix no mode has
 	cmp FLAG_ID+1,d1
@@ -180,6 +182,19 @@ premf_get:                       # the getter wrapper 0x602d6bcd (d0 = setting i
 	ret [d2,d3,a2],20
 0:	clr d0
 	ret [d2,d3,a2],20
+.Lget_distbar:
+	mov 0x9192,d0
+	mov 2,d1
+	mov 0,a0
+	call PROP_READ,[d2,d3],12
+	mov d0,d1
+	lsr 8,d1
+	cmp 0x50,d1
+	beq 4f
+	mov 1,d0                 # default On
+	ret [d2,d3,a2],20
+4:	and 1,d0
+	ret [d2,d3,a2],20
 1:	mov d0,d2                # the 5 bytes the jmp replaced
 	clr d0
 	mov d0,(4,sp)
@@ -188,6 +203,8 @@ premf_get:                       # the getter wrapper 0x602d6bcd (d0 = setting i
 premf_set:                       # the setter 0x602d6c2e (d0 = id, d1 = value): 2001 and 2002 into premf_word's bits 0 and 1
 	mov d0,d2
 	exthu d2
+	cmp 0x8ef,d2
+	beq .Lset_distbar
 	cmp FLAG_ID,d2
 	beq 2f
 	cmp FLAG_ID+1,d2
@@ -210,6 +227,15 @@ premf_set:                       # the setter 0x602d6c2e (d0 = id, d1 = value): 
 	bne 4f
 	xor d2,d0
 4:	call premf_put,[],4
+	ret [d2,d3,a2],20
+.Lset_distbar:
+	and 1,d1
+	add 0x5000,d1
+	mov d1,a1
+	mov 0x9192,d0
+	mov 2,d1
+	mov 0,a0
+	call PROP_WRITE,[d2],28
 	ret [d2,d3,a2],20
 1:	mov d1,a2                # the 7 bytes the jmp replaced
 	mov d0,d2

@@ -209,9 +209,16 @@ hud_update:
 	bcs	.Lmk
 	clr	d0
 	mov	d0,(S_DIST,a2)
+	mov	-1,d0
 	mov	d0,(S_VIS,a2)
 
 .Lwidgets_ok:
+	.ifdef	EXT_BLOCK
+	mov	0x8ef,d0
+	call	GETTER_W,[],4
+	cmp	0,d0
+	beq	.Lno_dist
+	.endif
 	clr	d0                           /* lens record, or 0 when no electronic lens is connected */
 	call	LensInfoGet,[d2],8           /* (the stock connection flag; a manual lens hides the bar) */
 	cmp	0,a0                         /* focus distance (mm), focal length (half-mm), aperture */

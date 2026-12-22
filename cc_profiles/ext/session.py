@@ -18,7 +18,7 @@ sp.loader.exec_module(u)
 
 
 def cmd(s, c):
-    assert len(c) <= 30 and c.startswith(("file memload XC", "file memdump XS"))
+    assert len(c) <= 30 and c.startswith(("file memload X", "file memdump XS"))
     for _ in range(15):
         if "status = 0x0000" in u.send_cmd(s, c, 8.0, 0.8):
             print("ok  ", c, flush=True)
@@ -29,7 +29,7 @@ def cmd(s, c):
 
 def main():
     cmds = (OUT / "ram/commands.txt").read_text().split("\n")[:-1]
-    assert len(cmds) == 24
+    assert len(cmds) > 0
     go = OUT / "go"
     go.unlink(missing_ok=True)
     end = time.time() + 60

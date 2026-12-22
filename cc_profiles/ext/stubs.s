@@ -18,7 +18,7 @@
 	.endm
 
 	.text
-	.global	t_gui, t_img, t_str, t_idx, t_lvcode, t_bar, t_case, t_ctor
+	.global	t_gui, t_img, t_str, t_idx, t_lvcode, t_bar, t_case, t_ctor, t_menu, t_icon, t_substyle, t_subitems, t_dist_off, t_dist_on, t_afmenu
 t_gui:	GO	0				/* 0x60bb43dc, in the menu task's loop: its state machine exists here */
 	add	-12,sp
 	mov	d0,(4,sp)
@@ -70,6 +70,93 @@ t_case:	mov	(STATE),a0			/* reached only through the block's own GUI state */
 t_ctor:	mov	(STATE),a0
 	add	32+16*12,a0
 	jmp	(a0)
+t_menu:	mov	(0xa1c18b2c),a0			/* 0x60c8d569: Custom Features menu descriptor */
+	cmp	0,a0
+	beq	1f
+	add	8,a0
+	jmp	(a0)
+1:	add	0x60f6fb4c,d0
+	jmp	MENU_CONT
+t_icon:	add	-12,sp				/* 0x60c8d8e9: copy SD icon after icon sheet loads */
+	mov	d0,(4,sp)
+	mov	a0,(8,sp)
+	mov	(0xa1c18b2c),a0
+	cmp	0,a0
+	beq	1f
+	add	20,a0
+	calls	(a0)
+1:	mov	(4,sp),d0
+	mov	(8,sp),a0
+	add	12,sp
+	mov	(24,sp),a0
+	mov	d3,d0
+	mov	(a0),a1
+	jmp	ICON_BACK
+t_substyle:
+	mov	(8,sp),d0			/* 0x60c8e0e0: submenu style=1 for 0x8ef (Distance Bar) */
+	cmp	0x8ef,d0
+	bne	1f
+	mov	1,d0
+	movhu	d0,(30,sp)
+	mov	0x8ef,d0
+	movhu	d0,(28,sp)
+	jmp	SUBSTYLE_HIT
+1:	add	SUBSTYLE_TBL,a1
+	jmp	SUBSTYLE_CONT
+t_subitems:
+	mov	(60,a0),d0			/* 0x60c6cf67: submenu items [0=Off, 1=On] for 0x8ef */
+	cmp	0x8ef,d0
+	beq	1f
+	mov	a0,(4,sp)
+	mov	a0,d0
+	add	70,d0
+	jmp	SUBITEMS_CONT
+1:	mov	mdr,d0
+	mov	d0,(4,sp)
+	mov	a0,a2
+	mov	4,d0
+	call	MALLOC,[],4
+	clr	d0
+	mov	d0,(a0)
+	mov	a0,(72,a2)
+	mov	4,d0
+	call	MALLOC,[],4
+	mov	0x00010000,d0
+	mov	d0,(a0)
+	mov	a0,(76,a2)
+	mov	2,d0
+	movhu	d0,(68,a2)
+	mov	0x8ef,d0
+	call	GETTER_W,[],4
+	movhu	d0,(70,a2)
+	clr	d0
+	movhu	d0,(80,a2)
+	mov	1,d0
+	movhu	d0,(82,a2)
+	mov	(4,sp),d0
+	mov	d0,mdr
+	jmp	SUBITEMS_RET
+t_dist_off:
+	clr	d1
+	bra	1f
+t_dist_on:
+	mov	1,d1
+1:	add	-8,sp
+	mov	mdr,d0
+	mov	d0,(4,sp)
+	mov	0x8ef,d0
+	call	t_set,[d2,d3,a2],20
+	mov	(4,sp),d0
+	mov	d0,mdr
+	add	8,sp
+	clr	d0
+	retf	[],0
+t_afmenu:
+	GO	14				/* 0x60cddb23: AF Mode menu table */
+	mov	(8,sp),a0
+	mov	d1,(a0)
+	mov	d1,(16,sp)
+	jmp	AFM_BACK
 
 	.section .s1a, "ax"
 	.global	t_get, t_set

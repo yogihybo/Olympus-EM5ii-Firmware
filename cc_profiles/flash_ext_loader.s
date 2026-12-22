@@ -83,7 +83,7 @@ ext_load:
 	mov	EXT_FLASH_ADDR,a1
 	mov	EXT_ALLOC_SZ,d0
 	mov	BML_NORMAL_READ,d1
-	call	BML_FLASH_OP,[d2,d3,a2,a3],20
+	call	ext_flash_read,[],0
 	exthu	d0
 	cmp	0,d0
 	bne	.fail_free
@@ -197,9 +197,10 @@ ext_load:
 	add	-1,d2
 	bne	.same_byte
 
-	/* 7. Call ext_init(d0 = B_uncached) via cached pointer at HDR_ENTRY_INIT */
+	/* 7. Call ext_init(d0 = B_uncached, d1 = ext_flash_read) via cached pointer at HDR_ENTRY_INIT */
 	mov	(HDR_ENTRY_INIT,a2),a0
 	mov	a2,d0                          /* d0 = B_uncached */
+	mov	ext_flash_read,d1              /* d1 = flash read helper for secondary blocks */
 	calls	(a0)
 	cmp	0,d0
 	bne	.fail_keep                     /* declined: keep B allocated (it has run), state stays EXT_TRIED */
@@ -225,6 +226,19 @@ ext_load:
 .done:
 	add	12,sp
 	ret	[d2,d3,a2,a3],16
+
+ext_flash_read:
+	add	-12,sp
+	mov	d2,(8,sp)
+	mov	mdr,d2
+	mov	d2,(4,sp)
+	mov	(8,sp),d2
+	call	BML_FLASH_OP,[d2,d3,a2,a3],20
+	mov	(4,sp),d2
+	mov	d2,mdr
+	mov	(8,sp),d2
+	add	12,sp
+	retf	[],0
 
 	.ifndef	EXT_BLOCK                      /* the test suite's example; the feature block has stubs.s */
 /* ==========================================================================

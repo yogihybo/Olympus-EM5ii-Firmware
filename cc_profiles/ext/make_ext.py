@@ -16,6 +16,7 @@ import json
 import struct
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -27,7 +28,8 @@ MN = Path(r"C:\msys64\opt\mn10300\bin")
 OUT, OBJ = ROOT / "build/ext", CC / "build/ext"
 BASE_STEP, STEP = "L6n", "L6w"      # built from L6n; L6o was the first with the block
 FLASH_BASE, EXT_FLASH, EXT_SIZE = 0x40300020, 0x41418000, 16384
-RAM_SRC, RAM_COPY = 0x603F9000, 0x603FD000     # blank gap, not boot-loaded: RAM tests only
+EXT2_FLASH, EXT2_SIZE = 0x4141C000, 4096
+RAM_SRC, RAM_COPY, RAM_SRC2 = 0x603F9000, 0x603FD000, 0x603FD200     # blank gap, not boot-loaded: RAM tests only
 STATE = 0xA1C18AF4
 S1A, S1B = 0x603B9C69, 0x603B9CD8              # sec1 help texts (110 B each, notes/28)
 S1_KEEP, S1_OFF, S1_LEN = b"api\n\0", 7, 110
@@ -42,7 +44,7 @@ FW = dict(
     EVENT_FILTER=0x60CEC1D1, GetGScreen=0x60BDC5F1, GPanel_GetChild=0x60BB9838, CreateInstance=0x60BDC608,
     GPanel_AddChild=0x60BB9761, GControl_OnCreate=0x60BBB0C3, GetEffFocalHalfMm=0x60175C01, LensInfoGet=0x6014FF1B,
     PROP_GET=0x60076BC6, AvToF256=0x605D5D9D, TEXT_SETTER=0x60BF4071, SetVisible=0x60CD8F7C, SetText8013=0x60BEF5D0,
-    SetHandle=0x60BF0827, SCHEAP_PHYALLOC=0x60023452, EVF_RESUME=ARROW_POST,
+    SetHandle=0x60BF0827, SCHEAP_PHYALLOC=0x60023452, SCHEAP_PHYFREE=0x60023491, EVF_RESUME=ARROW_POST,
     CI_TAIL=0x60BE0E5C, MALLOC=0x60BB537F, PANEL_INIT=0x60BEA748, CI_EXIT=0x60BE0161, OBJ_SETID=0x60BB5365,
     OBJ_SETDESC=0x60BB95D7, SET_PALETTE=0x60CD9A9B, DRAWCTRL=0x60BCA3F8, DRAW_MODE=0x60BCA57A,
     PMF_FL=0xA1C18AFA, AF_START=0x60B939C5, AF_END=0x60B93C2C, AF_W=0x602A6050, SHOWPANEL=0x60CED92C,
@@ -50,7 +52,7 @@ FW = dict(
     LENS_POST=0x6016A696, LENS_FREE=0x6016D02C, LENS_NATIVE=0x6014D6A3, LENS_ACT=0x6014E751, LENS_POLL=0x60174071, PROP_READ=0x60076BC6, PROP_WRITE=0x60076C9D, GETTER_W=0x602D6BC4,
     INFO_STOCK=0x60CB7DDD, IDX_BACK=0x60CD8FA6, IDX_OUT=0x60CD8FC7, LV_SHOW=0x60C53A73, LV_HIDE=0x60C53A94,
     OSD_NEXT=0x605F6440, LOCK_BACK=0x6047D4FA, JUDGE_MF=0x6047E22C, JUDGE_NOT=0x6047E23C, MFS_BACK=0x6076F667,
-    IS_MFS=0x6076F047, GET_BACK=0x602D6BD2, SET_BACK=0x602D6C35, BAR_BACK=0x60C7DF27)
+    IS_MFS=0x6076F047, GET_BACK=0x602D6BD2, SET_BACK=0x602D6C35, BAR_BACK=0x60C7DF27, AFM_BACK=0x60CDDB28, EXT2_FLASH=EXT2_FLASH)
 # constants used as immediates: known to the assembler, so no relocation
 CONST = dict(EXT_BLOCK=1, PMF_ID=4400, STR_LABEL=3300, STR_CELL=3301, FLAG_ID=2001, FLAG_IX=4, PROP_DESC=0xE224, PROP_IX=3)
 ALIAS = dict(BSS_PACK_PTR="hud_ptr", RENDER="render", COLOUR="colour", POS_OF="pos_of", CREATE_W="create_hud_widget",
@@ -59,15 +61,21 @@ ALIAS = dict(BSS_PACK_PTR="hud_ptr", RENDER="render", COLOUR="colour", POS_OF="p
 IMG_FW = dict(STATE=STATE, GETTER_W=0x602D6BC4, EVENT_FILTER=0x60CEC1D1, ARROW_POST=ARROW_POST, IMG_BACK=0x60BC57A9, IMG_ID=0x60BC57AD, OSD_NEXT=0x605F6440,
               IDX_BACK=0x60CD8FA6, IDX_OUT=0x60CD8FC7, LV_BACK=0x60C53A71, BAR_BACK=0x60C7DF27, HLS_NEXT=SHOT_TRY, GET_BACK=0x602D6BD2,
               SET_BACK=0x602D6C35, LOCK_BACK=0x6047D4FA, JUDGE_MF=0x6047E22C, JUDGE_NOT=0x6047E23C, IS_MFS=0x6076F047,
-              MFS_BACK=0x6076F667, SCHEAP_PHYALLOC=0x60023452, SCHEAP_PHYFREE=0x60023491)
+              MFS_BACK=0x6076F667, SCHEAP_PHYALLOC=0x60023452, SCHEAP_PHYFREE=0x60023491,
+              MENU_CONT=0x60C8D56F, ICON_BACK=0x60C8D8EE, TOGGLE_DONE=0x60C6809E,
+              MALLOC=0x60960A58, SUBITEMS_CONT=0x60C6CF6D, SUBITEMS_RET=0x60C6D08A,
+              SUBSTYLE_CONT=0x60C8E0E6, SUBSTYLE_HIT=0x60C8E100, SUBSTYLE_TBL=0x60F6FE38, AFM_BACK=0x60CDDB28)
 # hook sites: address, stub, bytes expected there in L6n (the 5 a jmp replaces, no more)
 SITES = [(0x60BB43DC, "t_gui", jmp(0x60BB43DC, HUD_JMP)), (0x60BC57A3, "t_img", "811da500c9"), (0x60BC57E0, "t_str", jmp(0x60BC57E0, 0x605F6440)),
          (0x60CD8FA0, "t_idx", "8292ba00c8"), (0x60C53A6C, "t_lvcode", "f04392a000"), (0x60C7DF22, "t_bar", "9000040c1c"),
          (0x602D6BCD, "t_get", "820042041e"), (0x602D6C2E, "t_set", "f1e6820042"), (0x6047D4F0, "t_lock", "fca060cec1"),
-         (0x6047E226, "t_judge", "f84406a9c9"), (0x6076F662, "t_mfs", "cde5f98010"), (HLS_EXIT, "t_hls", jmp(HLS_EXIT, SHOT_TRY))]
+         (0x6047E226, "t_judge", "f84406a9c9"), (0x6076F662, "t_mfs", "cde5f98010"), (HLS_EXIT, "t_hls", jmp(HLS_EXIT, SHOT_TRY)),
+         (0x60C8D569, "t_menu", "fcc04cfbf660"), (0x60C8D8E9, "t_icon", "5c188cf004"),
+         (0x60C8E0E0, "t_substyle", "fcd138fef660"), (0x60C6CF67, "t_subitems", "4304f1d02846"),
+         (0x60CDDB23, "t_afmenu", "5c08644610")]
 
 for _a, _, _b in SITES:                        # nothing may return into the middle of a site: the jmp's bytes are there
-    assert len(_b) == (5 if isinstance(_b, bytes) else 10), hex(_a)
+    assert len(_b) in (5, 10, 12), hex(_a)
     for _t in (*FW.values(), *IMG_FW.values()):
         assert not _a < _t < _a + 5, f"{_t:#x} is inside the hook site {_a:#x}"
 REC_AT = 0x60E161B8
@@ -83,7 +91,7 @@ def asm(src, name, arch=False, **syms):
     text = ("\t.am33_2\n" if arch else "") + src.read_text(encoding="utf8")
     s = OBJ / f"{name}.s"
     s.write_text(text, encoding="utf8", newline="\n")
-    run(MN / "mn10300-elf-as.exe", "-I", src.parent, "-I", CC, *[f"--defsym={k}={v}" for k, v in syms.items()], s, "-o", o)
+    run(MN / "mn10300-elf-as.exe", "-I", src.parent, "-I", CC, "-I", OBJ, *[f"--defsym={k}={v}" for k, v in syms.items()], s, "-o", o)
     return o
 
 
@@ -99,7 +107,7 @@ def section(elf, name):
     return b.read_bytes()
 
 
-def build_block():
+def build_block(menu_crc):
     objs = []
     icons = dict(ICON_SIZE=(CC / "premf/pmf_icon.rle").stat().st_size - 4, ICON2_SIZE=(CC / "premf/pmf_thin.rle").stat().st_size - 4)
     for src, arch in ((CC / "ext/block.s", 0), (CC / "hud_dof.s", 1), (CC / "premf/premf_af.s", 1), (CC / "premf/premf_screen.s", 0),
@@ -111,7 +119,8 @@ def build_block():
     for _ in range(2):                       # .work starts after the packed blob, at the next 64 B
         (OBJ / "block.ld").write_text("SECTIONS {\n . = 0;\n .header : { *(.header) }\n .text : { *(.text) *(.text2) *(.rodata*) }\n"
                                       " .work %#x (NOLOAD) : { *(.work) }\n}\n" % work)
-        run(MN / "mn10300-elf-ld.exe", "--emit-relocs", "-T", OBJ / "block.ld", *[f"--defsym={k}={v:#x}" for k, v in FW.items()], *objs, "-o", elf)
+        run(MN / "mn10300-elf-ld.exe", "--emit-relocs", "-T", OBJ / "block.ld",
+            *[f"--defsym={k}={v:#x}" for k, v in FW.items()], f"--defsym=MENU_CRC={menu_crc:#x}", *objs, "-o", elf)
         run(MN / "mn10300-elf-objcopy.exe", "-O", "binary", "-j", ".header", "-j", ".text", elf, raw)
         run(sys.executable, "-I", CC / "pack_flash_ext.py", "--elf", elf, "--bin", raw, "--out", blob, "--meta", meta)
         used = json.loads(meta.read_text())["used_size"]
@@ -120,6 +129,27 @@ def build_block():
     assert s["ext_entries"] == 32 and s["work_end"] <= EXT_SIZE and s["work"] >= used, (hex(s["work_end"]), used)
     print(f"block: {used} B stored + {s['work_end'] - s['work']} B of tables built at load; {EXT_SIZE - s['work_end']} B left of {EXT_SIZE}")
     return blob.read_bytes(), s
+
+
+def build_menu_block():
+    tag = subprocess.check_output(["git", "describe", "--tags", "--match", "v*", "--abbrev=0"], text=True).strip()
+    exact = subprocess.run(["git", "describe", "--tags", "--match", "v*", "--exact-match", "HEAD"], capture_output=True).returncode == 0
+    dirty = "*" if subprocess.check_output(["git", "status", "--porcelain"], text=True).strip() else ""
+    if exact and not dirty:
+        build_str = tag
+    else:
+        rev = subprocess.check_output(["git", "rev-parse", "--short=7", "HEAD"], text=True).strip()
+        build_str = f"{tag} {rev}{dirty}"
+    (OBJ / "build_str.inc").write_text(f's_build:\t.asciz\t"{build_str}"\n', encoding="utf8")
+    o = asm(CC / "ext/menu_block.s", "menu_block")
+    elf, raw_p = OBJ / "menu_block.elf", OBJ / "menu_block.raw"
+    (OBJ / "menu_block.ld").write_text("SECTIONS {\n . = 0;\n .header : { *(.header) }\n .text : { *(.text) *(.rodata*) }\n}\n")
+    run(MN / "mn10300-elf-ld.exe", "-T", OBJ / "menu_block.ld", o, "-o", elf)
+    run(MN / "mn10300-elf-objcopy.exe", "-O", "binary", "-j", ".header", "-j", ".text", elf, raw_p)
+    raw = raw_p.read_bytes()
+    assert len(raw) <= EXT2_SIZE, f"menu_block too large: {len(raw)} > {EXT2_SIZE}"
+    print(f"menu_block: {len(raw)} B of {EXT2_SIZE} B ({EXT2_SIZE - len(raw)} B left)")
+    return raw.ljust(EXT2_SIZE, b"\xff")
 
 
 def build_image_code(flash_op):
@@ -155,7 +185,9 @@ def main():
     old = l6j.build(r, oem, penf)
     assert sha(old) == r["patched_main_sha256"], f"{BASE_STEP} recipe does not rebuild"
 
-    blob, bs = build_block()
+    menu_blob = build_menu_block()
+    menu_crc = zlib.crc32(menu_blob) & 0xFFFFFFFF
+    blob, bs = build_block(menu_crc)
     used = json.loads((OBJ / "block.json").read_text())["used_size"]
 
     # the bar's seven help texts: our bytes out, the stock text back; the first and third keep their prefix and get our code
@@ -191,7 +223,28 @@ def main():
             put(a, b)
         for a, name, want in SITES:
             want = bytes.fromhex(want) if isinstance(want, str) else want
-            put(a, jmp(a, s[name]) + (b"\xcb\xcb" if name == "t_gui" else b""), want)
+            pad = b"\xcb\xcb" if name == "t_gui" else (b"\xcb" if name in ("t_menu", "t_substyle", "t_subitems") else b"")
+            put(a, jmp(a, s[name]) + pad, want)
+        # Custom Features (Tab 4 repurposed at bottom of 6-tab bar)
+        for a, new_b, want_b in [
+            (0x60C6BCCB, b"\x05", b"\x04"),
+            (0x60C6BCD0, b"\xa2", b"\x90"),
+            (0x60C6BCDB, b"\x06", b"\x05"),
+            (0x60C6BCE0, b"\xac", b"\x98"),
+            (0x60F51CB4, bytes.fromhex("05000400"), bytes.fromhex("04000500")),
+            (0x60C8DB51, b"\x09", b"\x04"),
+            (0x60C8DDF2, b"\x09", b"\x04"),
+            (0x60F6FD34, bytes.fromhex("0400050005000500"), bytes.fromhex("040005000b001100")),
+            (0x60F4DF4C, struct.pack("<I", 0), struct.pack("<I", 1)),
+            (0x60F4DF64, struct.pack("<I", 0), struct.pack("<I", 1)),
+            (0x60F4DF7C, struct.pack("<I", 0), struct.pack("<I", 1)),
+            (0x60F4DF94, struct.pack("<III", 2, 0x000008EF, s["t_dist_off"]), struct.pack("<III", 1, 0x8EF, 0)),
+            (0x60F4DFAC, struct.pack("<III", 2, 0x000108EF, s["t_dist_on"]), struct.pack("<III", 1, 0x8F0, 0)),
+            (0x60F4DFC4, struct.pack("<I", 0), struct.pack("<I", 1)),
+            (0x60F504E4, struct.pack("<II", 3, 0x8EF), struct.pack("<II", 0, 0x13)),
+            (0x60F510A8, struct.pack("<II", 0x60F504E4, 1), bytes(8)),
+        ]:
+            put(a, new_b, want_b)
         put(TOUCH + 1, struct.pack("<i", s["t_touch"] - TOUCH), struct.pack("<i", 0x602D6BC4 - TOUCH) + b"\0\4")
         assert old[off(TOUCH)] == 0xDD
         slot = 0x60F0 & 511
@@ -213,7 +266,8 @@ def main():
         return r2, img, s
 
     # RAM test: the block in the gap, the loader's read replaced by a copy from there
-    rc = asm(CC / "ext/ram_copy.s", "ram_copy", RAM_SRC=(RAM_SRC & 0x1FFFFFFF) | 0xA0000000, EXT_FLASH=EXT_FLASH)
+    rc = asm(CC / "ext/ram_copy.s", "ram_copy", RAM_SRC=(RAM_SRC & 0x1FFFFFFF) | 0xA0000000,
+             RAM_SRC2=(RAM_SRC2 & 0x1FFFFFFF) | 0xA0000000, EXT_FLASH=EXT_FLASH, EXT2_FLASH=EXT2_FLASH)
     run(MN / "mn10300-elf-ld.exe", f"-Ttext={RAM_COPY:#x}", "-e", "ram_copy", rc, "-o", OBJ / "ram_copy.elf")
     rcb = section(OBJ / "ram_copy.elf", ".text")
     _, ram, s = image(RAM_COPY)
@@ -227,9 +281,10 @@ def main():
     ramd.mkdir(exist_ok=True)
     for f in ramd.iterdir():
         f.unlink()
-    gap = bytearray(b"\xff" * 0x4200)
+    gap = bytearray(b"\xff" * 0x5200)
     gap[:len(blob)] = blob
     gap[RAM_COPY - RAM_SRC:RAM_COPY - RAM_SRC + len(rcb)] = rcb
+    gap[RAM_SRC2 - RAM_SRC:RAM_SRC2 - RAM_SRC + len(menu_blob)] = menu_blob
     assert all(b == 0xFF for b in old[off(RAM_SRC):off(RAM_SRC) + len(gap)])
     # order: the block, the stubs and loader, then whatever jumps to them, the GUI filter's sector and the loader's trigger last
     secs = sorted({(base + i) & ~0x1FF for i in diff})
@@ -245,13 +300,12 @@ def main():
     cmds, files = [], []
 
     def out(a, b):
-        name = "XC" + ab[len(files)]           # not yet on the dev card (the first round was XB*)
+        name = f"X{len(files):02X}"          # not yet on the dev card (FAT32-safe, <= 30-char U_SHELL line)
         (ramd / name).write_bytes(b)
         c = f"file memload {name} {(a & 0x1FFFFFFF) | 0xA0000000:x} {len(b)}"
         assert len(c) <= 30, c
         cmds.append(c)
         files.append({"name": name, "addr": hex(a), "len": len(b)})
-    ab = "0123456789ABCDEFGHIJKLMNOPQRSTUV"
     pieces, o = [], 0
     end_blob = (used + 511) & ~511
     for ln in (5120,) * 4:
@@ -266,6 +320,7 @@ def main():
                 out(RAM_SRC + o, gap[o:o + z])
                 o, left = o + z, left - z
     out(RAM_COPY, gap[RAM_COPY - RAM_SRC:RAM_COPY - RAM_SRC + 512])
+    out(RAM_SRC2, gap[RAM_SRC2 - RAM_SRC:RAM_SRC2 - RAM_SRC + EXT2_SIZE])
     for x in order:
         out(x, ram[off(x):off(x) + 512])
     (ramd / "commands.txt").write_text("\n".join(cmds) + "\n", newline="\n")
@@ -281,6 +336,10 @@ def main():
     t = EXT_FLASH - FLASH_BASE
     assert all(b == 0xFF for b in img[t:t + EXT_SIZE]), "the flash tail is not blank"
     img[t:t + used] = blob[:used]
+    t2 = EXT2_FLASH - FLASH_BASE
+    assert all(b == 0xFF for b in img[t2:t2 + EXT2_SIZE]), "the flash tail (ext2) is not blank"
+    img[t2:t2 + EXT2_SIZE] = menu_blob
+    r2["edits"].append({"addr": hex(base + t2), "new": menu_blob.hex()})
     # one 80-B widget record in the block equals the stock one at 0x60e161b8: the recipe copies it from the user's own file
     rec = bytes(oem.payload[REC_AT - base:REC_AT - base + 80])
     k = blob[:used].find(rec)

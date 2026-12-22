@@ -85,10 +85,48 @@ def glyph(res, font, c):
     return w, h, px[:w * h]
 
 
+def glyph_sheet(res, f, out, cols=16):
+    """Render every glyph of one font into a labelled grid PNG.
+
+    Walks all 256 page slots (sparse: the English UI font keeps ASCII on page
+    0 and the `@Axxx@` icon glyphs on page 4, codes 0x400+token). Each cell
+    shows the glyph plus its hex code (and the character, if printable).
+    """
+    from PIL import Image, ImageDraw
+    fid, key, sets, index = f
+    pages = res.u32(sets + 4 * index)
+    found = []  # (code, (w, h, px))
+    for pg in range(256):
+        if not res.u32(pages + 4 * pg):
+            continue
+        for c in range(pg * 256, pg * 256 + 256):
+            g = glyph(res, f, c)
+            if g:
+                found.append((c, g))
+    maxw = max((g[0] for _, g in found), default=1)
+    maxh = max((g[1] for _, g in found), default=1)
+    cw, ch = maxw + 16, maxh + 22
+    rows = (len(found) + cols - 1) // cols
+    im = Image.new("RGBA", (cols * cw, rows * ch), (26, 26, 26, 255))
+    draw = ImageDraw.Draw(im)
+    ramp = [(0, 0, 0, 0), (110, 110, 110, 255), (180, 180, 180, 255), (255, 255, 255, 255)]
+    for i, (c, g) in enumerate(found):
+        ox, oy = (i % cols) * cw, (i // cols) * ch
+        gi = Image.new("RGBA", (g[0], g[1]))
+        gi.putdata([ramp[v] for v in g[2]])
+        im.alpha_composite(gi, (ox + (cw - g[0]) // 2, oy + 4))
+        label = f"{c:#04x}" + (f" {chr(c)!r}" if 0x20 <= c < 0x7f else "")
+        draw.text((ox + 4, oy + maxh + 8), label, fill=(200, 200, 200, 255))
+    im.save(out)
+    print(f"id {fid} key {key}: {len(found)} glyphs (max {maxw}x{maxh}) -> {out}")
+    return len(found)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dir", type=lambda s: int(s, 0), default=0x23)
     ap.add_argument("--text", default="FD DoF mm cm m km inf ISO")
+    ap.add_argument("--sheet", action="store_true", help="render all glyphs of every font as a grid")
     ap.add_argument("--out", type=Path, default=ROOT / "firmware/gui_font")
     a = ap.parse_args()
     from PIL import Image, ImageDraw
@@ -96,6 +134,10 @@ def main():
     fl = fonts(res)
     print(f"dir {a.dir:#x}: {len(fl)} fonts:", ", ".join(f"id {f[0]} key {f[1]}" for f in fl))
     a.out.mkdir(parents=True, exist_ok=True)
+    if a.sheet:
+        for f in fl:
+            glyph_sheet(res, f, a.out / f"sheet_dir{a.dir:02x}_id{f[0]}_k{f[1]}.png")
+        return 0
     ramp = [(0, 0, 0, 0), (110, 110, 110, 255), (180, 180, 180, 255), (255, 255, 255, 255)]
     rows = []
     for f in fl:

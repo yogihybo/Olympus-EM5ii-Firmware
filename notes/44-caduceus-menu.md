@@ -56,6 +56,19 @@ Today builds have only ladder names (L6n) and one old tag (`hud-text-build8`); t
 
 1. **Placement:** a new "Caduceus" Custom Menu tab needs the tab records (not found). Fallback: rows appended to an
    existing Custom Menu tab, using the row/cell/label formats mapped in notes/27 §4 (proven by Screenshot).
+
+   **Update 2026-12-21 — the sub-page table is found.** At `0x60f9432c` (block 0) there is a 38-entry,
+   20-byte descriptor array: `{rows_ptr, count, name_entry, help_entry, page_id}` (first entry page `0x01`,
+   last `0x28`; ids `0x19`–`0x24` absent). Verified by walking it: every `rows_ptr` lands in the row-record
+   region `0x60f91ce8`–`0x60f93584`, counts 2–25, and every name/help entry lands in `0x60f93900`–`0x60f94200`.
+   Name entries are `{u32 w0, u32 aux}` with `w0` = `(string_id << 16) | 4`; the string id resolves in the
+   id-ordered UTF-16 blob in block 1 (anchors: 310 "Vivid", 311 "Natural", 1270 "Color Creator", 2323
+   "@A07D@Color Creator"). Page `0x12` = Button Function, `0x11` = Ring Function, `0x04` = Vivid, `0x05` =
+   Natural, `0x03` = i-Enhance — this is the **Custom Menu sub-page table**, not Shooting Menu 1/2 (those are
+   top-level tabs, a different table). No immediate references to `0x60f9432c` were found in block 0 or block 1;
+   the consumer likely walks it from a section-base register or a RAM-copied pointer. Adding a page would need:
+   a new 20-byte descriptor, a row array, name/help entries — plus confirmation of how the consumer finds the
+   array and whether the count/limit is fixed. Until then the fallback (append rows to an existing page) stands.
 2. **Saving the Distance bar setting** across power-off. Candidate: reuse a stock setting that is saved in the
    settings store but unused on the E-M5 II (PEN-F-era ids such as old-lens or focus-stacking properties), so the
    camera's own save, Myset and Reset handle it. Needs: confirm the id is persisted and nothing reads it, then a RAM

@@ -11,6 +11,11 @@
 	.equ	DELTA_UC,	0x40000000
 	.equ	B_P4_IDX,	2704			/* in the second block */
 	.equ	BIG_SIZE,	2704 + 1440
+	.equ	EXT2_SIZE,	4096
+	.equ	BSS_MENU_BASE,	0xa1c18b2c
+	.equ	MENU_MAGIC,	0x554e454d		/* "MENU" */
+	.equ	CRC_POLY,	0xedb88320
+	.equ	BML_NORMAL_READ, 0x0101
 
 	.section .header, "ax"
 	.ascii	"E11X"
@@ -48,6 +53,7 @@ ext_entries:
 	PLAIN	premf_case			/* 11 panel 240 */
 	PLAIN	premf_ctor			/* 12 object 0x60f0 */
 	ENTRY	premf_touch			/* 13 what a tap on live view does */
+	ENTRY	ext_afmenu			/* 14 AF Mode menu (Still Picture) */
 
 	.text
 /* copy d0 bytes from a1 to a0 (d0 > 0); a0 and a1 end past the data */
@@ -75,7 +81,8 @@ cpy:	movbu	(a1),d1
 	.global	ext_init
 ext_init:
 	movm	[d2,d3,a2,a3],(sp)
-	add	-4,sp
+	add	-8,sp
+	mov	d1,(4,sp)			/* (4,sp) = ext_flash_read helper */
 	mov	work,a0				/* every byte of .work written here first: no stale line can show */
 	mov	work_words,d1
 	clr	d0
@@ -89,7 +96,7 @@ ext_init:
 	cmp	0,a0
 	bne	1f
 	mov	1,d0
-	ret	[d2,d3,a2,a3],20
+	ret	[d2,d3,a2,a3],24
 1:	add	-DELTA_UC,a0
 	mov	a0,(big_ptr)
 	mov	a0,a3				/* a3 = it, throughout */
@@ -159,7 +166,7 @@ ext_init:
 	COPY	w_afdesc2, w_afdesc, 20		/* 537's group, the Fn lever's second AF mode: its five records are 290's */
 	PUT	(0x603ad4bc), w_afdesc2
 
-	/* the setting bar: 52 records of 52 B, number 11 (the AF mode) with a sixth icon and label */
+	/* the setting bar: 52 records of 52 B, number 11 (SCP AF mode) & 12 (Menu AF mode) with a sixth icon and label */
 	mov	a3,a0
 	mov	0x60f63f48,a1
 	mov	2704,d0
@@ -172,13 +179,18 @@ ext_init:
 	COPY	w_ts+60, row_text, 12
 	mov	w_ta,d0
 	mov	d0,(572+4,a3)
+	mov	d0,(624+4,a3)
 	mov	w_tb,d0
 	mov	d0,(572+8,a3)
+	mov	d0,(624+8,a3)
 	mov	w_ts,d0
 	mov	d0,(572+36,a3)
+	mov	d0,(624+36,a3)
 	mov	6,d0
 	mov	d0,(572+12,a3)
+	mov	d0,(624+12,a3)
 	mov	d0,(572+40,a3)
+	mov	d0,(624+40,a3)
 
 	/* the AF icon's image lists (SCP cell; live view) with a sixth entry, and our panel's descriptor */
 	COPY	premf_scpl, 0x60ec0b7c, 80
@@ -189,8 +201,69 @@ ext_init:
 	mov	0x60f0,d0
 	movhu	d0,(premf_desc)
 
+	/* AF Mode menu (setting group 15: 290, 291, 537, 540): copy 20B rec + 4x36B table + 60B+12B list */
+	COPY	w_afm_rec, 0x60f94454, 20
+	PUT	w_afm_tbl, w_afm_rec+4
+	COPY	w_afm_tbl, 0x60f92990, 144
+	COPY	w_afm_list, 0x60f903b0, 60
+	COPY	w_afm_list+60, afm_pmf, 12
+	PUT	w_afm_list, w_afm_tbl+12
+	PUT	6, w_afm_tbl+16
+	PUT	w_afm_list, w_afm_tbl+28
+	PUT	6, w_afm_tbl+32
+	PUT	w_afm_list, w_afm_tbl+72+12
+	PUT	6, w_afm_tbl+72+16
+	PUT	w_afm_list, w_afm_tbl+72+28
+	PUT	6, w_afm_tbl+72+32
+
+	/* Custom Features menu_block (4096 B at EXT2_FLASH): read, check "MENU" + CRC-32, publish to BSS_MENU_BASE */
+	mov	EXT2_SIZE,d0
+	call	SCHEAP_PHYALLOC,[],4
+	mov	a0,d0
+	cmp	0,d0
+	beq	9f
+	mov	a0,a2				/* a2 = M_uncached */
+	mov	EXT2_FLASH,a1
+	mov	EXT2_SIZE,d0
+	mov	BML_NORMAL_READ,d1
+	mov	(4,sp),a3
+	calls	(a3)
+	exthu	d0
+	cmp	0,d0
+	bne	8f
+	mov	(a2),d0
+	cmp	MENU_MAGIC,d0
+	bne	8f
+	mov	-1,d0				/* CRC-32 over all EXT2_SIZE bytes == MENU_CRC */
+	mov	a2,a0
+	mov	EXT2_SIZE,d1
+	mov	CRC_POLY,d3
+5:	movbu	(a0),d2
+	inc	a0
+	xor	d2,d0
+	mov	8,d2
+6:	lsr	1,d0
+	bcc	7f
+	xor	d3,d0
+7:	add	-1,d2
+	bne	6b
+	add	-1,d1
+	bne	5b
+	not	d0
+	cmp	MENU_CRC,d0
+	bne	8f
+	mov	a2,a0
+	sub	DELTA_UC,a0
+	mov	a0,(BSS_MENU_BASE)
+	mov	a0,a1
+	add	4,a1
+	calls	(a1)
+	bra	9f
+8:	mov	a2,a0
+	call	SCHEAP_PHYFREE,[],4
+9:
 	clr	d0
-	ret	[d2,d3,a2,a3],20
+	ret	[d2,d3,a2,a3],24
 
 /* ext_attach: on every GUI event, in the GUI task, before the event is handled: the three pointers the camera keeps in RAM to
    tables of which we have a longer copy. Checked each time, so a rebuild by the camera is followed. Uses d0, d1, a0, a1 */
@@ -242,6 +315,16 @@ ext_bar:
 	clr	d3
 	jmp	BAR_BACK
 
+/* 0x60cddb23 (5 bytes: mov (8,sp),a0; mov d1,(a0); mov d1,(16,sp); d3 = group id): group 15 = AF Mode */
+ext_afmenu:
+	cmp	15,d3
+	bne	1f
+	mov	w_afm_rec,d1
+1:	mov	(8,sp),a0
+	mov	d1,(a0)
+	mov	d1,(16,sp)
+	jmp	AFM_BACK
+
 	.balign	4
 ss_desc:
 	.byte	5, 0
@@ -266,6 +349,10 @@ row_text:
 	.long	9
 	.hword	4, STR_LABEL
 	.long	0x60f5ef74
+afm_pmf:
+	.long	9
+	.hword	4, STR_CELL
+	.long	0x60f8dae4
 ent_scp:	.hword	0xffff, 0, 7, 0, 7, 0, PMF_ID+1, 0
 ent_lv:		.hword	0xffff, 0, 7, 0, 7, 0, PMF_ID, 0
 /* state 0x0205's handler per code row: Color Creator's, with MENU 20, the main dial 22, OK 23 (premf/state_poke.mjs) */
@@ -300,5 +387,8 @@ w_ts:		.space	72
 premf_scpl:	.space	96
 premf_lvl:	.space	96
 premf_desc:	.space	44
+w_afm_rec:	.space	20
+w_afm_tbl:	.space	144
+w_afm_list:	.space	72
 work_end:
 	.equ	work_words, (work_end - work) / 4

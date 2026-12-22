@@ -1778,7 +1778,7 @@ command adds another 10.5 s. 1.1.1 had no limit on sending again after a failed 
 **For the 12-32's owner:** lag of about 10 s right after P-MF moves (or fails to move) the lens, then normal, means the lens has no table and ignores DST_ABS.
 No lag and the lens moves: the position path works. Nothing to flash for this; it is what the current alpha already does.
 
-## 44. L6y: P-MF in the menu's AF Mode list (2026-12-22; D, om-emu = X; not flashed)
+## 44. L6y: P-MF in the menu's AF Mode list (2026-12-22; D, om-emu = X, camera = C)
 
 **Report (issue 4, clarence-35, 2026-12-21, on 1.1.2-alpha.2):** the 12-32 now moves in P-MF, the lag is gone and AF-ON works (so the 12-32 has a
 position table, and §43's fallback isn't taken). The OM 12-45 seemed fine too. One fault: Custom Menu A > AF Mode > Still Picture shows a blank row
@@ -1801,3 +1801,6 @@ no longer matches the flash image.
 **Checks (X).** `make_ext.py` (block 10,798 B stored, 3,076 B left; emulator image within 4 B of the flash image), `preflash.py` all pass (against L6w only
 the hook and the stubs' sections differ; the loader suite now also checks record 12). In om-emu: Still Picture lists P-MF as its sixth entry, Movie keeps its five;
 choosing S-AF and then P-MF there sets Still Picture to each; on fresh starts `postest`, `followtest`, `taketest`, `lensdroptest`, `touchtest`, `touchshoottest`, `levertest`.
+
+**Camera (C, flashed 2026-12-22, released as 1.1.2-alpha.3).** The menu's AF Mode › Still Picture lists P-MF; choosing it there sticks after power-off and
+on and shows in the Super Control Panel. The Super Control Panel and the distance setting work as before.

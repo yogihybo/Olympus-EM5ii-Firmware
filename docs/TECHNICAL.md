@@ -175,7 +175,7 @@ Control**, which turns 12 per-colour saturation values into TruePic's 12-sector 
 - **Checked:** `verify_om_emu.mjs` runs the PEN-F's own selector in the emulator on the unmodified PEN-F 3.1
   image with the same saturation values, and requires the E-M5 II's 12-sector records to match it byte for byte
   (plus the Caduceus hue/lightness), for v4 and v3 looks.
-- **How it reaches users:** the bytes are never shipped. `patch/L6w.json` holds copy instructions, and
+- **How it reaches users:** the bytes are never shipped. `patch/L6y.json` holds copy instructions, and
   `em5ii_patch.py` copies them from the user's own official PEN-F file, which is why the install needs it. A
   clean-room replacement would remove that dependency (see Other Planned Work).
 
@@ -486,9 +486,12 @@ on the camera for each part, two RAM tests of the whole block, then the flash on
 half-press and focus ring work, and the saved distance comes back after power-off and on. L6q, flashed the same day: both lever positions with their own distances, also after
 power-off, and no focusing on a tap in P-MF (S-AF and C-AF still do). L6r, flashed the same day: the touch shutter in P-MF takes the picture without refocusing. L6s, flashed 2026-12-20: works as L6r does, with the lens
 safeguards added; rolling back to 1.0 (L6n) and forward again works, and the saved distances are kept. L6w, flashed the same day: the distance on the setting screen and in live view match every time with a Panasonic 20mm, and the
-Panasonic 14-42mm works.
+Panasonic 14-42mm works. L6y, flashed 2026-12-22: the menu's AF Mode › Still Picture lists P-MF; choosing it there sticks after power-off and on and shows in the
+Super Control Panel, and the Super Control Panel and the distance setting work as before.
 
-**Not confirmed on the camera:** the lens safeguards with a lens that collapses by hand, and the drive by motor position on a Panasonic 12-32mm.
+**Reported by a user (1.1.2-alpha.2):** the drive by motor position on a Panasonic 12-32mm works, without the slow camera.
+
+**Not confirmed on the camera:** the lens safeguards with a lens that collapses by hand.
 
 **Not confirmed on the camera yet:** the lens returning to the preset after a lens change, and the first half-press
 after power-on with P-MF saved: if the block has not loaded by then, that press focuses as S-AF. Stills only: movie mode has its own AF mode setting, which has no P-MF.
@@ -644,7 +647,7 @@ Not a hook: **L6j** changes data only, the group count of three setting-restrict
 
 ### Verification Status
 - **Offline real-ISA MN103 emulation ([`cc_profiles/verify_om_emu.mjs`](../cc_profiles/verify_om_emu.mjs)):** **`134/134 PASS`** using `om-emu` with the entire firmware mapped `K_ROM` (read-only) against unmodified official `LOOKS.BIN` v4 (`v0.36.1`) and v3 (`v0.33a`) — covering loader frames & CRC rejections, 12-sector H/S/L, 3×3 matrices, WB shifts, all 7 base curves, split toning, tone curves, Live View idempotence, EXIF, SCP/Menu & Wheel OSD, all 10 B&W linear-RGB mono presets (`R == G == B` bit-exact), hardware grain combiners 35/36, composable Grain+Bloom/Halation/Clarity combiners 11/12, grain-aware Noise Filter, the gated pool hook in both boot and post-half-press states, and SDRAM-pool / Live View fail-safe guards. The 134 cases include the one-shot pool switch and the playback look name (L6g) (`ap_post`). `verify_stubs.mjs` and `verify_pool_hook.mjs` check the entry stubs (3,072 cases each) and the pool hook (133,128 cases per state) against stock; `verify_fwver.mjs` checks the Firmware screen value (7/7); `verify_plugin.mjs` checks the parked plugin layer (24/24).
-- **Flashed on the camera:** every feature group was then flashed one at a time and passed (flash ladder L3–L6w, section 4). The user patch rebuilds the L6w update byte for byte.
+- **Flashed on the camera:** every feature group was then flashed one at a time and passed (flash ladder L3–L6y, section 4). The user patch rebuilds the L6y update byte for byte.
 - **Feature block (L6o):** `verify_flash_ext.mjs` 35/35, `ext/preflash.py` all checks, om-emu with a good, a missing and a damaged block, two camera RAM tests, then the flash ([The Feature Block](#the-feature-block-l6o)).
 - **L6j (data only):** [`cc_profiles/verify_wb_cc_rule.mjs`](../cc_profiles/verify_wb_cc_rule.mjs) runs the camera's own restriction engine (`0x602a2a77`) in `om-emu` on the firmware bytes: stock refuses a non-Auto WB in Color Creator only, the patched image allows it (`PASS`, 8/8 cases). Then om-emu's player (WB cell opens in Color Creator), a RAM test of the 512-B sector with before/after dumps, and the flash.
 - **On-device zero-flash RAM verification (real E-M5 II 4.1):** **100% of Tier 0, Tier 1, and Tier 2 verified live on real hardware** (full log and quantitative JPEG analysis in [`notes/19-caduceus-on-device-verification.md`](../notes/19-caduceus-on-device-verification.md)) — including Wheel OSD, EXIF, B&W Mono (`R == G == B`), Grain-aware NR (`0 / -1 / -2`), Hardware Fine/Film Grain, Red Halation (`CineStill800`), Amber Bloom (`Polaroid`), Clarity (`Atrophy`), and clean Live View across all modes.
@@ -728,8 +731,8 @@ python -I cc_profiles/make_l6m.py --build build/L6m --ram-slices
 python -I cc_profiles/make_l6n.py --build build/L6n --ram-slices
 
 # L6o (the feature block: distance bar and Preset MF) on top of the L6n recipe: assembles the block and the stubs, and
-# writes the image, the recipe L6w.json and the RAM-test slices into build/ext/; then check the loader, build the
-# update file and the two ways back into build/L6w/ and run every pre-flash check:
+# writes the image, the recipe L6y.json and the RAM-test slices into build/ext/; then check the loader, build the
+# update file and the two ways back into build/L6y/ and run every pre-flash check:
 python -I cc_profiles/ext/make_ext.py
 node cc_profiles/verify_flash_ext.mjs
 python -I cc_profiles/ext/preflash.py
@@ -740,7 +743,7 @@ python cc_profiles/make_ram_test_files.py --looks caduceus-ep7/releases/v0.36.1/
 python cc_profiles/make_ram_test_files.py --delta-base cc_profiles/build/ladder/L6f/block0.decoded.bin   --delta-target cc_profiles/build/ladder/L6g/block0.decoded.bin --enable-last 0x60BD9C4D --out <dir>
 ```
 
-### The user patch (`em5ii_patch.py`, `patch/L6w.json`)
+### The user patch (`em5ii_patch.py`, `patch/L6y.json`)
 The recipe holds only this project's bytes (380 edits, 19,976 B), seven copies of a stock 88-B image descriptor (the UP arrows), one of an 80-B widget record (in the feature block), five copy instructions for the
 1,482 B of E-M5 II menu tables the screenshot build extends (picker names and help, row value cells, two
 setting value lists; copied within the user's own E-M5 II file), and two copy instructions for the

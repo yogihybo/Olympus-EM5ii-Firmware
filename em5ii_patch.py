@@ -28,8 +28,8 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE / "encode"))
 import repack  # noqa: E402
 
-VERSION = "1.1.2-alpha.2"           # as in CHANGELOG.md; change both together with RECIPE
-RECIPE = HERE / "patch" / "L6w.json"
+VERSION = "1.1.2-alpha.3"           # as in CHANGELOG.md; change both together with RECIPE
+RECIPE = HERE / "patch" / "L6y.json"
 
 
 def sha(b):

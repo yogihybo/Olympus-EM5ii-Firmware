@@ -11,6 +11,17 @@ What changed in each version, newest first. Every version was flashed and tested
 **Numbering:** the second number goes up for new features (1.1 → 1.2); a third number is for fixes and small additions (1.1.1). The build name in brackets is the one used in the
 [technical docs](docs/TECHNICAL.md#4-flash-ladder).
 
+## 1.1.2-alpha.3 (2026-12-22, build L6y)
+
+A test version. It includes everything in 1.1.2-alpha.2.
+
+**Fixed**
+- Custom Menu A › AF Mode › Still Picture now lists P-MF. Before, it showed a blank row when P-MF was set. Movie keeps its five modes.
+
+**Reported working on 1.1.2-alpha.2** ([issue 4](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues/4))
+- The Panasonic 12-32mm: P-MF moves it, the camera is no longer slow, and AF-ON works. How closely it lands on the distance you set hasn't been checked yet.
+- The OM System 12-45mm seemed fine.
+
 ## 1.1.2-alpha.2 (2026-12-20, build L6w)
 
 A test version, mainly for the Panasonic 12-32mm. It includes everything in 1.1.2-alpha.1.

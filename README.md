@@ -45,7 +45,7 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
 - **Preset MF (P-MF):** a new AF mode that keeps the lens at a distance you saved ([how to use it](#preset-mf)).
 - The focus distance bar is there straight after power-on, with or without looks on the card.
 
-Already have an older version? Download this project again, then repeat [steps 3 to 6](#3-build-the-update-on-your-computer).
+Already have an older version? Download the [latest release](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases/latest) again, then repeat [steps 3 to 6](#3-build-the-update-on-your-computer).
 All versions are in the [changelog](CHANGELOG.md).
 
 ## What you get
@@ -163,7 +163,10 @@ and a computer with [Python 3.10 or newer](https://www.python.org/downloads/) (W
 
 ### 1. Get this project
 
-Click **Code › Download ZIP** at the top of this page and unzip it (or `git clone` the repository).
+Open the [latest release](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases/latest), download
+**Source code (zip)** under *Assets*, and unzip it. Each release is the exact version that was flashed and tested.
+Don't use **Code › Download ZIP** or a clone of a branch: those can hold work in progress. Test versions are listed on the
+[Releases](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases) page as *Pre-release*; use one only if you want to help test it.
 
 ### 2. Download the two official firmware files
 

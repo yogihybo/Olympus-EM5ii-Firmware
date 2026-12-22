@@ -379,9 +379,8 @@ cf_get:
 2:	lsr	1,d0				/* Stacking, any lens: On = bit 2 */
 	and	1,d0
 	ret	[d2,d3],12
-3:	lsr	2,d0				/* Movie 29 min limit: On = bit 4 clear */
+3:	lsr	2,d0				/* Unlock Movie Time Limit: On = bit 4 (no 29-minute stop) */
 	and	1,d0
-	xor	1,d0
 	ret	[d2,d3],12
 /* cf_set(d0 = a picker row's setting, d1 = 0 / 1). call [d2,d3],12 */
 cf_set:
@@ -389,10 +388,7 @@ cf_set:
 	mov	d1,d3
 	call	cf_bits,[d2,d3],12
 	add	-CF_FIRST,d2
-	cmp	2,d2
-	bne	1f
-	xor	1,d3				/* the limit's On is bit 4 clear */
-1:	cmp	3,d2
+	cmp	3,d2
 	bcc	9f
 	mov	1,d1
 	asl	d2,d1
@@ -700,12 +696,12 @@ s_title:	.asciz	"Custom Features"
 s_tabhelp:	.asciz	"Features of this firmware."
 s_r0:		.asciz	"Distance Bar"
 s_r1:		.asciz	"Stacking, Any Lens"
-s_r2:		.asciz	"Movie 29 min Limit"
+s_r2:		.asciz	"Unlock Movie Time Limit"
 s_r3:		.asciz	"Looks Pack"
 s_r4:		.asciz	"Firmware"
 s_h0:		.asciz	"The focus distance bar in live view."
 s_h1:		.asciz	"Focus stacking with any lens."
-s_h2:		.asciz	"Off: movies past 29 minutes."
+s_h2:		.asciz	"On: movies past 29 minutes."
 s_h3:		.asciz	"LOOKS.BIN on the card."
 s_h4:		.asciz	"This firmware's version."
 s_off:		.asciz	"Off"

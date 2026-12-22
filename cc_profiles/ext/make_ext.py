@@ -130,7 +130,7 @@ def section(elf, name):
 
 def build_block():
     objs = []
-    (OBJ / "build_str.inc").write_text(f's_build:\t.asciz\t"{VERSION} {STEP}"\n', encoding="utf8")
+    (OBJ / "build_str.inc").write_text(f's_build:\t.asciz\t"{VERSION}"\n', encoding="utf8")
     icons = dict(ICON_SIZE=(CC / "premf/pmf_icon.rle").stat().st_size - 4, ICON2_SIZE=(CC / "premf/pmf_thin.rle").stat().st_size - 4)
     for src, arch in ((CC / "ext/block.s", 0), (CC / "hud_dof.s", 1), (CC / "premf/premf_af.s", 1), (CC / "premf/premf_screen.s", 0),
                       (CC / "premf/premf_state.s", 0), (CC / "premf/premf_panel.s", 0), (CC / "premf/premf_ctor.s", 0)):

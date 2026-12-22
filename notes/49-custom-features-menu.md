@@ -7,9 +7,9 @@ icon. Its rows:
 |---|---|---|---|---|
 | Distance Bar | 2287 | Off / On | On | the live-view focus distance bar (hud_dof) |
 | Stacking, Any Lens | 2288 | Off / On | Off | focus stacking with any lens that offers focus bracketing (notes/47) |
-| Movie 29 min Limit | 2289 | Off / On | On | Off: movies past 29 minutes (32400 s; 4 GB files, at most 5, heat as stock) |
+| Unlock Movie Time Limit | 2289 | Off / On | Off | On: movies past 29 minutes (32400 s; 4 GB files, at most 5, heat as stock). First named "Movie 29 min Limit" with On = stock; renamed so that On adds the feature, as in the other rows |
 | Looks Pack | 2290 | status | | LOOKS.BIN's look count, or "Not loaded" |
-| Firmware | 2291 | status | | "1.2.0-alpha.1 L7a" |
+| Firmware | 2291 | status | | "1.2.0-alpha.1" (the build name was dropped from it) |
 
 It replaces the other agent's `custom-menu` branch. That branch's design is reused, and its review issues are fixed
 here (below). Everything was tested in om-emu E118 (Panasonic 14-42 II emulated) and has not yet been flashed.

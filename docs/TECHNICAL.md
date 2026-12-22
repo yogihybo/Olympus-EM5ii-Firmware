@@ -11,7 +11,8 @@ card; only the 10 B&W stocks are built in.
 The look hooks pass straight through to the stock code until `LOOKS.BIN` has loaded, and in modes other
 than Color Creator; the `4.1 CC` Firmware screen marker is always on. Nothing on the card is ever run
 as code.
-Two features live in a separate [feature block](#the-feature-block-l6o): the focus distance bar and Preset MF. The
+Three features live in a separate [feature block](#the-feature-block-l6o): the focus distance bar, Preset MF and the
+[Custom Features](#custom-features-menu-tab-l7a) menu tab (L7a, with its switches for focus stacking and the movie time limit). The
 block is part of the update file, stays in the camera's own flash, and is read into memory once live view is up. It doesn't
 need `LOOKS.BIN`.
 One step adds no code at all: L6j edits three records of the camera's own setting-restriction table so that
@@ -530,8 +531,8 @@ If any check fails, the state word becomes 1 and the camera goes on without the 
 | 1 | tried, no valid block: stays on the stock path |
 | else | the block's address |
 
-**Format** (`E11X`): a 32-byte header (magic, size, relocation table, CRC-32, `ext_init`), then 14 entries of 16 B (12 hooks and the two panel slots), then code, icons, texts and the
-relocation table. 10,516 B are stored; 2,256 B of tables are built behind them at load, which leaves 3,568 B of the heap block (L6w). The two largest tables, the setting bar (2,704 B) and the menu index (1,440 B),
+**Format** (`E11X`): a 32-byte header (magic, size, relocation table, CRC-32, `ext_init`), then 18 entries of 16 B (16 hooks and the two panel slots), then code, icons, texts and the
+relocation table. 13,266 B are stored; 2,872 B of tables are built behind them at load, which leaves 200 B of the heap block (L7a; L6w: 10,516 + 2,256 B). The two largest tables, the setting bar (2,704 B) and the menu index (1,440 B),
 are built in a second heap block of 4,144 B (since L6t). If that one can't be had, the block declines and the camera stays stock.
 
 **Hook shape.** Each hook site jumps to a small stub in the image. If the state word holds an address, the stub jumps to its entry in the block; if
@@ -549,6 +550,10 @@ not, it runs the stock instructions it replaced and goes back. A stub sits in a 
 | `premf_touch` | `0x606e80ef` | sec3 | a tap doesn't focus |
 | `premf_mfs` | `0x6076f662` | sec3 | no temporary MF on the setting screen |
 | `premf_case`, `premf_ctor` | panel slot 240, factory slot | sec4 | the setting screen's panel |
+| `ext_afmenu` | `0x60cddb23` | sec4 | the menu's AF Mode record (Custom Menu A), with P-MF added |
+| `ext_menu` | `0x60c8d569` | sec4 | the main menu's tab descriptor: Custom Features (L7a) |
+| `ext_stack` | `0x60413af3` | sec2 | focus stacking: Olympus's lens list, or any lens (L7a) |
+| `ext_rec` | `0x60555877` | sec2 | a movie's time limit (L7a) |
 
 The loader (`ext_load`), `ext_init` and `ext_attach` are described above; what each Preset MF routine does is under
 [Preset MF](#preset-mf-p-mf-l6o). Two stock tables need no hook, because the camera keeps a pointer to them in memory: the GUI parent table (`*0x615e9970` + 4) and the records of settings 290
@@ -557,6 +562,70 @@ and 537 in the settings hash. `ext_attach` points them at our copies, and only w
 **Checked:** [`verify_flash_ext.mjs`](../cc_profiles/verify_flash_ext.mjs) (33/33: the loader, all its failure paths, and the built image's own loader on its own block);
 om-emu on the booted firmware with a good block, a blank area and a block with one wrong byte (the last two: stock behaviour);
 [`ext/preflash.py`](../cc_profiles/ext/preflash.py) (the update file, the ways back to L6n and stock, load order, the camera's own updater); two camera RAM tests; the flash.
+
+### Custom Features menu tab (L7a)
+
+A sixth tab in the main menu, after Setup, holds this firmware's own settings. It reuses the stock tab 4 (the Accessory
+Port tab, which the E-M5 II never shows) and lives in the feature block, so with no block the menu is stock. Design, review
+and tests: [`notes/49`](../notes/49-custom-features-menu.md). Row ids follow the stock ids; none of them is used elsewhere
+except as a constant (2287 only in the Accessory Port's own row code, which this tab replaces).
+
+| Row | Id | Kind | Default | Effect |
+|---|---|---|---|---|
+| Distance Bar | 2287 | Off / On | On | the live-view distance bar; the Preset MF screen keeps its scale either way |
+| Stacking, Any Lens | 2288 | Off / On | Off | focus stacking for any lens that offers focus bracketing |
+| Unlock Movie Time Limit | 2289 | Off / On | Off | movies past 29 minutes: 32,400 s (4 GB files, at most 5, heat as stock) |
+| Looks Pack | 2290 | status | | the number of looks in `LOOKS.BIN`, or *Not loaded* |
+| Firmware | 2291 | status | | this firmware's version (`1.2.0-alpha.1`) |
+
+**The setting.** One u16, property `0x919` element 2, a spare slot already used for Preset MF's distances
+([notes/45](../notes/45-preset-mf-backport.md)). The high byte is the tag `0x50`; untagged means the defaults (bit 1 only),
+so a camera that never opened the tab behaves as 1.1.2. Bits: 1 distance bar, 2 any-lens stacking, 4 no time limit.
+The settings getter and setter hooks (`premf_get`, `premf_set`) send ids 2287-2291 to `cf_get` / `cf_set`; `cf_bits`
+reads the word for the other code.
+
+**Menu edits in the image** (data, applied by the builder's `MENU_EDITS`):
+
+| Where | Stock | Ours |
+|---|---|---|
+| `0x60c6bccb` / `0x60c6bcd0`, `0x60c6bcdb` / `0x60c6bce0` | visible-tab count and list: 4 tabs from `0x60f51c90` (Custom Menu hidden), 5 from `0x60f51c98` (shown) | 5 from `0x60f51ca2`, 6 from `0x60f51cac`: the stock lists that include tab 4 |
+| `0x60f51ca8`, `0x60f51cb4` | those lists end 4, 5 | 5, 4: Custom Features shows last, after Setup |
+| `0x60c8db51`, `0x60c8ddf2` | tab 4 drawn by the Accessory Port's own code (4) | by the generic code, as tabs 0-2 and 5 (9) |
+| `0x60f53bd8` | tab 4's row ids: 3 (`0x8ef`-`0x8f1`) | `{5 << 16, cf_ids}`: our five ids. This record is the only thing that drops ids not in it |
+| `0x60f51098` +16 (list A) | none | `cf_style`: three 12-byte `{3 = picker, id, 0}` entries (the reader at `0x60c469b2` steps 12 bytes) |
+| `0x60f51098` +24 (list B) | Accessory Port submenus | `cf_none`: the two status rows, `{0, id, 0, 15, 2, 0}` (type 1 would open a submenu; a count of 0 traps) |
+| `0x60f51098` +32 (list C) and `0x60f4df4c` | 3 Accessory Port entries | six `{2, value << 16 \| id, t_tog k}`: what Off and On write |
+| `0x60e41e34` + `0x144 k` (15 copies), entries 5 / 11 / 17 | tab 4's normal / current / dim images 31 / 37 / 25 | 4402 / 4402 / 4403: our icon |
+
+**Hooks** (stubs in the image, code in the block):
+
+- `t_menu` at `0x60c8d569`, the main menu's builder where it walks the menu descriptors (20 B each from `0x60f6fb4c`):
+  for the main menu (index 0) `ext_menu` hands over our copy of the master descriptor. `ext_init` copied its three tables
+  (names `0x60f6fa5c`, help `0x60f6faa4`, items `0x60f6f9b4`) into the heap and put in tab 4's name, help line and items.
+  The builder runs once per power-on, at the first menu open; `ext_menu` then also builds the tab icon (`cf_icon`) and the
+  Looks Pack text (`cf_looks`).
+- `t_substyle` at `0x60c8e0e0` (a picker row's style) gives ids 2287-2289 the stock Off / On style (1).
+  `t_subitems` at `0x60c6cf67` builds their two choices with the menu's own `MALLOC`, as the stock code does, and the current value from the getter.
+  Other ids go on to the stock code. Both are stubs only, with no block entry.
+- `ext_stack` at `0x60413af3` (`fcs_check_focus_stacking_enable`, after its search of Olympus's lens list): a listed lens
+  stacks as stock; another lens that passed the stock focus-bracketing check (`0x604138f8`) stacks only with bit 2 set.
+- `ext_rec` at `0x60555877` (a movie's time limit by type): types 3, 4 and 6 get 32,400 s with bit 4 set, else the stock
+  1,740 / 7,200 / 1,740 s. The 4 GB file split, the 5-file cap and the heat stop are stock and unchanged.
+- **Distance Bar Off:** `hud_dof` asks `cf_bits` before it shows its widgets, off the Preset MF screen only (GUI panel id
+  at `0x615f7be0`: 240 = the Preset MF screen), and creates new widgets hidden so that nothing flashes up first.
+- **Looks Pack:** `cf_looks` writes "*N* looks" or "Not loaded" from the block at `0xa1c18afc` ("EP7B", the count at +24).
+  `cf_get` reruns it each time the row's value is read, because `LOOKS.BIN` loads at the first half-press, possibly after
+  the menu was built.
+
+**The icon** is our own drawing: [`tools/make_cf_icon.py`](../tools/make_cf_icon.py) draws an SD card (one chamfered,
+three rounded corners) with a lightning bolt cut out, as a 64-bit mask per row (`cf_icon.inc`, 304 B). At the first menu
+open `cf_icon` turns it into two RLE type-3 images (4402 bright, 4403 dim) in the second heap block, with a one-pixel rim
+and the stock tab icons' grey steps (`cf_band`). `premf_img` answers both ids; until they're built it answers nothing.
+
+**Checked:** om-emu (every row and picker, the values, Distance Bar Off on live view and the Preset MF screen with
+`followtest BAR_OFF=1`, stacking and limits per lens and type, Looks Pack before and after a half-press), the eight
+Preset MF tests, all pre-flash checks (outside the block only the hooks, the menu edits and the stubs differ from L6z),
+then three flashes on 2026-12-22, the last (`c129a55c…`) with every row working and kept after power-off.
 
 ### White balance in Color Creator (L6j, L6n)
 Stock E-M5 Mark II firmware forces Color Creator to Auto white balance: the Super Control Panel highlights the WB cell but OK does nothing, and the A-B / G-M fine-tune is fixed at 0. Stock Color Creator applies its hue wheel by shifting the WB R/B gains, so it wants a known Auto base. The looks strip that tint (hook 4b), so they can render over any white balance.
@@ -649,6 +718,7 @@ A button press passes through five table-driven stages in three tasks before a s
 | 25 | `call 0x60bf082c` at `0x60cd8fe9` → `0x60644af9` | `sh_hook` (L6l): on each strip slot's image change, shows its arrow only for the highlighted Color Creator icon in the Picture Mode bar; then goes on into `0x60bf082c` |
 | 27 | `0x603f8158` → `t_hls` | L6o: the feature block's loader, once live view is up; then hook 20 |
 | 28 | twelve more sites | L6o: Preset MF, listed under [The Feature Block](#the-feature-block-l6o) |
+| 29 | `0x60c8d569`, `0x60c8e0e0`, `0x60c6cf67`, `0x60413af3`, `0x60555877` | L7a: the Custom Features tab, its pickers, any-lens stacking and the movie time limit ([Custom Features](#custom-features-menu-tab-l7a)); plus the menu data edits listed there |
 
 Not a hook: **L6j** changes data only, the group count of three setting-restriction records (`0x60372e8c`, `0x60372ec8`, `0x60372edc`: WB, A-B, G-M in Color Creator), read by the stock rule engine `0x602a2a77`.
 

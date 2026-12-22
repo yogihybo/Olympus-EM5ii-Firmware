@@ -49,7 +49,7 @@ bitmaps and from a new 64 B line, as the icon is written uncached and the tables
 
 **Checks:** `preflash.py` ALL PASS; `verify_flash_ext.mjs` 41/41, with new checks of every moved table against the stock bytes, our additions
 and each pointer. om-emu: `levertest`, `taketest`, `followtest` ALL PASS; P-MF in the AF Mode menu, the Custom Features tab and its icon.
-**Not tested on the camera.** The build still calls itself L7a / 1.2.0-alpha.1 until it gets a version of its own.
+**Not tested on the camera.**
 
 ## 4. The panel (`ext/lookinfo.s`)
 
@@ -78,10 +78,11 @@ descriptors and widget pointers. Feature block: 15,794 B stored + 520 B of table
 
 **Tests (om-emu):** `ext/lookinfocheck.mjs` ALL PASS: the texts and bars of all 29 colour looks and 10 B&W stocks against `LOOKS.BIN` and `bw_table`;
 empty slots; 20 fast dial turns; 25 times closed and opened with the memory given back; a half-press; Highlight & Shadow (the same state) with stock INFO.
-`levertest`, `taketest`, `followtest` ALL PASS; `verify_flash_ext.mjs` 43/43; `preflash.py` ALL PASS (update `972eee32fdadb69d...`, still named L7a).
+`levertest`, `taketest`, `followtest` ALL PASS; `verify_flash_ext.mjs` 43/43; `preflash.py` ALL PASS.
 
 **Only the camera can show:** how readable it is over a live picture (om-emu has none), and how fast it follows the dial.
 
 ## 5. Next
 
-A version and ladder step of its own, then a camera test. An editor (rows by UP / DOWN, values by LEFT / RIGHT) is an idea, not decided.
+Ladder step **L7b**, version **1.2.0-alpha.2** (the user's choice: the same line of menu and screen improvements as alpha 1). Camera test, then the
+builder, `patch/`, README and changelog. An editor (rows by UP / DOWN, values by LEFT / RIGHT) is an idea, not decided.

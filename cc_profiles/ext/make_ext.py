@@ -6,7 +6,7 @@ Starts from the L6n recipe: the distance bar's code and data leave the image (th
 the first, which holds the loader and the stubs) and go into one E11X block with Preset MF. The image gets the loader,
 the stubs, eleven hook jumps, the panel and constructor slots, the AF group's member row and the HLS exit jump.
 
-  python -I cc_profiles/ext/make_ext.py            # build/ext/: image.bin (with the block in the flash tail), L7a.json
+  python -I cc_profiles/ext/make_ext.py            # build/ext/: image.bin (with the block in the flash tail), L7b.json
                                                    # and ram/: the RAM-test slices + commands.txt
 The RAM test can't put the block in flash, so its loader reads the block from the blank section gap at RAM_SRC instead:
 the same code but for the address of one call. Never flashes; build/ is gitignored."""
@@ -25,8 +25,8 @@ import make_wb_unlock as l6j   # noqa: E402
 import build_hud_dof as hud    # noqa: E402
 MN = Path(r"C:\msys64\opt\mn10300\bin")
 OUT, OBJ = ROOT / "build/ext", CC / "build/ext"
-BASE_STEP, STEP = "L6n", "L7a"
-VERSION = "1.2.0-alpha.1"             # shown in Custom Features > Firmware; as in em5ii_patch.py
+BASE_STEP, STEP = "L6n", "L7b"
+VERSION = "1.2.0-alpha.2"             # shown in Custom Features > Firmware; em5ii_patch.py follows once this passed on the camera
 FLASH_BASE, EXT_FLASH, EXT_SIZE = 0x40300020, 0x41418000, 16384
 RAM_SRC, RAM_COPY = 0x603F9000, 0x603FD000     # blank gap, not boot-loaded: RAM tests only
 STATE = 0xA1C18AF4
@@ -323,7 +323,7 @@ def main():
     r2["edits"] += [{"addr": hex(base + t), "new": blob[:k].hex()}, {"addr": hex(base + t + k + 80), "new": blob[k + 80:used].hex()}]
     r2["notes"] = (f"{STEP} = L6n with the distance bar moved into a feature block in the flash tail, together with Preset MF (P-MF), an AF mode "
                    "that keeps the lens at a saved distance. The image keeps a loader and guarded hooks; without a valid block they do "
-                   "what the stock code did (notes/31, 45, 46). Against L6o: P-MF follows the Fn lever and is offered in both its positions, each with its own distance; the touch screen neither focuses nor, as a shutter, refocuses (notes/45 §33-35); one lens command at a time, none to a lens that is not ready (§36); the lens is moved to a position from its own table, as autofocus moves it (§37) for lenses that don't answer the distance command (§40); the Preset MF screen takes infinity from a half-press (§38) and shows the lens's focus as it is (§39). Against L6w: P-MF is also offered in the menu's AF Mode list (Custom Menu A), which showed a blank row (notes/45 §44). Against L6y: a lens moved by position whose own distance afterwards is more than 1/16 off the one set is moved again, with its table's nearest focus scaled by the difference (notes/45 §45).")
+                   "what the stock code did (notes/31, 45, 46). Against L6o: P-MF follows the Fn lever and is offered in both its positions, each with its own distance; the touch screen neither focuses nor, as a shutter, refocuses (notes/45 §33-35); one lens command at a time, none to a lens that is not ready (§36); the lens is moved to a position from its own table, as autofocus moves it (§37) for lenses that don't answer the distance command (§40); the Preset MF screen takes infinity from a half-press (§38) and shows the lens's focus as it is (§39). Against L6w: P-MF is also offered in the menu's AF Mode list (Custom Menu A), which showed a blank row (notes/45 §44). Against L6y: a lens moved by position whose own distance afterwards is more than 1/16 off the one set is moved again, with its table's nearest focus scaled by the difference (notes/45 §45). Against L7a: INFO on the Color Creator wheel shows and hides the selected look's settings (notes/51); only the feature block differs.")
     update = l6j.repack.reconstruct([l6j.repack.replace_payload(oem, bytes(img))])
     assert l6j.repack.parse(update)[0].payload == bytes(img) == l6j.build(r2, oem, penf)
     r2["patched_main_sha256"], r2["update_sha256"] = sha(img), sha(update)

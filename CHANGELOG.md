@@ -25,7 +25,7 @@ A test version of 1.2. It includes everything in 1.1.2.
 The settings are kept when the camera is off. At their defaults the camera works as in 1.1.2.
 
 **Tested** on a real E-M5 Mark II: every row and its setting, kept after power-off and on; the Preset MF screen with the distance bar off; Looks Pack when
-the menu is opened before the looks load. Focus stacking with an unlisted lens and a movie past 29 minutes were tested in an emulator only.
+the menu is opened before the looks load; focus stacking offered with a lens not on Olympus's list. A movie past 29 minutes was tested in an emulator only.
 
 ## 1.1.2 (2026-12-22, build L6z)
 

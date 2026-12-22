@@ -273,10 +273,12 @@ ext_attach:
 	cmp	0,a0
 	beq	1f
 	mov	(4,a0),d0
-	cmp	0x60f39ab4,d0
-	bne	1f
-	mov	w_mach,d0
-	mov	d0,(4,a0)
+	cmp	0,d0
+	beq	1f
+	mov	w_mach,d1
+	cmp	d1,d0
+	beq	1f
+	mov	d1,(4,a0)
 	.macro	NODE node, id, stock, ours	/* a group's node {descriptor, next} in the settings hash */
 	mov	(\node),a0
 	cmp	0,a0
@@ -284,17 +286,22 @@ ext_attach:
 	mov	(0x618655ac+4*(\id & 127)),a0
 2:	cmp	0,a0
 	beq	4f
-	mov	(a0),d0
-	cmp	\stock,d0
+	mov	(a0),a1
+	cmp	0,a1
+	beq	5f
+	movhu	(a1),d0
+	cmp	\id,d0
 	beq	3f
-	mov	(4,a0),a0
+5:	mov	(4,a0),a0
 	bra	2b
 3:	mov	(a0),d0
-	cmp	\stock,d0
-	bne	4f
+	cmp	0,d0
+	beq	4f
+	mov	\ours,d1
+	cmp	d1,d0
+	beq	4f
 	mov	a0,(\node)
-	mov	\ours,d0
-	mov	d0,(a0)
+	mov	d1,(a0)
 4:
 	.endm
 1:	NODE	w_node, 290, 0x603ad020, w_afdesc

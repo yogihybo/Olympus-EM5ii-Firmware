@@ -31,6 +31,8 @@ FLASH_BASE, EXT_FLASH, EXT_SIZE = 0x40300020, 0x41418000, 16384
 EXT2_FLASH, EXT2_SIZE = 0x4141C000, 4096
 RAM_SRC, RAM_COPY, RAM_SRC2 = 0x603F9000, 0x603FD000, 0x603FD200     # blank gap, not boot-loaded: RAM tests only
 STATE = 0xA1C18AF4
+RAM_STATE = 0xA1C18B30
+RAM_CODE = 0x603FE200
 S1A, S1B = 0x603B9C69, 0x603B9CD8              # sec1 help texts (110 B each, notes/28)
 S1_KEEP, S1_OFF, S1_LEN = b"api\n\0", 7, 110
 ARROW_POST, HUD_JMP = 0x60644A00, 0x60D94AF0
@@ -152,14 +154,25 @@ def build_menu_block():
     return raw.ljust(EXT2_SIZE, b"\xff")
 
 
-def build_image_code(flash_op):
+def build_image_code(flash_op, state=STATE, ram_code_base=None):
     """loader + stubs; flash_op = the read function the loader calls -> ({address: bytes}, symbols)"""
     o1 = asm(CC / "ext/stubs.s", "stubs")
-    o2 = asm(CC / "flash_ext_loader.s", "loader", EXT_BLOCK=1)
+    o2 = asm(CC / "flash_ext_loader.s", "loader", EXT_BLOCK=1, BSS_EXT_BASE=state)
     elf, s2 = OBJ / "image.elf", hud.CAVE3_TEXT
+    fw_syms = {**IMG_FW, "STATE": state}
+    if ram_code_base is not None:
+        run(MN / "mn10300-elf-ld.exe", f"-Ttext={ram_code_base:#x}", "-e", "t_gui",
+            *[f"--defsym={k}={v:#x}" for k, v in fw_syms.items()], f"--defsym=BML_FLASH_OP={flash_op:#x}", o1, o2, "-o", elf)
+        s = symbols(elf)
+        run(MN / "mn10300-elf-objcopy.exe", "-O", "binary", elf, OBJ / "ram_code.bin")
+        raw = (OBJ / "ram_code.bin").read_bytes()
+        assert len(raw) <= 0xE00, f"{ram_code_base:#x}: {len(raw)} B in 0xE00"
+        print(f"  {ram_code_base:#x} (ram): {len(raw)} of {0xE00} B")
+        assert load_index(s["t_hls"]) <= 4, "the loader's trigger runs during start-up: not in sec4"
+        return {ram_code_base: raw}, s
     at = {".text": HUD_JMP, ".s1a": S1A + S1_OFF, ".s1b": S1B + S1_OFF, ".s2": s2}
     run(MN / "mn10300-elf-ld.exe", f"-Ttext={HUD_JMP:#x}", "-e", "t_gui", *[f"--section-start={k}={v:#x}" for k, v in at.items() if k != ".text"],
-        *[f"--defsym={k}={v:#x}" for k, v in IMG_FW.items()], f"--defsym=BML_FLASH_OP={flash_op:#x}", o1, o2, "-o", elf)
+        *[f"--defsym={k}={v:#x}" for k, v in fw_syms.items()], f"--defsym=BML_FLASH_OP={flash_op:#x}", o1, o2, "-o", elf)
     s = symbols(elf)
     code = {v: section(elf, k) for k, v in at.items()}
     room = {HUD_JMP: hud.CAVE1_STR + hud.CAVE1_LEN - HUD_JMP, S1A + S1_OFF: S1_LEN - S1_OFF, S1B + S1_OFF: S1_LEN - S1_OFF,
@@ -193,7 +206,7 @@ def main():
     # the bar's seven help texts: our bytes out, the stock text back; the first and third keep their prefix and get our code
     caves = [(getattr(hud, f"CAVE{i}_STR"), getattr(hud, f"CAVE{i}_LEN")) for i in range(1, 8)]
 
-    def image(flash_op):
+    def image(flash_op, state=STATE, ram_code_base=None):
         r2 = copy.deepcopy(r)
         r2["step"], keep = STEP, []
         for e in r2["edits"]:
@@ -207,18 +220,19 @@ def main():
             assert all(a >= x + n or a + c["len"] <= x for x, n in caves + [(S1A, S1_LEN), (S1B, S1_LEN)]), c
         r2["edits"] = keep
         clean = l6j.build(r2, oem, penf)
-        code, s = build_image_code(flash_op)
+        code, s = build_image_code(flash_op, state, ram_code_base)
         new = []
 
         def put(a, b, want=None):
             b = bytes(b)
             assert want is None or old[off(a):off(a) + len(want)] == want, f"{a:#x}: {old[off(a):off(a) + 8].hex()}"
             new.append((a, b))
-        put(hud.CAVE1_STR, hud.CAVE1_KEEP)
-        put(hud.CAVE3_STR, hud.CAVE3_KEEP)
-        for a in (S1A, S1B):
-            assert stock[off(a):off(a) + S1_LEN].startswith(b"api dbglvl") and old[off(a):off(a) + S1_LEN] == stock[off(a):off(a) + S1_LEN]
-            put(a, S1_KEEP)
+        if ram_code_base is None:
+            put(hud.CAVE1_STR, hud.CAVE1_KEEP)
+            put(hud.CAVE3_STR, hud.CAVE3_KEEP)
+            for a in (S1A, S1B):
+                assert stock[off(a):off(a) + S1_LEN].startswith(b"api dbglvl") and old[off(a):off(a) + S1_LEN] == stock[off(a):off(a) + S1_LEN]
+                put(a, S1_KEEP)
         for a, b in code.items():
             put(a, b)
         for a, name, want in SITES:
@@ -270,10 +284,9 @@ def main():
              RAM_SRC2=(RAM_SRC2 & 0x1FFFFFFF) | 0xA0000000, EXT_FLASH=EXT_FLASH, EXT2_FLASH=EXT2_FLASH)
     run(MN / "mn10300-elf-ld.exe", f"-Ttext={RAM_COPY:#x}", "-e", "ram_copy", rc, "-o", OBJ / "ram_copy.elf")
     rcb = section(OBJ / "ram_copy.elf", ".text")
-    _, ram, s = image(RAM_COPY)
+    _, ram, s = image(RAM_COPY, RAM_STATE, RAM_CODE)
     r2, img, s2 = image(0x60073BD2)
-    n = sum(a != b for a, b in zip(ram, img))
-    assert s == {**s2, "BML_FLASH_OP": RAM_COPY} and n <= 4, n
+    assert s["BML_FLASH_OP"] == RAM_COPY and s["STATE"] == RAM_STATE
     diff = [i for i in range(len(ram)) if ram[i] != old[i]]
     print(f"image: {len(diff)} bytes differ from {BASE_STEP}")
 
@@ -281,22 +294,21 @@ def main():
     ramd.mkdir(exist_ok=True)
     for f in ramd.iterdir():
         f.unlink()
-    gap = bytearray(b"\xff" * 0x5200)
+    ram_code = (OBJ / "ram_code.bin").read_bytes()
+    gap = bytearray(b"\xff" * 0x6000)
     gap[:len(blob)] = blob
     gap[RAM_COPY - RAM_SRC:RAM_COPY - RAM_SRC + len(rcb)] = rcb
     gap[RAM_SRC2 - RAM_SRC:RAM_SRC2 - RAM_SRC + len(menu_blob)] = menu_blob
+    gap[RAM_CODE - RAM_SRC:RAM_CODE - RAM_SRC + len(ram_code)] = ram_code
     assert all(b == 0xFF for b in old[off(RAM_SRC):off(RAM_SRC) + len(gap)])
-    # order: the block, the stubs and loader, then whatever jumps to them, the GUI filter's sector and the loader's trigger last
+    # order: the block + stubs/loader in unused gap (leaving L6w's live stubs untouched), then hook sites, HLS exit last
     secs = sorted({(base + i) & ~0x1FF for i in diff})
     code_secs = {(a + k) & ~0x1FF for a, ln in ((HUD_JMP, 981), (S1A, 224), (hud.CAVE3_TEXT, 301)) for k in range(0, ln, 1)}
     free = {(c + k) & ~0x1FF for c, ln in caves for k in range(ln)} - code_secs
     last = [HLS_EXIT & ~0x1FF]
-    sites = [x for x in secs if x not in code_secs and x not in free and x not in last]
+    sites = [x for x in secs if x not in code_secs and x not in free and x not in last and not (RAM_SRC <= x < RAM_SRC + len(gap))]
     assert len(secs) == len(set(secs))
-    # t_gui takes the old bar's entry address, so its sector first: the flashed bar is then off before its other parts go
-    first = HUD_JMP & ~0x1FF
-    assert s["t_img"] <= first + 512
-    order = [first] + [x for x in secs if x in code_secs and x != first] + sites + last
+    order = sites + last
     cmds, files = [], []
 
     def out(a, b):
@@ -321,6 +333,9 @@ def main():
                 o, left = o + z, left - z
     out(RAM_COPY, gap[RAM_COPY - RAM_SRC:RAM_COPY - RAM_SRC + 512])
     out(RAM_SRC2, gap[RAM_SRC2 - RAM_SRC:RAM_SRC2 - RAM_SRC + EXT2_SIZE])
+    end_rc = (len(ram_code) + 511) & ~511
+    for o in range(0, end_rc, 512):
+        out(RAM_CODE + o, gap[RAM_CODE - RAM_SRC + o:RAM_CODE - RAM_SRC + o + 512])
     for x in order:
         out(x, ram[off(x):off(x) + 512])
     (ramd / "commands.txt").write_text("\n".join(cmds) + "\n", newline="\n")

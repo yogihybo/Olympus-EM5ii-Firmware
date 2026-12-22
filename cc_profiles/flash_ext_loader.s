@@ -31,7 +31,9 @@
 	/* One zero-ref .bss word (boot-cleared span 0xa1b83a40..0xa1c55b18), no latch byte:
 	 * 0xa1c18afa, afb and afc belong to Preset MF, the LOOKS.BIN latch and its pointer.
 	 *   0 = not tried, EXT_TRIED = tried and not loaded, else the cached B      */
+	.ifndef BSS_EXT_BASE
 	.equ	BSS_EXT_BASE,     0xa1c18af4
+	.endif
 	.equ	EXT_TRIED,        1
 
 	/* Header offsets (32 B):

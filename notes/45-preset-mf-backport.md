@@ -1827,5 +1827,8 @@ position differs from the last, so the existing check sends it.
 the nearest focus x 1.5; the next distance (0.5 m) is sent corrected; infinity, far-off reports and lenses moved by distance are left alone; the factor stops
 at x 1/2; lens off and on clears it. On fresh starts: `postest`, `followtest`, `taketest`, `lensdroptest`, `touchtest`, `touchshoottest`, `levertest`.
 
+**Camera (C, flashed 2026-12-22, released as 1.1.2).** P-MF works with the Panasonic 14-42 and 20 and the Olympus 12 and 45. The distance shown for the same
+subject varies a little between lenses (I: each lens's own distance report). None of them is moved by position, so the correction itself wasn't exercised.
+
 **Open (C).** Whether the 12-32's reported distance is as reliable as its table. If it is coarse, the correction could still miss. clarence-35's bar readings suggest it
 tracks.

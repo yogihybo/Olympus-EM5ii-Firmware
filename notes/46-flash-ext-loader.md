@@ -113,3 +113,13 @@ comes back (the first flash with a block in it; notes/34 §12 says it is written
 
 **Flashed (2026-12-19): PASS.** In L6o the loader reads its block from the tail at `0x41418000`, written by the stock SD updater, and loads
 it by itself once live view is up (notes/31). This was the last unproven step of the method.
+
+## More than one block: room in the heap (2026-12-22, om-emu only)
+
+- **One allocation can't exceed 16,384 B:** `scheap_phyalloc(16385)` returns 0. More room means more blocks.
+- **Free slots (X):** with L7a loaded, menu open, `scheap_phyalloc(16384)` succeeded 38 times before returning 0 (43 slots; all freed again).
+  L7a holds three: the feature block, the `LOOKS.BIN` buffer (8,192 B asked) and the second block (`BIG_SIZE` = 8,304 B asked).
+  A slot is 16,384 B whatever is asked for, so the second block has about 8,000 B unused.
+- **Not measured on the camera:** its own use of these slots, above all in bursts, movies, stacking, High Res Shot, playback and Wi-Fi.
+- **Not built:** loading a second block of code. The loader reads one blob of at most 16 KiB from `0x41418000`; relocations are relative to one
+  base (15-bit offsets), so calls between two blocks need a table of entry addresses or a new relocation kind.

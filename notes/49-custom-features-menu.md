@@ -90,3 +90,4 @@ Block (with 1.1.2 merged in): 13258 B stored + 2872 B tables, 200 B of 16384 lef
 - **Looks Pack stuck on "Not loaded"** (user, second flash): the menu opened before the first half-press, then reopened after LOOKS.BIN had loaded.
   The menu builder (`0x60c8d569`, where `ext_menu` ran `cf_looks`) runs once per power-on, so the text was never redone. `cf_get` now runs `cf_looks`
   whenever the row's value is read. om-emu: "Not loaded", then a half-press, then the menu again shows "32 looks".
+- **Third flash (`c129a55c…`).** The user reports that Looks Pack now updates after the first half-press.

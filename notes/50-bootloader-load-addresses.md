@@ -48,12 +48,32 @@ So the updater is chosen by hardware state and comes from the bootloader's own p
 
 **It fits the camera.** L6 (2026-12-05, notes/23) left the screen blank; battery out, then OK + power with the stock file restored it.
 
+## Run in the emulator (2026-12-22, `cc_profiles/boot_choice.mjs`)
+
+The dump runs from its reset vector in om-emu's core, with a NAND page model holding the dump and the stock main firmware (or a blank area).
+Skipped or faked: the DRAM timing calibration, the bad-block table (its flash isn't in the dump; treated as "no remaps") and core 1 (reported idle).
+
+| Pin 16 | Flag | Main firmware | Loaded and started |
+|---|---|---|---|
+| high | 0 | stock | main firmware (`0x60021020`) |
+| high | 1 | stock | main firmware |
+| low | 1 | stock | main firmware; the flag is cleared |
+| low | 0 | stock | updater |
+| low | 0 | **blank** | **updater** |
+| high | 0 | blank | jumps into the blank area: a dead camera |
+
+Going on with pin low and the main firmware blank, the updater starts its own system ("Hello DC11's System"), starts its tasks and prints
+`[firmup]file_unmount/ start.` and `[firmup]file_mount/ start.`. It then waits on the SD host controller (`0x9900203c` bit 13), which the model doesn't
+have. Its only flash reads after the bad-block scan are its own 256 KB (`0x40020000-0x4005ffff`): it needs no main firmware and no other partition to get this far.
+
+**The flag.** The main firmware sets it itself (`0x6008048a`, one caller, `0x60078525`, just before a restart: set when property 40977 is 9, else cleared).
+Stage 2 clears it when it reads it, so it can skip the updater once at most.
+
 ## Still open
 
-- Pin 16 being the OK button is inferred from that procedure, not traced.
-- What sets bit 9 of `0x98e00000`.
-- Whether stage 3 needs anything from other partitions (parameters) before it reads the card.
-- Next: run stage 2 in om-emu with the pin low and high and watch which flash address it reads, then stage 3 up to the card.
+- **Pin 16 being the OK button** isn't traced: the main firmware's key tables didn't name it. It fits the camera (OK + power, L6). Reading `0x9b8002fc`
+  on the camera with OK held and released would settle it.
+- **From the card to flash** (finding the file, checking it, writing it) wasn't run: no SD card or NAND write model here. L6's restore did it on the camera.
 
-Until those are done, SD recovery from a main firmware that doesn't start at all is **likely, not proven**. It can't help if the bootloader's own
-partition is damaged; our updates never write there (notes/11).
+So a main firmware that doesn't start at all should be recoverable with OK + power and a stock file in `DCOLYMP`. That exact case has not been tried on the camera,
+and it can't help if the bootloader's own partition is damaged; our updates never write there (notes/11).

@@ -79,3 +79,11 @@ here (below). Everything was tested in om-emu E118 (Panasonic 14-42 II emulated)
 - **Not tested in om-emu:** keeping the setting across power cycles (`--nvram off`). That is for the camera test.
 
 Block (with 1.1.2 merged in): 13258 B stored + 2872 B tables, 200 B of 16384 left. Stub cave `.text` 928 / 981 B.
+
+## Camera (flashed 2026-12-22)
+
+- **First flash (`ddd23819…`).** The icon looked right. On the Preset MF screen, with Distance Bar Off, the scale had no blue span and no focus mark; fixed (see Distance Bar Off above).
+  The movie row's name read backwards: it was renamed "Unlock Movie Time Limit", Off = stock. The build name was dropped from the Firmware row.
+- **Second flash (`c4a64314…`).** The user reports that all settings work and survive a power cycle. A screenshot (`SHOT0109.BMP`, kept in the gitignored `build/shots/`)
+  shows the five rows (Distance Bar Off, Stacking Off, Unlock Movie Time Limit Off, Looks Pack "32 looks", Firmware "1.2.0-alpha.1"), with the tab last, after Setup, and its icon.
+  The lens used wasn't stated.

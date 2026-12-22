@@ -120,6 +120,7 @@ it by itself once live view is up (notes/31). This was the last unproven step of
 - **Free slots (X):** with L7a loaded, menu open, `scheap_phyalloc(16384)` succeeded 38 times before returning 0 (43 slots; all freed again).
   L7a holds three: the feature block, the `LOOKS.BIN` buffer (8,192 B asked) and the second block (`BIG_SIZE` = 8,304 B asked).
   A slot is 16,384 B whatever is asked for, so the second block has about 8,000 B unused.
+  (Branch `look-info`: tables moved there, 10,204 B asked, 2,212 B free in the feature block: notes/51.)
 - **Not measured on the camera:** its own use of these slots, above all in bursts, movies, stacking, High Res Shot, playback and Wi-Fi.
 - **Not built:** loading a second block of code. The loader reads one blob of at most 16 KiB from `0x41418000`; relocations are relative to one
   base (15-bit offsets), so calls between two blocks need a table of entry addresses or a new relocation kind.

@@ -5,14 +5,29 @@
  * (premf/*.s). The image holds only guarded stubs (stubs.s), which jump to the entry table here once the loader has
  * published the block, and the loader. Everything written at run time is in .work, the part of the 16 KiB heap
  * block after the blob, and only through the cached alias. No stock data is stored in the blob: tables that extend a
- * stock one are built from it at load. The two largest (w_bar, w_p4_idx) are in a second heap block, big_ptr, the same way.
+ * stock one are built from it at load. Those that nothing but the camera's descriptors points at (B_*) are in a second heap
+ * block, big_ptr, the same way.
  */
 	.am33_2
 	.equ	DELTA_UC,	0x40000000
 	.equ	B_P4_IDX,	2704			/* in the second block */
 	.equ	B_ICON,		2704 + 1440		/* in the second block: the tab icon (cf_icon) */
 	.equ	ICON_BITS,	2048			/* room for one RLE image (ours need about 1.4 KB) */
-	.equ	BIG_SIZE,	B_ICON + 64 + 2 * ICON_BITS
+	/* in the second block: tables only the camera's own descriptors point at. From the next 64 B after the icon, which is
+	   written uncached: no cache line holds both */
+	.equ	B_TABS,		B_ICON + 64 + 2 * ICON_BITS + 16
+	.equ	B_P4_HND,	B_TABS			/* 476 */
+	.equ	B_AFREC,	B_P4_HND + 476		/* 384 */
+	.equ	B_SS_CODES,	B_AFREC + 384		/* 304 */
+	.equ	B_SS_IDX,	B_SS_CODES + 304	/* 192 */
+	.equ	B_AFM_TBL,	B_SS_IDX + 192		/* 144 */
+	.equ	B_SS_HND,	B_AFM_TBL + 144		/* 96 */
+	.equ	B_TA,		B_SS_HND + 96		/* 72 each */
+	.equ	B_TB,		B_TA + 72
+	.equ	B_TS,		B_TB + 72
+	.equ	B_AFM_LIST,	B_TS + 72
+	.equ	BIG_SIZE,	B_AFM_LIST + 72
+	.equ	TABS_WORDS,	(BIG_SIZE - B_TABS) / 4
 	.equ	CF_FIRST,	2287			/* Custom Features' rows: 2287-2291 (notes/49) */
 	.equ	CF_PROP,	0x9192			/* their store: property 0x919 element 2, u16, "P" + bits */
 
@@ -77,6 +92,22 @@ cpy:	movbu	(a1),d1
 	mov	\v,d0
 	mov	d0,(\at)
 	.endm
+	/* the same for the second block (a3 = it): to = an offset; MORE goes on where the last copy ended */
+	.macro	MORE from, n
+	mov	\from,a1
+	mov	\n,d0
+	call	cpy,[],0
+	.endm
+	.macro	BCOPY to, from, n
+	mov	a3,a0
+	add	\to,a0
+	MORE	\from, \n
+	.endm
+	.macro	BPUT v, at			/* a pointer to v in it, at an absolute address */
+	mov	a3,d0
+	add	\v,d0
+	mov	d0,(\at)
+	.endm
 
 /* ext_init(d0 = B uncached), called by the loader through the cached alias before it publishes the block: the
    tables in .work. Nothing in the camera points at them yet (ext_attach, entry 5 and premf_idx do that). d0 = 0. */
@@ -101,6 +132,13 @@ ext_init:
 1:	add	-DELTA_UC,a0
 	mov	a0,(big_ptr)
 	mov	a0,a3				/* a3 = it, throughout */
+	add	B_TABS,a0
+	mov	TABS_WORDS,d1
+	clr	d0
+1:	mov	d0,(a0)
+	inc4	a0
+	add	-1,d1
+	bne	1b
 
 	/* GUI parents (19 of them): 2 (SS_REC) and 4 (the menus over live view) are ours */
 	COPY	w_mach, 0x60f39ab4, 76
@@ -110,11 +148,15 @@ ext_init:
 	/* parent 2 with a fifth child, state 0x0205: stock handlers 0..19 + ours, 35 codes + the power switch's and the
 	   mode dial's, [code][child] with our column */
 	COPY	w_ss, ss_desc, 32
-	COPY	w_ss_hnd, 0x60f870c8, 80
-	COPY	w_ss_hnd+80, ss_hnd_ours, 16
-	COPY	w_ss_codes, 0x60f86fb0, 280
-	COPY	w_ss_codes+280, ss_codes_ours, 24
-	mov	w_ss_idx,a0
+	BPUT	B_SS_IDX, w_ss+8
+	BPUT	B_SS_HND, w_ss+12
+	BPUT	B_SS_CODES, w_ss+16
+	BCOPY	B_SS_HND, 0x60f870c8, 80
+	MORE	ss_hnd_ours, 16
+	BCOPY	B_SS_CODES, 0x60f86fb0, 280
+	MORE	ss_codes_ours, 24
+	mov	a3,a0
+	add	B_SS_IDX,a0
 	mov	0x60f87118,a1
 	mov	ss_col5,a2
 	mov	35,d2
@@ -145,9 +187,10 @@ ext_init:
 	mov	a3,d0
 	add	B_P4_IDX,d0
 	mov	d0,(w_p4+8)
-	PUT	w_p4_hnd, w_p4+12
-	COPY	w_p4_hnd, 0x60f805ec, 472
-	PUT	premf_info, w_p4_hnd+472
+	BPUT	B_P4_HND, w_p4+12
+	BCOPY	B_P4_HND, 0x60f805ec, 472
+	mov	premf_info,d0
+	mov	d0,(a0)
 	mov	a3,a0
 	add	B_P4_IDX,a0
 	mov	0x60f807c4,a1
@@ -158,12 +201,13 @@ ext_init:
 
 	/* the AF group: a sixth record {0, 0, 0, 1} for value 9 */
 	COPY	w_afdesc, 0x603ad020, 20
-	PUT	w_afrec, w_afdesc+4
+	BPUT	B_AFREC, w_afdesc+4
 	PUT	af_vals, w_afdesc+8
 	mov	384,d0
 	movhu	d0,(w_afdesc+12)
-	COPY	w_afrec, 0x6039fa20, 320
-	PUT	1, w_afrec+320+12
+	BCOPY	B_AFREC, 0x6039fa20, 320
+	mov	1,d0
+	mov	d0,(12,a0)
 	COPY	w_afdesc2, w_afdesc, 20		/* 537's group, the Fn lever's second AF mode: its five records are 290's */
 	PUT	(0x603ad4bc), w_afdesc2
 
@@ -172,19 +216,22 @@ ext_init:
 	mov	0x60f63f48,a1
 	mov	2704,d0
 	call	cpy,[],0
-	COPY	w_ta, 0x60f61030, 60
-	COPY	w_ta+60, row_icon, 12
-	COPY	w_tb, 0x60f6106c, 60
-	COPY	w_tb+60, row_icon, 12
-	COPY	w_ts, 0x60f610a8, 60
-	COPY	w_ts+60, row_text, 12
-	mov	w_ta,d0
+	BCOPY	B_TA, 0x60f61030, 60
+	MORE	row_icon, 12
+	BCOPY	B_TB, 0x60f6106c, 60
+	MORE	row_icon, 12
+	BCOPY	B_TS, 0x60f610a8, 60
+	MORE	row_text, 12
+	mov	a3,d0
+	add	B_TA,d0
 	mov	d0,(572+4,a3)
 	mov	d0,(624+4,a3)
-	mov	w_tb,d0
+	mov	a3,d0
+	add	B_TB,d0
 	mov	d0,(572+8,a3)
 	mov	d0,(624+8,a3)
-	mov	w_ts,d0
+	mov	a3,d0
+	add	B_TS,d0
 	mov	d0,(572+36,a3)
 	mov	d0,(624+36,a3)
 	mov	6,d0
@@ -206,18 +253,17 @@ ext_init:
 	   value list, with a sixth value (P-MF) for 290 and 537, the Still Picture rows. Each of those rows has two pointers to
 	   copies of the same 5-entry list (+12, +28; counts at +16, +32): both get ours. 291 and 540 (Movie) stay stock */
 	COPY	w_afm_rec, 0x60f94454, 20
-	PUT	w_afm_tbl, w_afm_rec+4
-	COPY	w_afm_tbl, 0x60f92990, 144
-	COPY	w_afm_list, 0x60f903b0, 60
-	COPY	w_afm_list+60, afm_pmf, 12
-	PUT	w_afm_list, w_afm_tbl+12
-	PUT	6, w_afm_tbl+16
-	PUT	w_afm_list, w_afm_tbl+28
-	PUT	6, w_afm_tbl+32
-	PUT	w_afm_list, w_afm_tbl+72+12
-	PUT	6, w_afm_tbl+72+16
-	PUT	w_afm_list, w_afm_tbl+72+28
-	PUT	6, w_afm_tbl+72+32
+	BPUT	B_AFM_TBL, w_afm_rec+4
+	BCOPY	B_AFM_TBL, 0x60f92990, 144
+	BCOPY	B_AFM_LIST, 0x60f903b0, 60
+	MORE	afm_pmf, 12
+	mov	a3,d0
+	add	B_AFM_LIST,d0
+	mov	6,d1
+	.irp	o, 12, 28, 72+12, 72+28
+	mov	d0,(B_AFM_TBL+\o,a3)
+	mov	d1,(B_AFM_TBL+\o+4,a3)
+	.endr
 
 	/* Custom Features: the main menu's tab names, help and row descriptors (6 each), tab 4 (Accessory Port, which the
 	   E-M5 II hides) ours. Its rows: cf_names, cf_helps; three Off/On pickers, then two of status (notes/49) */
@@ -274,7 +320,7 @@ ext_bar:
 	bne	1f
 	mov	52,d0
 	movhu	d0,(a1)
-	mov	(big_ptr),a0			/* w_bar is its start */
+	mov	(big_ptr),a0			/* the bar's records are its start */
 	retf	[d2,d3,a2],12
 1:	mov	0,a0				/* the 5 bytes the jmp replaced */
 	clr	d1
@@ -717,7 +763,7 @@ s_notloaded:	.asciz	"Not loaded"
 ss_desc:
 	.byte	5, 0
 	.hword	38, 24, 38
-	.long	w_ss_idx, w_ss_hnd, w_ss_codes, ss_enter, ss_exit
+	.long	0, 0, 0, ss_enter, ss_exit	/* the index, handlers and codes: ext_init */
 	.long	0, 0
 ss_enter:
 	.long	0x60ccd78b, 0x60ccd05a, 0x60ccd40c, 0x60ccd60c, premf_enter
@@ -755,28 +801,18 @@ hud_ptr:	.long	w_hud - 7360		/* the bar's BSS_PACK_PTR: its state no longer sits
 	.global	premf_scpl, premf_lvl, premf_desc
 work:
 w_hud:		.space	160			/* hud_dof's state + Preset MF's fields (premf_screen.s) */
-big_ptr:	.space	4				/* the second block, cached: w_bar, then w_p4_idx */
+big_ptr:	.space	4				/* the second block, cached: the bar, then B_* */
 w_node:		.space	4
 w_node2:	.space	4
 w_mach:		.space	76
 w_ss:		.space	32
-w_ss_hnd:	.space	96
-w_ss_codes:	.space	304
-w_ss_idx:	.space	192
 w_p4:		.space	32
-w_p4_hnd:	.space	476
 w_afdesc:	.space	20
 w_afdesc2:	.space	20
-w_afrec:	.space	384
-w_ta:		.space	72
-w_tb:		.space	72
-w_ts:		.space	72
 premf_scpl:	.space	96
 premf_lvl:	.space	96
 premf_desc:	.space	44
 w_afm_rec:	.space	20
-w_afm_tbl:	.space	144
-w_afm_list:	.space	72
 m_tabs:		.space	72
 m_help:		.space	72
 m_items:	.space	168

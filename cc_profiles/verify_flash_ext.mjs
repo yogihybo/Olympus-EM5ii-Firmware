@@ -313,10 +313,25 @@ if (fs.existsSync(path.join(REAL, 'image.bin'))) {
   const w = B + sy.block.w_mach;
   check('feature block: its tables are built', M.ld32(w) === real.readUInt32LE(0x60f39ab4 - BASE) && M.ld32(w + 4) === B + sy.block.w_ss && M.ld32(w + 12) === B + sy.block.w_p4);
   const r2 = go(real, { live, heapState });
-  const B2 = M.ld32(B + sy.block.big_ptr), at = a => a - BASE, same = (a, from, n, skip = []) => { for (let i = 0; i < n; i++) if (!skip.includes(i) && M.ld8(a + i) !== real[at(from) + i]) return false; return true; };
+  const S = sy.block, B2 = M.ld32(B + S.big_ptr), at = a => a - BASE, same = (a, from, n, skip = []) => { for (let i = 0; i < n; i++) if (!skip.includes(i) && M.ld8(a + i) !== real[at(from) + i]) return false; return true; };
   const ours = [572, 624].flatMap(r => [4, 8, 12, 36, 40].flatMap(o => [0, 1, 2, 3].map(k => r + o + k)));   // records 11 and 12: the AF mode
-  check('feature block: the second heap block holds the bar and the menu index', B2 === (HEAP_SLOTS[1] - 0x40000000) >>> 0 && same(B2, 0x60f63f48, 2704, ours) && M.ld32(B2 + 576) === B + sy.block.w_ta && M.ld32(B2 + 584) === 6 && M.ld32(B2 + 628) === B + sy.block.w_ta && M.ld32(B2 + 636) === 6
+  check('feature block: the second heap block holds the bar and the menu index', B2 === (HEAP_SLOTS[1] - 0x40000000) >>> 0 && same(B2, 0x60f63f48, 2704, ours) && M.ld32(B2 + 576) === B2 + S.B_TA && M.ld32(B2 + 584) === 6 && M.ld32(B2 + 628) === B2 + S.B_TA && M.ld32(B2 + 636) === 6
     && same(B2 + 2704, 0x60f807c4, 1440, [206]) && M.ld8(B2 + 2704 + 206) === 118 && M.ld32(B + sy.block.w_p4 + 8) === B2 + 2704);
+  // the tables that moved to the second block: stock bytes, our additions, and every pointer to them
+  const own = (a, sym, n) => { for (let i = 0; i < n; i++) if (M.ld8(a + i) !== M.ld8(B + S[sym] + i)) return false; return true; };
+  const p = a => M.ld32(a) - B2, T = S.B_AFM_TBL, L4 = o => [0, 1, 2, 3].map(k => o + k), afm = [12, 16, 28, 32, 84, 88, 100, 104];
+  let col = true; // [code][child]: four stock columns and ours, then our three codes
+  for (let i = 0; i < 35; i++) for (let c = 0; c < 5; c++) col &&= M.ld8(B2 + S.B_SS_IDX + 5 * i + c) === (c < 4 ? real[at(0x60f87118) + 4 * i + c] : M.ld8(B + S.ss_col5 + i));
+  for (let i = 0; i < 15; i++) col &&= M.ld8(B2 + S.B_SS_IDX + 175 + i) === (i % 5 < 4 ? 1 : 20);
+  check('feature block: moved tables: the GUI state 0x02xx', p(B + S.w_ss + 8) === S.B_SS_IDX && p(B + S.w_ss + 12) === S.B_SS_HND && p(B + S.w_ss + 16) === S.B_SS_CODES && M.ld32(B + S.w_ss + 20) === B + S.ss_enter && M.ld32(B + S.w_ss + 24) === B + S.ss_exit
+    && same(B2 + S.B_SS_HND, 0x60f870c8, 80) && own(B2 + S.B_SS_HND + 80, 'ss_hnd_ours', 16) && same(B2 + S.B_SS_CODES, 0x60f86fb0, 280) && own(B2 + S.B_SS_CODES + 280, 'ss_codes_ours', 24) && col);
+  check('feature block: moved tables: the setting bar\'s handlers', p(B + S.w_p4 + 12) === S.B_P4_HND && same(B2 + S.B_P4_HND, 0x60f805ec, 472) && M.ld32(B2 + S.B_P4_HND + 472) === B + S.premf_info);
+  check('feature block: moved tables: the AF group', p(B + S.w_afdesc + 4) === S.B_AFREC && p(B + S.w_afdesc2 + 4) === S.B_AFREC && same(B2 + S.B_AFREC, 0x6039fa20, 320) && [...Array(16).keys()].every(i => M.ld32(B2 + S.B_AFREC + 320 + 4 * i) === (i === 3 ? 1 : 0)));
+  check('feature block: moved tables: the bar\'s AF lists', [572, 624].every(r => p(B2 + r + 4) === S.B_TA && p(B2 + r + 8) === S.B_TB && p(B2 + r + 36) === S.B_TS && M.ld32(B2 + r + 40) === 6)
+    && [['B_TA', 0x60f61030, 'row_icon'], ['B_TB', 0x60f6106c, 'row_icon'], ['B_TS', 0x60f610a8, 'row_text']].every(([t, f, o]) => same(B2 + S[t], f, 60) && own(B2 + S[t] + 60, o, 12)));
+  check('feature block: moved tables: the menu\'s AF Mode', p(B + S.w_afm_rec + 4) === T && same(B2 + T, 0x60f92990, 144, afm.flatMap(L4)) && afm.every((o, i) => i % 2 ? M.ld32(B2 + T + o) === 6 : p(B2 + T + o) === S.B_AFM_LIST)
+    && same(B2 + S.B_AFM_LIST, 0x60f903b0, 60) && own(B2 + S.B_AFM_LIST + 60, 'afm_pmf', 12));
+  check('feature block: the tables share no 64 B with the uncached tab icon', S.B_TABS % 64 === 0 && S.B_TABS >= S.B_ICON + 64 + 2 * S.ICON_BITS && S.BIG_SIZE <= 16384);
   check('feature block: loads once', !r2.fault && r2.regsOk && r2.calls.length === 0);
   const bad = Buffer.from(real); bad[EXT_PAYLOAD_OFF + 5000] ^= 4;
   setupMem(bad); gui(bad, 0x0108); const l3 = new Set(), r3 = go(bad, { live: l3 });

@@ -16,6 +16,12 @@ premf_img:                       # d0 = image id; returns a0 = &table entry (cal
 	beq 2f
 	cmp PMF_ID+1,d1
 	beq 3f
+	.ifdef EXT_BLOCK
+	cmp CF_ICON,d1           # the Custom Features tab's icon, bright / dim (cf_icon; 0 until the menu built it)
+	beq 4f
+	cmp CF_ICON+1,d1
+	beq 5f
+	.endif
 	mov (0x615f553c),a0
 	exthu d0
 	asl2 d0
@@ -27,6 +33,17 @@ premf_img:                       # d0 = image id; returns a0 = &table entry (cal
 	retf [],0
 3:	mov premf_entry2,a0
 	retf [],0
+	.ifdef EXT_BLOCK
+4:	clr d0
+	bra 6f
+5:	mov 4,d0
+6:	mov (cf_area),a0
+	cmp 0,a0
+	beq 7f
+	add 40,a0
+	add d0,a0
+7:	retf [],0
+	.endif
 premf_idx:                       # image item set-index 0x60cd8fa0 (call [d2,a2],12; a0 = item, d0 = index): the SCP's
 	mov d0,d2                # AF cell (premf_scpl) and the bar screen's AF icon (premf_lvl) show entry 5, P-MF, while PreMF is set
 	mov a0,a2
@@ -160,7 +177,14 @@ premf_save:                      # d0 = a side, d1 = its new distance. call [d2]
 premf_get:                       # the getter wrapper 0x602d6bcd (d0 = setting id): PreMF's flags, settings 2001 and 2002, a fourth
 	mov d0,d1                # AF-group member after 290 / 1019 / 1024 and 537 / 538 / 539 (the store has neither), from
 	exthu d1                 # premf_word. PreMF is S-AF's own {0, 0, 0} plus this flag, which reads 0 while 290 (537)
-	cmp FLAG_ID,d1           # is not S-AF, so the camera's temporary MF (an Fn button; notes/45 §29) reads as MF and
+	cmp CF_FIRST,d1          # (Custom Features' rows, 2287-2291: block.s; only the stock Accessory Port rows read them)
+	bcs 5f
+	cmp CF_FIRST+5,d1
+	bcc 5f
+	mov d1,d0
+	call cf_get,[d2,d3],12
+	ret [d2,d3,a2],20
+5:	cmp FLAG_ID,d1           # is not S-AF, so the camera's temporary MF (an Fn button; notes/45 §29) reads as MF and
 	beq 2f                   # not as a mix no mode has
 	cmp FLAG_ID+1,d1
 	bne 1f
@@ -188,7 +212,14 @@ premf_get:                       # the getter wrapper 0x602d6bcd (d0 = setting i
 premf_set:                       # the setter 0x602d6c2e (d0 = id, d1 = value): 2001 and 2002 into premf_word's bits 0 and 1
 	mov d0,d2
 	exthu d2
-	cmp FLAG_ID,d2
+	cmp CF_FIRST,d2          # Custom Features' pickers (block.s)
+	bcs 5f
+	cmp CF_FIRST+5,d2
+	bcc 5f
+	mov d2,d0
+	call cf_set,[d2,d3],12
+	ret [d2,d3,a2],20
+5:	cmp FLAG_ID,d2
 	beq 2f
 	cmp FLAG_ID+1,d2
 	bne 1f

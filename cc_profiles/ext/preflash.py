@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""preflash.py — L6y's update file and its checks (notes/23 rules, notes/31). Run make_ext.py first. Never flashes.
+"""preflash.py — L7a's update file and its checks (notes/23 rules, notes/31). Run make_ext.py first. Never flashes.
 
-Writes build/L6y/SD card/DCOLYMP/E1184100.BIN, "build/L6y/back to L6w/DCOLYMP/..." and "build/L6y/restore stock/...".
+Writes build/L7a/SD card/DCOLYMP/E1184100.BIN, "build/L7a/back to L6y/DCOLYMP/..." and "build/L7a/restore stock/...".
 With a folder of RAM-tested slices as argument, also lists what differs from them."""
 import hashlib
 import json
@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_ext as X             # noqa: E402
 import flash_ladder as F         # noqa: E402
 ROOT, OUT = X.ROOT, X.ROOT / "build" / X.STEP
-PREV = "L6w"                     # the step on the camera now
+PREV = "L6y"                     # the step on the camera now
 repack, sha = X.l6j.repack, X.sha
 bad = 0
 
@@ -50,20 +50,24 @@ def main():
     tail = X.EXT_FLASH - X.FLASH_BASE
     d = [i - tail for i in range(len(img)) if img[i] != prev[i]]
     d = [i for i in (j + tail for j in d) if not tail <= i < tail + X.EXT_SIZE]
-    site = {off(0x60CDDB23) + k for k in range(5)}                     # L6y: the AF Mode menu's hook, and its stub in the code cave
+    new_sites = [a for a, n, _ in X.SITES if a in (0x60C8D569, 0x60C8E0E0, 0x60C6CF67, 0x60413AF3, 0x60555877)]   # L7a (notes/49)
+    site = {off(a) + k for a in new_sites for k in range(X.SITE_LEN[a])}
+    site |= {off(a) + k for a, was, _ in X.MENU_EDITS for k in range(len(bytes.fromhex(was)) if isinstance(was, str) else len(was))}
     stubs = [(X.HUD_JMP, X.hud.CAVE1_STR + X.hud.CAVE1_LEN), (X.S1A, X.S1A + X.S1_LEN), (X.S1B, X.S1B + X.S1_LEN), (X.hud.CAVE3_TEXT, X.hud.CAVE3_STR + X.hud.CAVE3_LEN)]
     cave = {i for i in d if any(off(a) <= i < off(b) for a, b in stubs)}       # the stubs' sections: their addresses move
-    chk(f"against {PREV}, outside the block only the AF Mode hook and the stubs differ", site <= set(d) and set(d) <= site | cave,
-        str([hex(base + i) for i in sorted(set(d) - site - cave)[:8]]))
+    hooked = all(off(a) in d for a in new_sites)                       # each new hook is in, and nothing else is out
+    chk(f"against {PREV}, outside the block only the menu's and the two switches' hooks, the menu's table edits and the stubs differ",
+        hooked and set(d) <= site | cave, str([hex(base + i) for i in sorted(set(d) - site - cave)[:8]]))
 
     # every changed byte is one we mean to change
     t = X.EXT_FLASH - X.FLASH_BASE
     spans = [(off(a), off(a) + n) for a, n in [(getattr(X.hud, f"CAVE{i}_STR"), getattr(X.hud, f"CAVE{i}_LEN")) for i in range(1, 8)]]
     spans += [(off(a), off(a) + X.S1_LEN) for a in (X.S1A, X.S1B)] + [(off(a), off(a) + 7) for a, _, _ in X.SITES]
+    spans += [(off(a), off(a) + (len(bytes.fromhex(w)) if isinstance(w, str) else len(w))) for a, w, _ in X.MENU_EDITS]
     spans += [(off(X.PANEL_SLOT), off(X.PANEL_SLOT) + 4), (off(X.MEMBERS), off(X.MEMBERS) + 4), (off(X.MEMBERS2), off(X.MEMBERS2) + 4), (off(X.TOUCH), off(X.TOUCH) + 5), (off(0x60DF5210), off(0x60DF5210) + 8), (t, t + X.EXT_SIZE)]
     diff = [i for i in range(len(img)) if img[i] != old[i]]
     stray = [hex(base + i) for i in diff if not any(a <= i < b for a, b in spans)]
-    chk("only the caves, the hook sites, four table slots and the flash tail differ from L6n", not stray, f"{len(diff)} bytes {stray[:5]}")
+    chk("only the caves, the hook sites, four table slots, the menu edits and the flash tail differ from L6n", not stray, f"{len(diff)} bytes {stray[:5]}")
     chk("the bar's five other caves are stock again", all(img[off(getattr(X.hud, f"CAVE{i}_STR")):][:getattr(X.hud, f"CAVE{i}_LEN")] ==
         stock[off(getattr(X.hud, f"CAVE{i}_STR")):][:getattr(X.hud, f"CAVE{i}_LEN")] for i in (2, 4, 5, 6, 7)))
     chk("the section gaps are blank (no RAM-test code)", all(b == 255 for b in img[off(0x603F8800):off(0x60411000)]))

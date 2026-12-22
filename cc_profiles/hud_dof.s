@@ -62,7 +62,7 @@
 	.equ	C_DOF,          51                   /* blue (20, 116, 248) */
 
 	.ifdef	EXT_BLOCK                    /* in the feature block (ext/): Preset MF draws its marker over colour() */
-	.global	pos_of, colour, render, create_hud_widget, set_vis_all, hud_items
+	.global	pos_of, colour, render, create_hud_widget, set_vis_all, hud_items, emit
 	.equ	COLOUR_FN, premf_colour
 	.else
 	.equ	COLOUR_FN, colour
@@ -209,9 +209,17 @@ hud_update:
 	bcs	.Lmk
 	clr	d0
 	mov	d0,(S_DIST,a2)
+	.ifdef	EXT_BLOCK
+	mov	-1,d0                        /* new widgets: shown or not unknown, so the first pass sets them either way (Off) */
+	.endif
 	mov	d0,(S_VIS,a2)
 
 .Lwidgets_ok:
+	.ifdef	EXT_BLOCK
+	call	cf_bits,[d2,d3],12           /* Custom Features > Distance Bar Off: hidden (block.s) */
+	btst	1,d0
+	beq	.Lno_dist
+	.endif
 	clr	d0                           /* lens record, or 0 when no electronic lens is connected */
 	call	LensInfoGet,[d2],8           /* (the stock connection flag; a manual lens hides the bar) */
 	cmp	0,a0                         /* focus distance (mm), focal length (half-mm), aperture */

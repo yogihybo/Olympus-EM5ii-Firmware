@@ -10,7 +10,11 @@
 	.am33_2
 	.equ	DELTA_UC,	0x40000000
 	.equ	B_P4_IDX,	2704			/* in the second block */
-	.equ	BIG_SIZE,	2704 + 1440
+	.equ	B_ICON,		2704 + 1440		/* in the second block: the tab icon (cf_icon) */
+	.equ	ICON_BITS,	2048			/* room for one RLE image (ours need about 1.4 KB) */
+	.equ	BIG_SIZE,	B_ICON + 64 + 2 * ICON_BITS
+	.equ	CF_FIRST,	2287			/* Custom Features' rows: 2287-2291 (notes/49) */
+	.equ	CF_PROP,	0x9192			/* their store: property 0x919 element 2, u16, "P" + bits */
 
 	.section .header, "ax"
 	.ascii	"E11X"
@@ -49,6 +53,9 @@ ext_entries:
 	PLAIN	premf_ctor			/* 12 object 0x60f0 */
 	ENTRY	premf_touch			/* 13 what a tap on live view does */
 	ENTRY	ext_afmenu			/* 14 the menu's AF Mode lists (Custom Menu A) */
+	ENTRY	ext_menu			/* 15 the main menu's tabs: Custom Features */
+	ENTRY	ext_stack			/* 16 focus stacking: Olympus's lens list */
+	ENTRY	ext_rec			/* 17 a movie's time limit */
 
 	.text
 /* copy d0 bytes from a1 to a0 (d0 > 0); a0 and a1 end past the data */
@@ -212,6 +219,15 @@ ext_init:
 	PUT	w_afm_list, w_afm_tbl+72+28
 	PUT	6, w_afm_tbl+72+32
 
+	/* Custom Features: the main menu's tab names, help and row descriptors (6 each), tab 4 (Accessory Port, which the
+	   E-M5 II hides) ours. Its rows: cf_names, cf_helps; three Off/On pickers, then two of status (notes/49) */
+	COPY	m_tabs, 0x60f6fa5c, 72
+	COPY	m_tabs+48, cf_tab, 12
+	COPY	m_help, 0x60f6faa4, 72
+	COPY	m_help+48, cf_tabhelp, 12
+	COPY	m_items, 0x60f6f9b4, 168
+	COPY	m_items+112, cf_items, 28
+
 	clr	d0
 	ret	[d2,d3,a2,a3],20
 
@@ -275,6 +291,428 @@ ext_afmenu:
 	mov	d1,(a0)
 	mov	d1,(16,sp)
 	jmp	AFM_BACK
+
+/* 0x60c8d569, the main menu's builder, at its walk of the menu descriptors (20 B each from 0x60f6fb4c; d2 = the index,
+   d0 = 20 d2). The first is the main menu's: ours, with tab 4 replaced. Then the 6 bytes the jmp replaced. d1, a0, a1 free */
+ext_menu:
+	cmp	0,d2
+	bne	1f
+	call	cf_looks,[d2,d3],12
+	call	cf_icon,[d2,d3,a2,a3],44
+	mov	m_master,d0
+	jmp	MENU_CONT
+1:	add	0x60f6fb4c,d0
+	jmp	MENU_CONT
+
+/* 0x60413af3: the lens is in Olympus's list unless (a1) = -1 (d1 = -1). Row 2: any lens (that passed 0x604138f8, as
+   focus bracketing asks) may stack */
+ext_stack:
+	mov	(a1),d0
+	cmp	d0,d1
+	bne	1f
+	call	cf_bits,[d2,d3],12
+	btst	2,d0
+	beq	2f
+1:	mov	1,d0
+	jmp	STACK_YES
+2:	jmp	STACK_NO
+
+/* 0x60555877: d0 = the movie type, (a0) := its time limit in seconds. Row 3 Off: types 3, 6 (1740) and 4 (7200) get 9 h
+   (32400). The files' 4 GB and their count (5) still end a recording, and the camera's heat watch is apart (notes/47) */
+ext_rec:
+	cmp	6,d0
+	beq	1f
+	cmp	3,d0
+	beq	1f
+	cmp	4,d0
+	beq	1f
+	jmp	REC_OTHER
+1:	add	-12,sp
+	mov	a0,(4,sp)
+	mov	d0,(8,sp)
+	call	cf_bits,[d2,d3],12
+	mov	d0,d1
+	mov	(4,sp),a0
+	mov	(8,sp),d0
+	add	12,sp
+	btst	4,d1
+	beq	2f
+	mov	32400,d0
+	mov	d0,(a0)
+	jmp	REC_DONE
+2:	cmp	4,d0
+	beq	3f
+	jmp	REC_1740
+3:	jmp	REC_7200
+
+/* cf_bits -> d0 = Custom Features' bits: 1 the distance bar, 2 any lens may stack, 4 no movie time limit. Not saved
+   yet: 1. call [d2,d3],12 */
+	.global	cf_bits, cf_get, cf_set, cf_area
+cf_bits:
+	mov	CF_PROP,d0
+	mov	2,d1
+	mov	0,a0
+	call	PROP_READ,[d2,d3],12
+	mov	d0,d1
+	lsr	8,d1
+	and	0xff,d1
+	cmp	0x50,d1
+	beq	1f
+	mov	1,d0
+1:	and	0xff,d0
+	ret	[d2,d3],12
+/* cf_get(d0 = a row's setting) -> d0 = its value: the pickers 0 = Off, 1 = On; the status rows 0. call [d2,d3],12 */
+cf_get:
+	mov	d0,d2
+	call	cf_bits,[d2,d3],12
+	add	-CF_FIRST,d2
+	cmp	0,d2
+	beq	1f
+	cmp	1,d2
+	beq	2f
+	cmp	2,d2
+	beq	3f
+	clr	d0
+	ret	[d2,d3],12
+1:	and	1,d0				/* Distance Bar: On = bit 1 */
+	ret	[d2,d3],12
+2:	lsr	1,d0				/* Stacking, any lens: On = bit 2 */
+	and	1,d0
+	ret	[d2,d3],12
+3:	lsr	2,d0				/* Movie 29 min limit: On = bit 4 clear */
+	and	1,d0
+	xor	1,d0
+	ret	[d2,d3],12
+/* cf_set(d0 = a picker row's setting, d1 = 0 / 1). call [d2,d3],12 */
+cf_set:
+	mov	d0,d2
+	mov	d1,d3
+	call	cf_bits,[d2,d3],12
+	add	-CF_FIRST,d2
+	cmp	2,d2
+	bne	1f
+	xor	1,d3				/* the limit's On is bit 4 clear */
+1:	cmp	3,d2
+	bcc	9f
+	mov	1,d1
+	asl	d2,d1
+	mov	d1,a0
+	not	d1
+	and	d1,d0
+	and	1,d3
+	beq	2f
+	mov	a0,d1
+	or	d1,d0
+2:	add	0x5000,d0
+	mov	d0,a1
+	mov	CF_PROP,d0
+	mov	2,d1
+	mov	0,a0
+	call	PROP_WRITE,[d2],28
+9:	ret	[d2,d3],12
+
+/* cf_looks: the Looks Pack row's value, from LOOKS.BIN's block (0xa1c18afc: "EP7B", the number of looks at +24), rebuilt
+   each time the menu opens. call [d2,d3],12 */
+cf_looks:
+	mov	cf_lbuf,a0
+	mov	(0xa1c18afc),a1
+	cmp	0,a1
+	beq	1f
+	mov	(a1),d0
+	cmp	0x42375045,d0
+	bne	1f
+	movhu	(24,a1),d0
+	cmp	100,d0
+	bcc	1f
+	clr	d1
+2:	cmp	10,d0
+	bcs	3f
+	add	-10,d0
+	inc	d1
+	bra	2b
+3:	cmp	0,d1
+	beq	4f
+	add	0x30,d1
+	movbu	d1,(a0)
+	inc	a0
+4:	add	0x30,d0
+	movbu	d0,(a0)
+	inc	a0
+	mov	s_nlooks,a1
+	bra	5f
+1:	mov	s_notloaded,a1
+5:	call	scpy,[],0
+	ret	[d2,d3],12
+/* copy the string at a1 with its 0 to a0; a0 ends on the 0 */
+/* cf_icon: the Custom Features tab's icon (ours: tools/make_cf_icon.py), built from cf_mask the first time the menu
+   opens, into the second block (uncached, as the bar's bitmaps): +0 / +20 records of images CF_ICON (bright, rows in
+   the stock icons' grey steps) and CF_ICON+1 (dim), +40 / +44 their handle words, +64 / +64+ICON_BITS the RLE
+   bitmaps (hud_dof's emit packs the codes). Each row's ink gets a one-pixel rim and its colours from cf_band, as
+   the stock icons' edges and shading. cf_area,
+   0 until then, is what premf_img hands out. Locals: (12) area, (16) y, (20) the run's colour, (24) its length; (0)
+   is the callees' return slot.
+   call [d2,d3,a2,a3],44 */
+	.include	"cf_icon.inc"		/* cf_mask, CF_Y0, CF_ROWS */
+cf_zero:	.long	0, 0
+/* the icon's bands {below y, colour, colour 2, rim}: as the stock tab icons, each grey step blends into the next in a
+   checkerboard, and the rim darkens downwards; dim: one grey */
+cf_band:	.byte	14, 78, 79, 106,  17, 79, 79, 106,  23, 79, 79, 108,  27, 79, 76, 108,  31, 76, 76, 109
+		.byte	35, 76, 75, 109,  39, 75, 75, 110,  255, 75, 75, 110
+cf_bandd:	.byte	255, 80, 80, 107
+	.equ	ES_LO, 104				/* emit's writer state, as hud_dof's S_LO.. S_PTR */
+	.equ	ES_HI, 108
+	.equ	ES_K, 112
+	.equ	ES_PTR, 116
+cf_icon:
+	mov	(cf_area),d0
+	cmp	0,d0
+	bne	9f
+	mov	(big_ptr),d0
+	add	DELTA_UC + B_ICON,d0
+	mov	d0,(12,sp)
+	mov	cf_es - ES_LO,a2
+	clr	d3				/* d3 = image 0 (bright) / 1 (dim) */
+1:	mov	(12,sp),a3			/* a3 = its record, d2 = its bitmap */
+	mov	a3,d2
+	add	64,d2
+	cmp	0,d3
+	beq	2f
+	add	20,a3
+	add	ICON_BITS,d2
+2:	mov	0x0E,d0
+	movhu	d0,(0,a3)
+	mov	64,d0
+	movhu	d0,(2,a3)
+	mov	58,d0
+	movhu	d0,(4,a3)
+	mov	8,d0
+	movhu	d0,(6,a3)
+	clr	d0
+	mov	d0,(8,a3)
+	mov	d2,(16,a3)
+	mov	d2,a0
+	mov	0x0303F039,d0			/* fmt 0x03, w 64, h 58 */
+	mov	d0,(a0)
+	inc4	a0
+	mov	a0,(ES_PTR,a2)
+	clr	d0
+	mov	d0,(ES_K,a2)
+	mov	d0,(16,sp)
+3:	mov	(16,sp),d0			/* row y: cf_rs = its ink, its rim (ink above, below, left, right), */
+	add	-1,d0				/* its ink and rim colours */
+	call	cf_row,[],0
+	mov	cf_rs,a0
+	mov	(a1),d0
+	mov	d0,(8,a0)
+	mov	(4,a1),d0
+	mov	d0,(12,a0)
+	mov	(16,sp),d0
+	inc	d0
+	call	cf_row,[],0
+	mov	cf_rs,a0
+	mov	(a1),d0
+	mov	(8,a0),d1
+	or	d1,d0
+	mov	d0,(8,a0)
+	mov	(4,a1),d0
+	mov	(12,a0),d1
+	or	d1,d0
+	mov	d0,(12,a0)
+	mov	(16,sp),d0
+	call	cf_row,[],0
+	mov	cf_rs,a0
+	mov	(a1),d0				/* d0 = lo, (4,a0) = hi */
+	mov	d0,(a0)
+	mov	(4,a1),d1
+	mov	d1,(4,a0)
+	mov	(8,a0),d2			/* rim lo |= lo << 1 | lo >> 1 | hi << 31 */
+	mov	d0,d1
+	asl	1,d1
+	or	d1,d2
+	mov	d0,d1
+	lsr	1,d1
+	or	d1,d2
+	mov	(4,a0),d1
+	asl	31,d1
+	or	d1,d2
+	mov	d2,(8,a0)
+	mov	(12,a0),d2			/* rim hi |= hi << 1 | hi >> 1 | lo >> 31 */
+	mov	(4,a0),d1
+	asl	1,d1
+	or	d1,d2
+	mov	(4,a0),d1
+	lsr	1,d1
+	or	d1,d2
+	lsr	31,d0
+	or	d0,d2
+	mov	d2,(12,a0)
+	mov	cf_band,a1			/* colours: the first band below which y lies */
+	cmp	0,d3
+	beq	5f
+	mov	cf_bandd,a1
+5:	movbu	(a1),d1
+	mov	(16,sp),d0
+	cmp	d1,d0
+	bcs	12f
+	add	4,a1
+	bra	5b
+12:	movbu	(1,a1),d1
+	mov	d1,(16,a0)
+	movbu	(2,a1),d1
+	mov	d1,(24,a0)
+	movbu	(3,a1),d1
+	mov	d1,(20,a0)
+	and	1,d0
+	mov	d0,(28,a0)
+	clr	d2				/* d2 = x */
+6:	mov	d2,d0
+	call	cf_pix,[],0
+	mov	d0,(20,sp)
+	mov	1,d0
+	mov	d0,(24,sp)
+7:	mov	(24,sp),d0			/* the run: up to 4 equal pixels in the row */
+	cmp	4,d0
+	beq	8f
+	add	d2,d0
+	cmp	64,d0
+	beq	8f
+	call	cf_pix,[],0
+	mov	(20,sp),d1
+	cmp	d1,d0
+	bne	8f
+	mov	(24,sp),d0
+	inc	d0
+	mov	d0,(24,sp)
+	bra	7b
+8:	mov	(20,sp),d0			/* code = colour << 2 | run - 1 */
+	asl2	d0
+	mov	(24,sp),d1
+	add	-1,d1
+	or	d1,d0
+	call	emit,[],0
+	mov	(24,sp),d0
+	add	d0,d2
+	cmp	64,d2
+	bcs	6b
+	mov	(16,sp),d0
+	inc	d0
+	mov	d0,(16,sp)
+	cmp	58,d0
+	bcs	3b
+	mov	(ES_K,a2),d0			/* flush a part-filled word pair */
+	cmp	0,d0
+	beq	11f
+	mov	(ES_PTR,a2),a0
+	mov	(ES_LO,a2),d0
+	mov	d0,(a0)
+	mov	(ES_HI,a2),d0
+	mov	d0,(4,a0)
+	add	8,a0
+	mov	a0,(ES_PTR,a2)
+11:	mov	(ES_PTR,a2),d0			/* size: the bytes after the header word */
+	mov	(16,a3),d1
+	sub	d1,d0
+	add	-4,d0
+	mov	d0,(12,a3)
+	inc	d3
+	cmp	2,d3
+	bcs	1b
+	mov	(12,sp),a3			/* the handle words, then it is ready */
+	mov	a3,(40,a3)
+	mov	a3,d0
+	add	20,d0
+	mov	d0,(44,a3)
+	mov	a3,(cf_area)
+9:	ret	[d2,d3,a2,a3],44
+
+/* cf_row(d0 = y) -> a1 = its mask (cf_zero outside it); clobbers d0 */
+cf_row:	add	-CF_Y0,d0
+	mov	cf_zero,a1
+	cmp	CF_ROWS,d0
+	bcc	1f
+	asl	3,d0
+	mov	cf_mask,a1
+	add	d0,a1
+1:	retf	[],0
+
+/* cf_pix(d0 = x) -> d0 = its colour in the row in cf_rs: ink, rim or 0; clobbers d1, a1 (no calls: retf needs mdr) */
+cf_pix:	mov	cf_rs,a1
+	mov	d0,d1
+	cmp	32,d1
+	bcs	1f
+	add	-32,d1
+	add	4,a1
+1:	mov	(a1),d0
+	lsr	d1,d0
+	btst	1,d0
+	bne	2f
+	mov	(8,a1),d0
+	lsr	d1,d0
+	btst	1,d0
+	bne	3f
+	clr	d0
+	retf	[],0
+2:	mov	cf_rs,a1			/* ink: the band's two colours in a checkerboard (x + y odd: the second) */
+	mov	(28,a1),d0
+	add	d1,d0
+	btst	1,d0
+	bne	4f
+	mov	(16,a1),d0
+	retf	[],0
+4:	mov	(24,a1),d0
+	retf	[],0
+3:	mov	cf_rs,a1
+	mov	(20,a1),d0
+	retf	[],0
+
+scpy:	movbu	(a1),d0
+	inc	a1
+	movbu	d0,(a0)
+	cmp	0,d0
+	beq	1f
+	inc	a0
+	bra	scpy
+1:	retf	[],0
+
+	.balign	4
+m_master:					/* the main menu: 6 tabs; names, help, rows, the stock bottom line */
+	.long	0x00060000, m_tabs, m_help, m_items, 0x60f6faec
+cf_tab:		.long	4, 5, s_title
+cf_tabhelp:	.long	4, 5, s_tabhelp
+cf_items:	.hword	4, 5				/* tab 4, 5 rows */
+	.long	cf_names, cf_helps, 5, cf_pick, 3, cf_pick	/* every row's choices; the 3 pickers shown with their value */
+cf_names:	.long	CF_FIRST, 5, s_r0, CF_FIRST+1, 5, s_r1, CF_FIRST+2, 5, s_r2, CF_FIRST+3, 5, s_r3, CF_FIRST+4, 5, s_r4
+cf_helps:	.long	CF_FIRST, 5, s_h0, CF_FIRST+1, 5, s_h1, CF_FIRST+2, 5, s_h2, CF_FIRST+3, 5, s_h3, CF_FIRST+4, 5, s_h4
+cf_pick:	.hword	CF_FIRST, 2
+	.long	cf_offon
+	.hword	CF_FIRST+1, 2
+	.long	cf_offon
+	.hword	CF_FIRST+2, 2
+	.long	cf_offon
+	.hword	CF_FIRST+3, 1
+	.long	cf_c3
+	.hword	CF_FIRST+4, 1
+	.long	cf_c4
+cf_offon:	.long	0, 5, s_off, 1, 5, s_on
+cf_c3:		.long	0, 5, cf_lbuf
+cf_c4:		.long	0, 5, s_build
+s_title:	.asciz	"Custom Features"
+s_tabhelp:	.asciz	"Features of this firmware."
+s_r0:		.asciz	"Distance Bar"
+s_r1:		.asciz	"Stacking, Any Lens"
+s_r2:		.asciz	"Movie 29 min Limit"
+s_r3:		.asciz	"Looks Pack"
+s_r4:		.asciz	"Firmware"
+s_h0:		.asciz	"The focus distance bar in live view."
+s_h1:		.asciz	"Focus stacking with any lens."
+s_h2:		.asciz	"Off: movies past 29 minutes."
+s_h3:		.asciz	"LOOKS.BIN on the card."
+s_h4:		.asciz	"This firmware's version."
+s_off:		.asciz	"Off"
+s_on:		.asciz	"On"
+s_nlooks:	.asciz	" looks"
+s_notloaded:	.asciz	"Not loaded"
+	.include	"build_str.inc"
 
 	.balign	4
 ss_desc:
@@ -340,5 +778,12 @@ premf_desc:	.space	44
 w_afm_rec:	.space	20
 w_afm_tbl:	.space	144
 w_afm_list:	.space	72
+m_tabs:		.space	72
+m_help:		.space	72
+m_items:	.space	168
+cf_lbuf:	.space	16
+cf_area:	.space	4				/* cf_icon */
+cf_es:		.space	16
+cf_rs:		.space	32				/* cf_icon's row: ink lo / hi, rim lo / hi, colour, rim colour, colour 2, y & 1 */
 work_end:
 	.equ	work_words, (work_end - work) / 4

@@ -6,7 +6,7 @@ Starts from the L6n recipe: the distance bar's code and data leave the image (th
 the first, which holds the loader and the stubs) and go into one E11X block with Preset MF. The image gets the loader,
 the stubs, eleven hook jumps, the panel and constructor slots, the AF group's member row and the HLS exit jump.
 
-  python -I cc_profiles/ext/make_ext.py            # build/ext/: image.bin (with the block in the flash tail), L6y.json
+  python -I cc_profiles/ext/make_ext.py            # build/ext/: image.bin (with the block in the flash tail), L7a.json
                                                    # and ram/: the RAM-test slices + commands.txt
 The RAM test can't put the block in flash, so its loader reads the block from the blank section gap at RAM_SRC instead:
 the same code but for the address of one call. Never flashes; build/ is gitignored."""
@@ -25,7 +25,8 @@ import make_wb_unlock as l6j   # noqa: E402
 import build_hud_dof as hud    # noqa: E402
 MN = Path(r"C:\msys64\opt\mn10300\bin")
 OUT, OBJ = ROOT / "build/ext", CC / "build/ext"
-BASE_STEP, STEP = "L6n", "L6y"      # built from L6n; L6o was the first with the block
+BASE_STEP, STEP = "L6n", "L7a"
+VERSION = "1.2.0-alpha.1"             # shown in Custom Features > Firmware; as in em5ii_patch.py
 FLASH_BASE, EXT_FLASH, EXT_SIZE = 0x40300020, 0x41418000, 16384
 RAM_SRC, RAM_COPY = 0x603F9000, 0x603FD000     # blank gap, not boot-loaded: RAM tests only
 STATE = 0xA1C18AF4
@@ -50,27 +51,54 @@ FW = dict(
     LENS_POST=0x6016A696, LENS_FREE=0x6016D02C, LENS_NATIVE=0x6014D6A3, LENS_ACT=0x6014E751, LENS_POLL=0x60174071, PROP_READ=0x60076BC6, PROP_WRITE=0x60076C9D, GETTER_W=0x602D6BC4,
     INFO_STOCK=0x60CB7DDD, IDX_BACK=0x60CD8FA6, IDX_OUT=0x60CD8FC7, LV_SHOW=0x60C53A73, LV_HIDE=0x60C53A94,
     OSD_NEXT=0x605F6440, LOCK_BACK=0x6047D4FA, JUDGE_MF=0x6047E22C, JUDGE_NOT=0x6047E23C, MFS_BACK=0x6076F667,
-    IS_MFS=0x6076F047, GET_BACK=0x602D6BD2, SET_BACK=0x602D6C35, BAR_BACK=0x60C7DF27, AFM_BACK=0x60CDDB28)
+    IS_MFS=0x6076F047, GET_BACK=0x602D6BD2, SET_BACK=0x602D6C35, BAR_BACK=0x60C7DF27, AFM_BACK=0x60CDDB28,
+    MENU_CONT=0x60C8D56F, STACK_YES=0x60413AF9, STACK_NO=0x60413AFC, REC_OTHER=0x60555890, REC_DONE=0x605558AC, REC_1740=0x60555885,
+    REC_7200=0x6055588B)
 # constants used as immediates: known to the assembler, so no relocation
-CONST = dict(EXT_BLOCK=1, PMF_ID=4400, STR_LABEL=3300, STR_CELL=3301, FLAG_ID=2001, FLAG_IX=4, PROP_DESC=0xE224, PROP_IX=3)
+CONST = dict(CF_FIRST=2287, CF_ICON=4402, EXT_BLOCK=1, PMF_ID=4400, STR_LABEL=3300, STR_CELL=3301, FLAG_ID=2001, FLAG_IX=4, PROP_DESC=0xE224, PROP_IX=3)
 ALIAS = dict(BSS_PACK_PTR="hud_ptr", RENDER="render", COLOUR="colour", POS_OF="pos_of", CREATE_W="create_hud_widget",
              SET_VIS_ALL="set_vis_all", HUD_ITEMS="hud_items", HUD_HOOK="hud_hook", PREMF_HOOK="premf_hook",
              GOTO="premf_goto", BUILD="premf_build")
 IMG_FW = dict(STATE=STATE, GETTER_W=0x602D6BC4, EVENT_FILTER=0x60CEC1D1, ARROW_POST=ARROW_POST, IMG_BACK=0x60BC57A9, IMG_ID=0x60BC57AD, OSD_NEXT=0x605F6440,
               IDX_BACK=0x60CD8FA6, IDX_OUT=0x60CD8FC7, LV_BACK=0x60C53A71, BAR_BACK=0x60C7DF27, HLS_NEXT=SHOT_TRY, GET_BACK=0x602D6BD2,
               SET_BACK=0x602D6C35, LOCK_BACK=0x6047D4FA, JUDGE_MF=0x6047E22C, JUDGE_NOT=0x6047E23C, IS_MFS=0x6076F047,
-              MFS_BACK=0x6076F667, SCHEAP_PHYALLOC=0x60023452, SCHEAP_PHYFREE=0x60023491, AFM_BACK=0x60CDDB28)
+              MFS_BACK=0x6076F667, SCHEAP_PHYALLOC=0x60023452, SCHEAP_PHYFREE=0x60023491, AFM_BACK=0x60CDDB28,
+              MENU_CONT=0x60C8D56F, MALLOC=0x60960A58, SUBITEMS_CONT=0x60C6CF6D, SUBITEMS_RET=0x60C6D08A, SUBSTYLE_CONT=0x60C8E0E6,
+              SUBSTYLE_HIT=0x60C8E100, SUBSTYLE_TBL=0x60F6FE38, STACK_YES=0x60413AF9, STACK_NO=0x60413AFC, REC_BACK=0x6055587D,
+              REC_1740=0x60555885)
 # hook sites: address, stub, bytes expected there in L6n (the 5 a jmp replaces, no more)
 SITES = [(0x60BB43DC, "t_gui", jmp(0x60BB43DC, HUD_JMP)), (0x60BC57A3, "t_img", "811da500c9"), (0x60BC57E0, "t_str", jmp(0x60BC57E0, 0x605F6440)),
          (0x60CD8FA0, "t_idx", "8292ba00c8"), (0x60C53A6C, "t_lvcode", "f04392a000"), (0x60C7DF22, "t_bar", "9000040c1c"),
          (0x602D6BCD, "t_get", "820042041e"), (0x602D6C2E, "t_set", "f1e6820042"), (0x6047D4F0, "t_lock", "fca060cec1"),
          (0x6047E226, "t_judge", "f84406a9c9"), (0x6076F662, "t_mfs", "cde5f98010"), (HLS_EXIT, "t_hls", jmp(HLS_EXIT, SHOT_TRY)),
-         (0x60CDDB23, "t_afmenu", "5c08644610")]
+         (0x60CDDB23, "t_afmenu", "5c08644610"),
+         # 1.2 (notes/49): six bytes each, the jmp and one byte of padding, as no instruction ends after five
+         (0x60C8D569, "t_menu", "fcc04cfbf660"), (0x60C8E0E0, "t_substyle", "fcd138fef660"), (0x60C6CF67, "t_subitems", "4304f1d02846"),
+         (0x60413AF3, "t_stack", "71a1c8078001"), (0x60555877, "t_rec", "a006c80ca003")]
+SITE_LEN = {a: (5 if isinstance(b, bytes) else len(b) // 2) for a, _, b in SITES}
 
 for _a, _, _b in SITES:                        # nothing may return into the middle of a site: the jmp's bytes are there
-    assert len(_b) == (5 if isinstance(_b, bytes) else 10), hex(_a)
+    assert SITE_LEN[_a] in (5, 6), hex(_a)
     for _t in (*FW.values(), *IMG_FW.values()):
-        assert not _a < _t < _a + 5, f"{_t:#x} is inside the hook site {_a:#x}"
+        assert not _a < _t < _a + SITE_LEN[_a], f"{_t:#x} is inside the hook site {_a:#x}"
+# Custom Features (notes/49): stock bytes the menu needs changed, as (address, stock, ours or a function of the stubs' symbols)
+MENU_EDITS = [
+    (0x60C6BCCB, "04", "05"), (0x60C6BCD0, "90", "a2"),   # Custom Menu hidden: 5 tabs from 0x60f51ca2 (was 4 from 0x60f51c90)
+    (0x60C6BCDB, "05", "06"), (0x60C6BCE0, "98", "ac"),   # Custom Menu shown: 6 tabs from 0x60f51cac (was 5 from 0x60f51c98)
+    (0x60F53BD8, struct.pack("<II", 0x30000, 0x60F53BA2), lambda s: struct.pack("<II", 0x50000, s["cf_ids"])),  # tab 4's row ids: 5 of ours (were 3: 0x8ef-0x8f1)
+    # the tab icon list (15 equal copies, 0x144 B apart; entry 5 / 11 / 17 = tab 4's normal / current / dim image, 31 /
+    # 37 / 25): our images, CF_ICON (bright, both) and CF_ICON+1 (dim)
+    *[(0x60E41E34 + 0x144 * k + 16 * e + 12, struct.pack("<I", old), struct.pack("<I", new))
+      for k in range(15) for e, old, new in ((5, 31, 4402), (11, 37, 4402), (17, 25, 4403))],
+    (0x60F51CA8, "04000500", "05000400"),                 # ... {0, 1, 2, 5, 4} (was {0, 1, 2, 4, 5}): Custom Features last
+    (0x60F51CB4, "04000500", "05000400"),                 # ... {0, 1, 2, 3, 5, 4} (was {0, 1, 2, 3, 4, 5}): the same
+    (0x60C8DB51, "04", "09"), (0x60C8DDF2, "04", "09"),   # tab 4's rows by the generic code, as tabs 0-2 and 5, not the Accessory Port's
+    # tab 4's handler lists (record 0x60f51098): pickers (A) = cf_style, B = the status rows (type 0), actions (C) = six entries (row, value) -> t_tog
+    (0x60F510A8, bytes(8), lambda s: struct.pack("<II", s["cf_style"], 3)),
+    (0x60F510B0, struct.pack("<II", 0x60F4DF4C, 3), lambda s: struct.pack("<II", s["cf_none"], 2)),
+    (0x60F510B8, struct.pack("<II", 0x60F4DF94, 3), struct.pack("<II", 0x60F4DF4C, 6)),
+] + [(0x60F4DF4C + 24 * k, struct.pack("<III", 1, 0x8EF + k % 3, 0), lambda s, k=k: struct.pack("<III", 2, (k & 1) << 16 | (2287 + k // 2), s[f"t_tog{k}"]))
+     for k in range(6)]
 REC_AT = 0x60E161B8
 TOUCH = 0x606E80EF                             # getTouchAction: call GETTER_W,[],4 (7 B), sent to t_touch
 
@@ -84,7 +112,7 @@ def asm(src, name, arch=False, **syms):
     text = ("\t.am33_2\n" if arch else "") + src.read_text(encoding="utf8")
     s = OBJ / f"{name}.s"
     s.write_text(text, encoding="utf8", newline="\n")
-    run(MN / "mn10300-elf-as.exe", "-I", src.parent, "-I", CC, *[f"--defsym={k}={v}" for k, v in syms.items()], s, "-o", o)
+    run(MN / "mn10300-elf-as.exe", "-I", src.parent, "-I", CC, "-I", OBJ, *[f"--defsym={k}={v}" for k, v in syms.items()], s, "-o", o)
     return o
 
 
@@ -102,13 +130,14 @@ def section(elf, name):
 
 def build_block():
     objs = []
+    (OBJ / "build_str.inc").write_text(f's_build:\t.asciz\t"{VERSION} {STEP}"\n', encoding="utf8")
     icons = dict(ICON_SIZE=(CC / "premf/pmf_icon.rle").stat().st_size - 4, ICON2_SIZE=(CC / "premf/pmf_thin.rle").stat().st_size - 4)
     for src, arch in ((CC / "ext/block.s", 0), (CC / "hud_dof.s", 1), (CC / "premf/premf_af.s", 1), (CC / "premf/premf_screen.s", 0),
                       (CC / "premf/premf_state.s", 0), (CC / "premf/premf_panel.s", 0), (CC / "premf/premf_ctor.s", 0)):
         o = asm(src, src.stem, arch and ".am33_2" not in src.read_text(encoding="utf8"), **CONST, **icons)
         run(MN / "mn10300-elf-objcopy.exe", *[f"--redefine-sym={k}={v}" for k, v in ALIAS.items()], o)
         objs.append(o)
-    work, elf, raw, blob, meta = 0x3000, OBJ / "block.elf", OBJ / "block.raw", OBJ / "block.bin", OBJ / "block.json"
+    work, elf, raw, blob, meta = 0x3800, OBJ / "block.elf", OBJ / "block.raw", OBJ / "block.bin", OBJ / "block.json"
     for _ in range(2):                       # .work starts after the packed blob, at the next 64 B
         (OBJ / "block.ld").write_text("SECTIONS {\n . = 0;\n .header : { *(.header) }\n .text : { *(.text) *(.text2) *(.rodata*) }\n"
                                       " .work %#x (NOLOAD) : { *(.work) }\n}\n" % work)
@@ -192,7 +221,11 @@ def main():
             put(a, b)
         for a, name, want in SITES:
             want = bytes.fromhex(want) if isinstance(want, str) else want
-            put(a, jmp(a, s[name]) + (b"\xcb\xcb" if name == "t_gui" else b""), want)
+            put(a, jmp(a, s[name]) + (b"\xcb\xcb" if name == "t_gui" else b"\xcb" * (SITE_LEN[a] - 5)), want)
+        for a, was, ours in MENU_EDITS:
+            was = bytes.fromhex(was) if isinstance(was, str) else was
+            ours = ours(s) if callable(ours) else bytes.fromhex(ours) if isinstance(ours, str) else ours
+            put(a, ours, was)
         put(TOUCH + 1, struct.pack("<i", s["t_touch"] - TOUCH), struct.pack("<i", 0x602D6BC4 - TOUCH) + b"\0\4")
         assert old[off(TOUCH)] == 0xDD
         slot = 0x60F0 & 511
@@ -246,7 +279,7 @@ def main():
     cmds, files = [], []
 
     def out(a, b):
-        name = "XC" + ab[len(files)]           # not yet on the dev card (the first round was XB*)
+        name = "XC" + ab[len(files)] if len(files) < len(ab) else f"XD{len(files) - len(ab):02X}"   # XC*, then XD**
         (ramd / name).write_bytes(b)
         c = f"file memload {name} {(a & 0x1FFFFFFF) | 0xA0000000:x} {len(b)}"
         assert len(c) <= 30, c

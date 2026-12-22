@@ -26,9 +26,10 @@ def rounded(pts, r, which):
 
 
 # a solid card, its top-right corner cut, the other three corners rounded as the stock icons' are
-CARD = rounded([(17, 11), (41.5, 11), (47, 16.5), (47, 47), (17, 47)], 3.5, {0, 3, 4})
-# the bolt: both blades' outer edges parallel (dx/dy -0.42), offset shoulders, a sharp point
-BOLT = [(31.5, 15), (40.5, 15), (35.5, 26), (42.5, 26), (26, 45), (29.5, 31), (23.5, 31)]
+CARD = rounded([(17, 11), (40.5, 11), (47, 17.5), (47, 47), (17, 47)], 3.5, {0, 3, 4})
+# the bolt: the upper blade's edges parallel, offset shoulders, a sharp point; the lower right edge at exactly 45 degrees,
+# one pixel a row (at another slope a column repeats here and there, which shows as a kink)
+BOLT = [(31.5, 15), (40.5, 15), (35.5, 26), (43.5, 26), (25.5, 44), (29.5, 31), (23.5, 31)]
 
 
 def inside(poly, x, y):

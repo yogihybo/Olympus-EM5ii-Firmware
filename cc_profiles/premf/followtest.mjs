@@ -1,4 +1,4 @@
-// followtest.mjs T B : on the Preset MF screen the white focus mark follows the lens, and after a half-press so does the yellow
+// followtest.mjs T B : (BAR_OFF=1: with Custom Features > Distance Bar Off, which must not touch this screen) on the Preset MF screen the white focus mark follows the lens, and after a half-press so does the yellow
 // target, also when the lens reports its distance late (notes/45 §39). om-emu has no idle live-view tick (0xf001, 6.6 Hz on the camera); the other dial, which the screen ignores, stands in. om-emu with the feature block loaded (ext/emuload.mjs).
 import fs from 'node:fs';
 const [T,B]=process.argv.slice(2),H={'X-Token':T,'Content-Type':'application/json'};
@@ -17,6 +17,7 @@ const P=await u32(await u32(0xa1c18af4)+S.hud_ptr)+7360,bar=async()=>{const b=aw
 const tick=async()=>{await post('/api/input',{type:'dial',id:'sub',detents:1});await sleep(1500);if((await st()).gui!=='0x0205') throw Error('left the screen');};
 let bad=0;const chk=(n,ok,x)=>{bad+=!ok;console.log(`[${ok?'PASS':'FAIL'}] ${n}  ${JSON.stringify(x)}`);};
 for(const [i,v] of [[536,0],[290,0],[1019,0],[1024,0],[2001,1]]) await set(i,v);
+if(process.env.BAR_OFF){await set(2287,0);console.log('Distance Bar now',await get(2287));}
 await lens(1000);await key('s1');await key('ok');await key('right','right','down','down');await key('ok');
 for(let i=0;i<6&&await get(290)!==1&&await get(2001)!==1;i++) await key('right');
 await key('info');if((await st()).gui!=='0x0205') throw Error('not the Preset MF screen');

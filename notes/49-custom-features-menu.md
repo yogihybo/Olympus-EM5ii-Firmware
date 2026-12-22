@@ -42,7 +42,7 @@ here (below). Everything was tested in om-emu E118 (Panasonic 14-42 II emulated)
   `premf_get` / `premf_set` route ids 2287-2291 to `cf_get` / `cf_set`. Ids 2288 and 2289 appear elsewhere only as
   constants, and 2287 only in the stock Accessory Port row code, which this tab replaces. So intercepting their
   getter changes nothing else.
-- **Distance Bar Off.** hud_dof asks `cf_bits` before it shows its widgets, and creates new widgets hidden
+- **Distance Bar Off.** Live view only: the Preset MF screen's scale is the same bar, and keeps its focus mark and blue span (the first camera test showed them missing there; `followtest` with `BAR_OFF=1` checks it). hud_dof asks `cf_bits` before it shows its widgets, and creates new widgets hidden
   (S_VIS = -1) so that nothing flashes up first.
 
 ## Stacking and recording (from notes/47, now switchable)

@@ -216,9 +216,13 @@ hud_update:
 
 .Lwidgets_ok:
 	.ifdef	EXT_BLOCK
-	call	cf_bits,[d2,d3],12           /* Custom Features > Distance Bar Off: hidden (block.s) */
-	btst	1,d0
-	beq	.Lno_dist
+	call	cf_bits,[d2,d3],12           /* Custom Features > Distance Bar Off: hidden in live view (block.s). The */
+	btst	1,d0                         /* Preset MF screen's scale is this bar too, and keeps its focus and depth */
+	bne	1f                           /* of field whatever the setting */
+	movhu	(0x615f7be0),d0
+	cmp	240,d0
+	bne	.Lno_dist
+1:
 	.endif
 	clr	d0                           /* lens record, or 0 when no electronic lens is connected */
 	call	LensInfoGet,[d2],8           /* (the stock connection flag; a manual lens hides the bar) */

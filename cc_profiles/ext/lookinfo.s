@@ -41,8 +41,6 @@
 	.equ	C_WHITE,	22
 	.equ	C_ON,		1			/* (229, 255, 0) */
 	.equ	C_OFF,		25			/* light grey (195, 205, 220) */
-	.equ	ID_QUIT,	0x90e			/* the wheel's own label at the bottom left: "Quit [MENU] 01: Velvia" */
-	.equ	STR_QUIT,	1259			/* "Quit [MENU]" */
 
 	.text
 strs:	/* the panel's words: named by their offset here, one byte (before the code, so that it is a constant) */
@@ -78,7 +76,6 @@ s_teal:		.asciz	"Teal"
 s_green:	.asciz	"Green"
 s_lime:		.asciz	"Lime"
 s_offw:		.asciz	"Off"
-s_quit:		.asciz	"Quit @A025@ "
 strs_end:
 	.if	strs_end - strs > 255
 	.error	"too many words"
@@ -243,39 +240,13 @@ li_update:
 	mov	1,d1
 7:	mov	W_HINT,d0
 	call	li_vis,[],0
-	mov	a3,a0				/* the bottom label: the name goes to the panel's top */
-	mov	ID_QUIT,d0
-	mov	GPanel_GetChild,a1
-	calls	(a1)
-	mov	a0,a3
-	mov	(li_mode),d3
-	cmp	d3,d2
+	mov	(li_mode),d0			/* (the wheel's own label keeps its name: the camera rewrites it on its own) */
+	cmp	d0,d2
 	beq	7f
 	call	li_layout,[],0
 7:	cmp	0,d2
-	beq	8f
+	beq	99f
 	call	li_fill,[],0
-	cmp	0,a3
-	beq	99f
-	mov	a3,a0
-	mov	STR_QUIT,d0
-	call	SET_STRID,[],0
-	bra	99f
-8:	cmp	0,d3				/* just hidden: the name back; a slot without one has had its label from the wheel */
-	beq	99f
-	mov	(li_have),d2
-	cmp	0,d2
-	beq	99f
-	cmp	0,a3
-	beq	99f
-	mov	a3,d3
-	mov	li_buf,a3
-	mov	s_quit - strs,d0
-	call	li_cat,[],0
-	call	li_name,[],0
-	mov	d3,a0
-	mov	li_buf,a1
-	call	li_text1,[],0
 99:	ret	[d2,d3,a2,a3],28
 
 /* li_layout(d2 = layout): all but the hint hidden, then that layout's places and row names. Keeps d2, a2 */
@@ -533,10 +504,7 @@ li_vis:
 li_text:
 	add	-4,sp
 	call	li_wp,[],0
-	bra	1f
-li_text1:					/* the same with a0 = the widget */
-	add	-4,sp
-1:	mov	a0,d0
+	mov	a0,d0
 	mov	(big_ptr),a0
 	add	B_LI_U16,a0
 1:	movbu	(a1),d1

@@ -62,7 +62,7 @@ colour bars are empty labels too: 38 widgets. **This corrects notes/30 §2.1:** 
 | place and size | vtable +0x2c `0x60bb4896`: a1 = {s16 left, top, right, bottom}, inclusive. It does not redraw: hide, place, show |
 | shown or not | `0x60cd8f7c`; the flag is bit 0 of widget +16 |
 | text colour | widget +0x84. The font draws its edges in the next two palette entries, so use the head of a ramp: 1 (yellow-green), 22 (white), 25 (light grey). 47 is the same yellow-green but 48 and 49 are green and blue: coloured edges |
-| the wheel's own label | id `0x90e`; "Quit [MENU]" = string 1259 while the panel shows the name, our text with the name when it is hidden again |
+| the wheel's own label | id `0x90e`; left alone (below) |
 
 **Hooks: none new.** Only our copies of state 2's tables: child 2's handler 5 becomes `wheel_key` (24) and its enter hook `wheel_enter`. Both call the
 stock one and then `li_update`, which reads slot and Vivid (settings 617, 618) and redraws what changed. Outside the feature block the image
@@ -74,7 +74,7 @@ is byte for byte 1.2.0-alpha.1's.
   the v4 matrix are not shown.
 
 **Room:** more tables moved to the second block (the menu's, the AF icon lists, Preset MF's panel descriptor), which also holds the panel's
-descriptors and widget pointers. Feature block: 15,794 B stored + 520 B of tables, **56 B left**. The next feature needs new room.
+descriptors and widget pointers. Feature block: 15,794 B stored + 520 B of tables, **56 B left** in the first flashed build, 120 B in the second (15,690 B stored). The next feature needs new room.
 
 **Tests (om-emu):** `ext/lookinfocheck.mjs` ALL PASS: the texts and bars of all 29 colour looks and 10 B&W stocks against `LOOKS.BIN` and `bw_table`;
 empty slots; 20 fast dial turns; 25 times closed and opened with the memory given back; a half-press; Highlight & Shadow (the same state) with stock INFO.
@@ -82,6 +82,10 @@ empty slots; 20 fast dial turns; 25 times closed and opened with the memory give
 
 **Camera (2026-12-23, L7b, update `e5b7d2ea301f5ede...`):** flashed by the user: "all working well". Not reported one by one: readability over bright and
 dark scenes, speed on the dial, which lens was on. The tab icon's outline, bolt and corner were redrawn in the same build (notes/49).
+Screenshots SHOT0110-0114 (build/shots/alpha2): values right, "Off" and "0" readable over bright parts. **One fault:** that build cut the look's name from the
+wheel's own label while the panel was open, and the name came back in four of the five shots: the camera rewrites that label on its own (om-emu does
+not show it; when it does so is not traced). **Decision (user): the name stays in both places.** Second build, update `5642d1a481b33adf...`: that code is out; all
+offline and om-emu checks pass, not flashed yet.
 
 ## 5. Next
 

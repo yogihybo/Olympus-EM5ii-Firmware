@@ -535,9 +535,10 @@ cf_looks:
 	.include	"cf_icon.inc"		/* cf_mask, CF_Y0, CF_ROWS */
 cf_zero:	.long	0, 0
 /* the icon's bands {below y, colour, colour 2, rim}: as the stock tab icons, each grey step blends into the next in a
-   checkerboard, and the rim darkens downwards; dim: one grey */
-cf_band:	.byte	14, 78, 79, 106,  17, 79, 79, 106,  23, 79, 79, 108,  27, 79, 76, 108,  31, 76, 76, 109
-		.byte	35, 76, 75, 109,  39, 75, 75, 110,  255, 75, 75, 110
+   checkerboard; the rim is one mid grey all round (110: 138 of 255 in the menu's palette; 106, 108, 109 are 122, 38, 182 there,
+   which showed as steps on the sides); dim: one grey */
+cf_band:	.byte	14, 78, 79, 110,  17, 79, 79, 110,  23, 79, 79, 110,  27, 79, 76, 110,  31, 76, 76, 110
+		.byte	35, 76, 75, 110,  39, 75, 75, 110,  255, 75, 75, 110
 cf_bandd:	.byte	255, 80, 80, 107
 	.equ	ES_LO, 104				/* emit's writer state, as hud_dof's S_LO.. S_PTR */
 	.equ	ES_HI, 108

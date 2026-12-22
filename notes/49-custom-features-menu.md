@@ -61,8 +61,9 @@ here (below). Everything was tested in om-emu E118 (Panasonic 14-42 II emulated)
   (BIG_SIZE + 4160, uncached as the bar's bitmaps): image 4402 (bright) and image 4403 (dim). hud_dof's `emit` packs
   the codes.
 - **Shading and rim.** Each row's ink gets a one-pixel rim. Colours come from `cf_band`, which copies the stock tab
-  icons' scheme: grey steps 78 / 79 / 76 / 75 blending in checkerboards, and a rim of 106 / 108 / 109 / 110 that
-  darkens downwards. The dim image uses 80 and 107.
+  icons' scheme: grey steps 78 / 79 / 76 / 75 blending in checkerboards, and a rim of 110 all
+  round (138 of 255 in the menu's palette). Up to 1.2.0-alpha.1 it was 106 / 108 / 109 / 110 down the icon, which are 122, 38, 182 and 138 there: the
+  sides showed steps half-way down (user). The dim image uses 80 and 107.
 - **Lookup.** `premf_img` answers 4402 / 4403 from `cf_area` (0 until built: nothing drawn).
 - **The tab's image list.** It sits at `0x60e41e34` in 15 equal copies, 0x144 bytes apart. Entries 5 / 11 / 17 are
   tab 4's normal, current and dim images: stock 31 / 37 / 25, now 4402 / 4402 / 4403.

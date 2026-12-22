@@ -87,3 +87,6 @@ Block (with 1.1.2 merged in): 13258 B stored + 2872 B tables, 200 B of 16384 lef
 - **Second flash (`c4a64314…`).** The user reports that all settings work and survive a power cycle. A screenshot (`SHOT0109.BMP`, kept in the gitignored `build/shots/`)
   shows the five rows (Distance Bar Off, Stacking Off, Unlock Movie Time Limit Off, Looks Pack "32 looks", Firmware "1.2.0-alpha.1"), with the tab last, after Setup, and its icon.
   The lens used wasn't stated.
+- **Looks Pack stuck on "Not loaded"** (user, second flash): the menu opened before the first half-press, then reopened after LOOKS.BIN had loaded.
+  The menu builder (`0x60c8d569`, where `ext_menu` ran `cf_looks`) runs once per power-on, so the text was never redone. `cf_get` now runs `cf_looks`
+  whenever the row's value is read. om-emu: "Not loaded", then a half-press, then the menu again shows "32 looks".

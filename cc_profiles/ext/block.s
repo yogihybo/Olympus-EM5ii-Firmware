@@ -372,7 +372,10 @@ cf_get:
 	beq	2f
 	cmp	2,d2
 	beq	3f
-	clr	d0
+	cmp	3,d2				/* Looks Pack: its text again, as LOOKS.BIN may have loaded since the menu */
+	bne	4f				/* was built (the builder runs once: opened before the first half-press, */
+	call	cf_looks,[d2,d3],12		/* the row kept "Not loaded") */
+4:	clr	d0
 	ret	[d2,d3],12
 1:	and	1,d0				/* Distance Bar: On = bit 1 */
 	ret	[d2,d3],12
@@ -408,7 +411,7 @@ cf_set:
 9:	ret	[d2,d3],12
 
 /* cf_looks: the Looks Pack row's value, from LOOKS.BIN's block (0xa1c18afc: "EP7B", the number of looks at +24), rebuilt
-   each time the menu opens. call [d2,d3],12 */
+   when the menu is built and each time the row's value is read (cf_get). call [d2,d3],12 */
 cf_looks:
 	mov	cf_lbuf,a0
 	mov	(0xa1c18afc),a1

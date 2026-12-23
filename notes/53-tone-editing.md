@@ -29,6 +29,8 @@ The tone hook (`cc_stub.s` `cc_tone_tier1`) runs on every live view pass and reb
 
 The tone box shows it once another value is set: `+6 (+4)`. The grain list's first entry names it: `Default (Fine)`. RIGHT as a reset was turned down (U); holding OK would be stock's own way, not built.
 
+**Grain stays per look (U, 2026-12-23):** issue 5 asked for one choice for all looks until power-off; turned down.
+
 ## The dials' words (U: "to suit"; the dials' icons stay)
 
 | | front dial | rear dial |

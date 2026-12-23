@@ -40,6 +40,13 @@ PASS; `verify_flash_ext.mjs` 57/57; `preflash.py` ALL PASS (update `e7bd96625ed7
 
 ## To see on the camera
 
-1. The pool's words during a movie (at rest and in bursts: done, above). No movie file was made in that session.
+1. (done) The pool's words during a movie: below.
 2. The grain of a photo with Off, Fine, Film and Default on one look (the flat-tile measure of notes/24), one with bloom among them, and a B&W stock.
 3. A choice made right after a burst: grey, then yellow.
+
+## Movies: heap and buffers (2026-12-23, L7b, Panasonic 20/1.7, X)
+
+100 reads in 244 s, none failed, while three clips were recorded (PC230171-173.MOV) and one played back (build/heap_movie_2026-12-23).
+- **Heap:** 21 of 43 slots at rest, 22 while recording, 24 at two moments. The longest free run was 7, and 6 around the playback; block 2 needs 2.
+- **Image pool:** in-use word 0 in all 100 reads, so recording takes no unit and the test above does not see it. A grain choice made or still waiting during a recording would be written then.
+  Whether a movie reads the grain byte is not known: do not change grain while recording until that is checked.

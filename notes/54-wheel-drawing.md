@@ -1,6 +1,6 @@
 # 54. The Color Creator wheel: how it is drawn, and grey on a look (2026-12-23)
 
-Why: on a look the wheel's colours mean nothing, and the user wants them gone there. Built as L9d, not flashed yet.
+Why: on a look the wheel's colours mean nothing, and the user wants them gone there. Built as L9d, on the camera since 2026-12-23.
 D = read in the disassembly, X = seen on the camera or measured, ? = open.
 
 ## The path (D)
@@ -54,3 +54,7 @@ Update `a4dc1d1a69c9d870...`; the way back is L9c, `e29f6304eb170447...`.
 **Only the camera can show (?):** that the other processor runs the block's code; how long the wheel takes to open; the wheel itself (om-emu draws its own, `lab/c3d.mjs`).
 **Camera check:** open the wheel on a look (grey, no wait), slot 0 (coloured), back to a look; B&W at Vivid -4; close and open it five times; Partial Color's wheel (coloured);
 then the menu, P-MF and a photo.
+
+**On the camera (2026-12-23, L9d, Panasonic 20mm):** starts, and the wheel on 01: Velvia has the grey ring and the clear centre (SHOT0123), also with the grain list open
+(SHOT0124); a photo was taken (PC230190). So the other processor does run the second block's code. Not reported yet: the time to open, slot 0 and back, B&W at Vivid -4,
+opening it five times, Partial Color, the menu, P-MF.

@@ -128,3 +128,21 @@ it by itself once live view is up (notes/31). This was the last unproven step of
   block's 16 KiB. Not blank, and nothing of ours may go there. From `0x41420000` (32 KiB-aligned) to about `0x4175ffe0` everything is 0xFF: some 3.4 MB.
 - **Measuring the heap on the camera:** the slots' bitmap is two words at `0xa1c15c3c` (bits 0..42; X), so a read-only `file memdump` of that sector, taken in a burst,
   a movie, playback and Wi-Fi, gives the camera's own use.
+
+## Contiguous room: 32 KB and more (2026-12-23; D = disassembly, X = om-emu)
+
+- **Neighbouring slots are contiguous (D):** a slot is base + n x 16,448 B: 16,384 B to use and 64 B of spacing that nothing writes or checks. Allocating sets a bit in a bitmap;
+  freeing (`0x6002393c`) checks only that the address is on a slot and its bit is set. So k neighbours are one run of k x 16,448 B, each freed by its own address.
+- **They usually come in a row (D, X):** the search `0x60023b21` starts at a cursor (`0xa1c15a40`, shared by all the pools) that moves on by one each time. Eight allocations
+  after live view: steps 16,448 five times, then 32,896 and 49,344 (used slots skipped). A loader must check, and try again or decline if it does not get neighbours.
+- **32 KB fits today's block format:** its relocations are 15-bit offsets (bit 15 is the kind), so one blob can be up to 32,768 B. Beyond that it needs another format.
+- **The pools (D; use in om-emu with alpha 2, after live view, menu, playback and two shots: the same each time, X):**
+
+| Pool | Bitmap | Slots | Used | Longest free run |
+|---|---|---|---|---|
+| `scheap_phyalloc` (uncached; ours) | `0xa1c15c3c` | 43 | 5 | 21 (345 KB) |
+| `scheap_alloc`, bank 0 / 1 / 2 (cached; the bank by the word at `0x8050`) | `0xa1c15c2c`, `c34`, `c38` | 64 / 32 / 32 | 0 | all |
+
+- **Not known:** the camera's own use. All four bitmaps are in one 512 B sector, `0xa1c15c00`. The cached pools need the care of notes/18 (stale lines); ours is proven.
+  om-emu cannot record a movie: the REC button stops it on stock firmware too (`GDB m434e455f,1: E14`).
+- **Flash:** 32 KB does not fit between our block and Olympus's data at `0x4141d800`; `0x41420000` on is one blank run of about 3.4 MB.

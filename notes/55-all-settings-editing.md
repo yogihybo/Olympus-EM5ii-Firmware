@@ -1,6 +1,6 @@
 # 55. Every setting of a look can be changed on the look info panel (2026-12-23)
 
-Branch `look-edit`, step L10a (1.2.0-alpha.3). **Built and tested in om-emu; not on the camera yet.** Update file `4f317dd6fcc56c69...`; way back = L9d `a4dc1d1a69c9d870...`.
+Branch `look-edit`, step L10a (1.2.0-alpha.3). **Flashed 2026-12-23: the user reports that the editing works well and that all settings seem to take effect in live view.** Photos, glow, a burst and the power cycle are not reported yet. Update file `4f317dd6fcc56c69...`; way back = L9d `a4dc1d1a69c9d870...`.
 Tags: X = seen in om-emu, D = from the code, U = the user's decision.
 
 **Decision (U):** all five settings that were left (WB shift, both tints, glow, B&W filter, saturation) go into alpha 3. As before: per slot, lost at power off, `LOOKS.BIN` never written.
@@ -36,7 +36,7 @@ UP / DOWN move the bar over all rows (9 for a colour look, 7 for B&W; it starts 
 |---|---|
 | Saturation, tints, B&W filter | yes: each pass makes them from the record. Three new checks in `verify_om_emu.mjs` run the camera's own stage list with nothing marked dirty (X). `FUN_6049d252` copies the 12 colours to the chip's list on every pass (D) |
 | Tones | yes, on the camera (notes/53) |
-| WB shift | expected: the camera's WB loop `FUN_605219e9` calls the hooked `0x604e3a24` in some states only (D). **To see on the camera** |
+| WB shift | expected: the camera's WB loop `FUN_605219e9` calls the hooked `0x604e3a24` in some states only (D); on the camera it follows (user, 2026-12-23) |
 | Glow | no: photos only, as grain |
 
 ## Tests (X)

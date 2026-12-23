@@ -704,14 +704,7 @@ k_grain:	/* the slot's grain (grain.s): the look's own, or the choice with a *, 
 	mov	d0,d2
 	call	gr_want,[],0
 	mov	d0,(4,sp)
-	mov	s_offw - strs,d1
-	cmp	1,d0
-	bne	1f
-	mov	s_fine - strs,d1
-1:	cmp	2,d0
-	bne	1f
-	mov	s_film - strs,d1
-1:	mov	d1,d0
+	call	gr_name,[],0
 	call	li_cat,[],0
 	mov	gr_ovr,a0
 	add	d2,a0
@@ -1057,10 +1050,10 @@ li_items:
 	ITEM	XT + 128, 89, 200, 32, C_WHITE, 2, 0, NROW	/* values, right-aligned */
 	ITEM	XT + WT - 4, 89, 34, 32, C_ON, 0, 0, 1		/* its arrow (the glyph has 12 px of space on its left) */
 	ITEM	440, 403, 240, 32, C_WHITE, 1, 0, 1		/* the hint, under the wheel */
-	ITEM	258, Y0, 150, 130, C_WHITE, 0, 5, 1		/* the grain list: frame, ground, bar, words */
-	ITEM	260, Y0, 146, 126, C_WHITE, 0, 16, 1
-	ITEM	264, Y0, 138, 30, C_WHITE, 0, 21, 1
-	ITEM	264, Y0, 138, 32, C_WHITE, 1, 0, 4
+	ITEM	227, Y0, 185, 130, C_WHITE, 0, 5, 1		/* the grain list: frame, ground, bar, words */
+	ITEM	229, Y0, 181, 126, C_WHITE, 0, 16, 1
+	ITEM	231, Y0, 177, 30, C_WHITE, 0, 21, 1
+	ITEM	231, Y0, 177, 32, C_WHITE, 1, 0, 4
 bar_col:	/* yellow, orange, orange-red, red, magenta, violet, blue, blue-cyan, cyan, green-cyan, green, yellow-green */
 	.byte	1, 55, 31, 54, 116, 60, 51, 53, 38, 81, 7, 57
 s_arrow:	.asciz	"@A02B@"

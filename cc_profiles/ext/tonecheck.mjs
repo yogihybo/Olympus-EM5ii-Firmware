@@ -22,6 +22,7 @@ if(!await li('li_on')){await goto(1,0);await key('info');}
 await goto(4,0);const before=await all(),KEY=P+3084;
 const s8=v=>v<<24>>24,rec=(b,i)=>i<29?64+64*i:64+64*32+64*(i-29),tn=async i=>{const b=await all(),o=rec(b,i);return [35,36,37].map(k=>s8(b[o+k]));};
 const diff=async()=>{const a=await all(),r=[];for(let i=0;i<a.length;i++)if(a[i]!==before[i])r.push(i);return r;};
+const sg=v=>(v>0?'+':'')+v;
 const val=async()=>[await text(S2.W_PT),await text(S2.W_PT+1),await text(S2.W_PT+2)],vis3=async()=>[await vis(S2.W_PT),await vis(S2.W_PT+1),await vis(S2.W_PT+2)];
 const row=async(bw,k)=>text(S2.W_VAL+(bw?2:4)+k),gui=async()=>(await st()).gui;
 const own=await tn(3);chk('Classic Neg as in the file',own,[4,1,-2]);
@@ -30,24 +31,25 @@ await key('up');chk('UP there stays',await li('li_sel'),0);await key('down');chk
 await key('down','down','down');chk('Shadows is the last',[await li('li_sel'),await li('li_gy')],[3,322]);await key('up','up');chk('the wheel has not moved, nothing written',[await get(617),await get(618),await diff()],[4,0,[]]);
 await key('right');chk('RIGHT: the box, on +4',[await gui(),await li('gr_open'),(await val())[1],await vis3(),await vis(S2.W_PF),await vis(S2.W_ARW)],['0x0202',2,'+4',[1,1,1],1,0]);
 await w32(KEY,0x1234);await shot('2-box');
-await key('up');chk('UP: +5*, written, live view told',[(await val())[1],await row(0,0),await tn(3),(await u32(KEY))>>>0],['+5*','+5*',[5,1,-2],0xffffffff]);
-await key('up','up','up','up');chk('stops at +7, no arrow up',[(await val())[1],await tn(3),await vis3()],['+7*',[7,1,-2],[0,1,1]]);await shot('3-top');
+await key('up');chk('UP: +5*, written, live view told',[(await val())[1],await row(0,0),await tn(3),(await u32(KEY))>>>0],['+5 (+4)','+5*',[5,1,-2],0xffffffff]);
+await key('up','up','up','up');chk('stops at +7, no arrow up',[(await val())[1],await tn(3),await vis3()],['+7 (+4)',[7,1,-2],[0,1,1]]);await shot('3-top');
 await key('down','down','down');chk('back on its own +4: no *',[(await val())[1],await tn(3),await diff()],['+4',own,[]]);
 await key('down','ok');chk('OK keeps +3*',[await gui(),await li('gr_open'),await row(0,0),await tn(3),(await diff()).length,await vis(S2.W_PF),await vis(S2.W_ARW)],['0x0202',0,'+3*',[3,1,-2],1,0,1]);await shot('4-kept');
 for(const k of ['left','menu','info']){await key('right','down','down');const mid=await tn(3);await key(k);chk(`${k.toUpperCase()} puts +3 back`,[mid,await tn(3),await gui(),await li('gr_open'),await li('li_mode'),await row(0,0)],[[1,1,-2],[3,1,-2],'0x0202',0,1,'+3*']);}
 await key('right','down');await dial('sub',-1);chk('a dial puts it back too and turns the wheel',[await li('gr_open'),await get(617),await tn(3)],[0,5,[3,1,-2]]);
 chk('the next slot is as it was',[await row(0,0),await tn(4)],['0',[0,-1,-1]]);await goto(4,0);chk('back: +3*',await row(0,0),'+3*');
-await key('down','right');for(let k=0;k<9;k++)await key('down');chk('Midtones: down to -7, no arrow down',[(await val())[1],await tn(3),await vis3()],['-7*',[3,-7,-2],[1,1,0]]);await key('ok');
-await key('down','right','up','ok');chk('Shadows -1*',[await row(0,2),await tn(3)],['-1*',[3,-7,-1]]);
-await key('up','up','up','right');chk('the grain list still opens on its row',[await li('li_sel'),await li('gr_open'),await vis(S2.W_PT+3)],[0,1,1]);await key('down','down','down','ok');chk('grain and tones side by side',[await tn(3),(await pack())[3],(await diff()).length],[[3,-7,-1],2,4]);
+await key('down','right');for(let k=0;k<9;k++)await key('down');chk('Midtones: down to -7, no arrow down',[(await val())[1],await tn(3),await vis3()],['-7 (+1)',[3,-7,-2],[1,1,0]]);await key('ok');
+await key('right');chk('opened again: still tells its own +1',(await val())[1],'-7 (+1)');await key('left');
+await key('down','right','up');await shot('7-shadows');await key('ok');chk('Shadows -1*',[await row(0,2),await tn(3)],['-1*',[3,-7,-1]]);
+await key('up','up','up','right');await shot('6-list');chk('the grain list still opens on its row',[await li('li_sel'),await li('gr_open'),await vis(S2.W_PT+3)],[0,1,1]);await key('down','down','down','ok');chk('grain and tones side by side',[await tn(3),(await pack())[3],(await diff()).length],[[3,-7,-1],2,4]);
 // waiting
 const U=0xa1c29170,u0=await u32(U);await key('down');await w32(U,1);await key('right','up');
-chk('a photo in work: +4 waits (its own value: no *)',[(await val())[1],await tn(3),await li('gr_pend')],['+4',[3,-7,-1],1]);await key('up');chk('+5*, grey',[(await val())[1],await colour(S2.W_VAL+4),await tn(3)],['+5*',25,[3,-7,-1]]);
+chk('a photo in work: +4 waits (its own value: no *)',[(await val())[1],await tn(3),await li('gr_pend')],['+4',[3,-7,-1],1]);await key('up');chk('+5*, grey',[(await val())[1],await colour(S2.W_VAL+4),await tn(3)],['+5 (+4)',25,[3,-7,-1]]);
 await key('ok');await key('ok');await sleep(600);chk('the wheel closed, still waiting',[await gui(),await li('gr_pend')],['0x0108',1]);await w32(U,0);await key('s1');chk('then written from live view',[await tn(3),await li('gr_pend')],[[5,-7,-1],0]);await w32(U,u0);
 for(let k=0;k<4&&await gui()!=='0x0202';k++){await key('exp');await sleep(900);}
 chk('opened again: the row kept, +5* in yellow',[await li('li_sel'),await row(0,0),await colour(S2.W_VAL+4)],[1,'+5*',1]);
 // B&W
-await goto(9,-4);const bw=await tn(37);await key('right','up');chk('B&W 09: highlights up by one',[(await tn(37))[0],(await val())[1],await li('li_gy')],[bw[0]+1,`${bw[0]+1>0?'+':''}${bw[0]+1}*`,151]);await shot('5-bw');await key('left');chk('and back',await tn(37),bw);
+await goto(9,-4);const bw=await tn(37);await key('right','up');chk('B&W 09: highlights up by one',[(await tn(37))[0],(await val())[1],await li('li_gy')],[bw[0]+1,`${sg(bw[0]+1)} (${sg(bw[0])})`,151]);await shot('5-bw');await key('left');chk('and back',await tn(37),bw);
 await goto(4,0);
 // all the way back
 await key('right','down','ok','down','right');for(let k=0;k<8;k++)await key('up');await key('ok','down','right','down','ok','up','up','up','right','up','up','up','ok');chk('every value its own again: the pack byte for byte as loaded',[await tn(3),await diff()],[own,[]]);

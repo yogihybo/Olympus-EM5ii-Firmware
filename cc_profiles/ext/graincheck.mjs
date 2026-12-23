@@ -22,14 +22,14 @@ await goto(4,0);const first=await pack(),before=await all();
 chk('the records as in the file',first.slice(0,29),[...Array(29).keys()].map(i=>file[64+64*i+24]));
 chk('Classic Neg: Fine, the arrow shown, no list',[await gv(),await vis(S2.W_ARW),...(await ui())],['Fine',1,'0x0202',0,0,0]);
 await key('down','up','left');chk('the arrows neither change the slot nor Vivid nor open it',[await get(617),await get(618),await li('gr_open')],[4,0,0]);
-await key('right');chk('RIGHT opens it, on Default',[...(await ui()),await li('gr_pick'),await Promise.all([0,1,2,3].map(i=>text(S2.W_PT+i)))],['0x0202',1,1,1,0,['Default','Off','Fine','Film']]);
+await key('right');chk('RIGHT opens it, on Default',[...(await ui()),await li('gr_pick'),await Promise.all([0,1,2,3].map(i=>text(S2.W_PT+i)))],['0x0202',1,1,1,0,['Default (Fine)','Off','Fine','Film']]);
 await key('up');chk('UP stays on the first',await li('gr_pick'),0);await key('down','down','down','down');chk('DOWN stops at the last',await li('gr_pick'),3);
 for(const k of ['left','menu','info']){await key(k);chk(`${k.toUpperCase()} leaves it: nothing changed, the panel and the wheel stay`,[...(await ui()),await li('li_mode'),await gv(),Buffer.compare(before,await all())],['0x0202',0,0,0,1,'Fine',0]);await key('right');}
 await key('down','down','down','ok');
 let want=first.slice();want[3]=2;chk('OK on Film: Film*, only that slot\'s byte written, the wheel still open',[await gv(),await colour(S2.W_VAL+1),await pack(),...(await ui())],['Film*',1,want,'0x0202',0,0,0]);
 {const a=await all();let n=0;for(let i=0;i<a.length;i++)n+=a[i]!==before[i];chk('one byte of the pack changed',n,1);}
 await goto(5,0);chk('the next slot is as it was',[await gv(),await get(617)],['Fine',5]);await goto(4,0);chk('back: Film*',await gv(),'Film*');
-await key('right');chk('the list opens on the choice made',await li('gr_pick'),3);await dial('sub',-1);chk('a dial leaves the list and turns the wheel',[await li('gr_open'),await get(617)],[0,5]);
+await key('right');chk('the list opens on the choice made, Default still names Fine',[await li('gr_pick'),await text(S2.W_PT)],[3,'Default (Fine)']);await dial('sub',-1);chk('a dial leaves the list and turns the wheel',[await li('gr_open'),await get(617)],[0,5]);
 await goto(4,0);await key('right','up','up','ok');want[3]=0;chk('Off*',[await gv(),await colour(S2.W_VAL+1),await pack()],['Off*',1,want]);
 // a photo in work: a unit of the pool in use, and the effects' 8 as in a burst on the camera
 const U=0xa1c29170,K=0xa1c291ac,u0=await u32(U),k0=await u32(K);console.log('  the pool here: in use',hx(u0),'kept',hx(k0));

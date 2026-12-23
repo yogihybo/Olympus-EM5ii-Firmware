@@ -78,6 +78,11 @@ tn_pos:	add	-4,sp
 	add	a1,d0
 	ret	[],4
 
+/* d0 = the look's own value for the place d0, whatever was chosen; as tn_want */
+tn_own:
+	mov	tn_ovr,a1
+	add	d0,a1
+	bra	1f
 /* d0 = the value the place d0 is to have, as the engine takes it (out of range = 0): the choice, else the look's own; a0 = the
    record's byte. Uses d1, a1 */
 tn_want:
@@ -260,7 +265,7 @@ tn_show:
 	call	tn_bar,[],0
 	ret	[d2],8
 
-/* the box's value and which arrows there are */
+/* the box's value, the look's own beside it if that is another: "+6 (+4)"; and which arrows there are */
 tn_bar:
 	movm	[d2,a3],(sp)
 	add	-4,sp
@@ -271,8 +276,23 @@ tn_bar:
 	mov	li_buf,a3
 	call	li_num,[],0
 	mov	(tn_at),d0
-	call	tn_star,[],0
-	clr	d0
+	mov	tn_ovr,a1
+	add	d0,a1
+	movbu	(a1),d1
+	cmp	0,d1
+	beq	1f
+	mov	0x20,d1
+	movbu	d1,(a3)
+	inc	a3
+	mov	0x28,d1
+	movbu	d1,(a3)
+	inc	a3
+	call	tn_own,[],0
+	call	li_num,[],0
+	mov	0x29,d0
+	movbu	d0,(a3)
+	inc	a3
+1:	clr	d0
 	movbu	d0,(a3)
 	mov	W_PT + 1,d0			/* hidden while it changes: what lies under the box may have been redrawn */
 	clr	d1

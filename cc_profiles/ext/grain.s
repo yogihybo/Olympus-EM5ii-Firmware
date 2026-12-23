@@ -48,6 +48,12 @@ gr_rec:	mov	(PACK),a0
 	add	64,a0
 	retf	[],0
 
+/* d0 = the look's own grain for the slot d0, whatever was chosen. Uses d1, a0, a1 */
+gr_own:
+	add	-4,sp
+	mov	gr_ovr,a1
+	add	d0,a1
+	bra	1f
 /* d0 = the grain the slot d0 is to have: the choice, else the look's own. Uses d1, a0, a1 */
 gr_want:
 	add	-4,sp
@@ -281,7 +287,10 @@ gr_show:
 	clr	d3
 1:	mov	d3,d0
 	call	gr_word,[],0
-	mov	d3,d0
+	cmp	0,d3
+	bne	2f
+	call	gr_defw,[],0
+2:	mov	d3,d0
 	add	W_PT,d0
 	call	li_text,[],0
 	mov	d3,d0				/* 30 px apart */
@@ -306,6 +315,43 @@ gr_word:
 	movbu	(a1),d0
 	mov	strs,a1
 	add	d0,a1
+	retf	[],0
+
+/* a1 = "Default (Fine)": with the look's own grain, as the choice itself does not tell */
+gr_defw:
+	movm	[a3],(sp)
+	add	-4,sp
+	mov	li_buf,a3
+	mov	s_default - strs,d0
+	call	li_cat,[],0
+	mov	0x20,d0
+	movbu	d0,(a3)
+	inc	a3
+	mov	0x28,d0
+	movbu	d0,(a3)
+	inc	a3
+	call	gr_idx,[],0
+	call	gr_own,[],0
+	call	gr_name,[],0
+	call	li_cat,[],0
+	mov	0x29,d0
+	movbu	d0,(a3)
+	inc	a3
+	clr	d0
+	movbu	d0,(a3)
+	mov	li_buf,a1
+	ret	[a3],8
+
+/* d0 = the word (li_cat's) of the grain byte d0. Uses d1 */
+gr_name:
+	mov	s_offw - strs,d1
+	cmp	1,d0
+	bne	1f
+	mov	s_fine - strs,d1
+1:	cmp	2,d0
+	bne	1f
+	mov	s_film - strs,d1
+1:	mov	d1,d0
 	retf	[],0
 
 /* the bar at gr_pick */

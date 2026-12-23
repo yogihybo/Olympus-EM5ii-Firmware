@@ -300,11 +300,11 @@ You need a lens with electronic focus; it works for stills (movie mode has its o
 | Olympus 45mm | Works |
 | Panasonic 14-42mm (not the power zoom) | Works. After zooming, give the lens a moment to return to the preset distance (same behaviour as in S-AF) |
 | Panasonic 20mm | Works |
-| Panasonic 12-32mm | Works in 1.1.2: the lens moves, the camera stays quick and AF-ON works (reported by a user). At 12mm the first move landed too far; 1.1.2 then makes a second move, not yet tried on this lens. In 1.1.1 the lens doesn't move, the camera can become slow, and AF-ON may stop working |
+| Panasonic 12-32mm | Works in 1.1.2: the lens moves, the camera stays quick and AF-ON works (reported by a user). It reaches the distance you set at every zoom setting, sometimes with a second move, and takes a moment to settle after zooming (confirmed by a user). In 1.1.1 the lens doesn't move, the camera can become slow, and AF-ON may stop working |
 | OM System 12-45mm | Seemed fine in a 1.1.2 test version (reported by a user) |
 
 With the 12-32mm, update to 1.1.2. If the camera has become slow on 1.1.1, choosing S-AF and turning it off and on may clear it. The distance shown for the same subject can differ a little between lenses: each lens reports its own distance. Other lenses should work but haven't been tried.
-Tell us how yours does in [issue 4](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues/4).
+Tell us how yours does in [Issues](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues).
 
 ## Make and share looks
 

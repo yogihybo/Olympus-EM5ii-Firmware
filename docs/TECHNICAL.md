@@ -400,9 +400,9 @@ The names are from the debug shell's `lens trouble`. The user's camera with a le
 dispatcher's own (24 B). The camera sends commands one at a time: the current one is at `0x6182da54`, up to 16 wait behind it, and its completion (`0x6016011a`) starts the next. A command that fails or
 is refused is answered with an error code, `0x64xx` or `0x65xx`; most commands to a lens that isn't ready are refused with `0x650a` (`0x60164b48`).
 
-**Open: the Panasonic 12-32mm.** With it, 1.1.1 and 1.1.2-alpha.1 were reported slow (5 s or more to open the Super Control Panel or a photo), with AF-ON dead in S-AF ([issue 4](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues/4)).
+**The Panasonic 12-32mm (solved in 1.1.2).** With it, 1.1.1 and 1.1.2-alpha.1 were reported slow (5 s or more to open the Super Control Panel or a photo), with AF-ON dead in S-AF ([issue 4](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues/4)).
 Not reproduced with a Panasonic 14-42mm or an Olympus 12mm, and the cause is not known. A focus command the lens doesn't answer holds up all the later ones for about 10 s (3.5 s, sent up to three times), which fits, but the checks above
-would not prevent that. Since L6w this lens isn't sent that command; not yet tried on one. See [`notes/45`](../notes/45-preset-mf-backport.md) §36 and §40.
+would not prevent that. Since L6w this lens isn't sent that command, and a user reports that it works. See [`notes/45`](../notes/45-preset-mf-backport.md) §36 and §40.
 
 #### Holding the distance
 The focus task (state at `*0xa1c1ce60`) copies the settings it needs before every half-press. Byte `+6` is the AF mode, and byte `+5` is the lock byte, from setting 65. With the lock byte at 1,
@@ -498,7 +498,7 @@ Super Control Panel, and the Super Control Panel and the distance setting work a
 
 L6z, flashed 2026-12-22: P-MF works with the Panasonic 14-42mm and 20mm and the Olympus 12mm and 45mm.
 
-**Reported by a user (1.1.2-alpha.2):** the drive by motor position on a Panasonic 12-32mm works, without the slow camera. Not confirmed on one: the correction (L6z).
+**Reported by a user (1.1.2-alpha.2):** the drive by motor position on a Panasonic 12-32mm works, without the slow camera. **On 1.2.0-alpha.1 (2026-12-23):** with the correction (L6z) it reaches the set distance at every focal length.
 
 **Not confirmed on the camera:** the lens safeguards with a lens that collapses by hand.
 

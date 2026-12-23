@@ -11,6 +11,22 @@ What changed in each version, newest first. Every version was flashed and tested
 **Numbering:** the second number goes up for new features (1.1 → 1.2); a third number is for fixes and small additions (1.1.1). The build name in brackets is the one used in the
 [technical docs](docs/TECHNICAL.md#4-flash-ladder).
 
+## 1.2.0-alpha.2 (2026-12-23, build L7b)
+
+A second test version of 1.2. It includes everything in 1.2.0-alpha.1.
+
+**New: look info panel.** On the Color Creator wheel, **INFO** shows or hides the selected look's settings:
+- Colour looks: saturation (the average, and a bar for each of 12 colours), grain, glow, white balance shift, highlights, midtones, shadows, and the highlight and shadow tints.
+- B&W stocks: colour filter, grain, highlights, midtones, shadows and the two tints.
+- It follows the dial. Yellow values are the ones the look changes. It is for viewing only, and everything shown comes from `LOOKS.BIN` or the built-in B&W stocks.
+- It starts hidden each time the camera is turned on. A slot without a look has no panel.
+
+**Changed**
+- INFO on the wheel used to close it, as OK does. OK still closes it. Without a look in the slot, INFO does nothing.
+- The Custom Features tab's icon: even edges, a straight lightning bolt and a clearer cut corner.
+
+**Tested** on a real E-M5 Mark II: the panel with colour looks and B&W stocks, while turning the dial. Every look's values were checked against `LOOKS.BIN` in an emulator.
+
 ## 1.2.0-alpha.1 (2026-12-22, build L7a)
 
 A test version of 1.2. It includes everything in 1.1.2.

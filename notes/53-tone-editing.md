@@ -82,4 +82,4 @@ So the tone changes reach photos as well as live view. Hand-held, framing differ
 **User, 2026-12-23:** no flicker of stock's pictures; after a power cycle the looks have their own settings again.
 LEFT puts live view back with the value (user).
 Changes stay with their look, the next slot has its own values (user).
-Not reported yet: P-MF and Custom Features; a short movie was recorded (PC230177).
+P-MF and Custom Features work (user): every check passed. A short movie was recorded (PC230177).

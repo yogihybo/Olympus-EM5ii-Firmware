@@ -26,6 +26,12 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
 
 ## What's new
 
+**Version 1.2.0-alpha.2 (23 December 2026), a test version**
+- **See a look's settings:** press **INFO** on the Color Creator wheel for a panel with the selected look's colours, grain, tones and tints
+  ([how to use it](#looks)). It follows the dial, so you can compare looks.
+- The Custom Features tab's icon is drawn more cleanly.
+- Includes everything in 1.2.0-alpha.1.
+
 **Version 1.2.0-alpha.1 (22 December 2026), a test version**
 - **Custom Features:** a new tab at the end of the menu, with this firmware's own settings ([how to use it](#custom-features)).
   Turn the distance bar off, let any lens with Focus BKT do focus stacking, and record movies past 29 minutes. It also shows how many looks are loaded and which version you have.
@@ -76,6 +82,17 @@ All versions are in the [changelog](CHANGELOG.md).
          alt="E-M5 Mark II Color Creator wheel in live view with the selected look named 01: Velvia at the bottom-left">
     <br>
     <sub>Looks are chosen on the Color Creator wheel, over a live preview — here 01: Velvia.</sub>
+  </p>
+- **What's in a look (1.2.0-alpha.2, test version):** **INFO** on the wheel shows the selected look's settings beside it: saturation overall and for
+  12 colours, grain, glow, white balance shift, highlights, midtones, shadows and tints. The B&W stocks show their colour filter too.
+
+  <p align="center">
+    <img src="docs/img/look_info_panel.webp" width="400"
+         alt="Color Creator wheel with a see-through panel on its left: 01: Velvia, Saturation +3.6 with twelve small colour bars, Grain Off, Glow Off, WB shift 0, Highlights +1, Midtones 0, Shadows -4, Highlight tint Off, Shadow tint Magenta +1">
+    <img src="docs/img/look_info_panel_bw.webp" width="400"
+         alt="The same panel for a black and white stock: BW 03: HP5 Plus, Filter None, Grain Film, Highlights -2, Midtones 0, Shadows +1, Highlight tint Off, Shadow tint Off">
+    <br>
+    <sub>The look info panel on the camera: a colour look and a B&W stock. Yellow values are the ones the look changes.</sub>
   </p>
 - **Color Creator slots 1–29 are film looks:** Velvia, Astia, Classic Chrome, Classic Neg, Portra 400,
   CineStill 800, Polaroid and more (the 29 colour looks in Caduceus Standard 1.3). Slot 0 stays stock Color Creator.
@@ -158,7 +175,7 @@ All versions are in the [changelog](CHANGELOG.md).
     <br>
     <sub>In the Picture Mode bar, the ▲ above Color Creator: press UP to open the wheel.</sub>
   </p>
-- **Custom Features (1.2.0-alpha.1, test version):** a sixth menu tab, after Setup, with this firmware's settings: the distance bar,
+- **Custom Features (1.2 test versions):** a sixth menu tab, after Setup, with this firmware's settings: the distance bar,
   focus stacking with any lens, and movies past 29 minutes, each Off or On. It also shows the looks loaded and the firmware version
   ([how to use it](#custom-features)).
 
@@ -258,7 +275,9 @@ There are two ways, depending on whether you want stock for a moment or for good
 3. Turn the dial to pick a slot: **1–29** are your looks, **0** is stock Color Creator.
 4. For black and white, turn **Vivid** all the way down (**−4**): slots **1–10** are the B&W stocks. One click up
    returns to the colour looks.
-5. Set **white balance** as usual (Super Control Panel or the WB button), including A-B / G-M fine-tune. On
+5. *Test version 1.2.0-alpha.2:* press **INFO** on the wheel to show or hide the selected look's settings. The panel is for viewing only. It stays
+   on until you press INFO again or turn the camera off. A slot without a look has no panel.
+6. Set **white balance** as usual (Super Control Panel or the WB button), including A-B / G-M fine-tune. On
    stock firmware it is fixed to Auto in Color Creator; here it works as in every other mode.
 
 - No `LOOKS.BIN` on the card, or a damaged one: no looks, and photos come out as stock.
@@ -318,7 +337,7 @@ Tell us how yours does in [issue 4](https://github.com/yogihybo/Olympus-EM5ii-Fi
 
 ### Custom Features
 
-*In the test version 1.2.0-alpha.1.* Press **MENU** and go to the last tab, the SD card with a lightning bolt, after Setup.
+*In the 1.2 test versions (from 1.2.0-alpha.1).* Press **MENU** and go to the last tab, the SD card with a lightning bolt, after Setup.
 
 | Row | Default | What it does |
 |---|---|---|

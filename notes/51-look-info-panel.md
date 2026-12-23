@@ -85,9 +85,10 @@ dark scenes, speed on the dial, which lens was on. The tab icon's outline, bolt 
 Screenshots SHOT0110-0114 (build/shots/alpha2): values right, "Off" and "0" readable over bright parts. **One fault:** that build cut the look's name from the
 wheel's own label while the panel was open, and the name came back in four of the five shots: the camera rewrites that label on its own (om-emu does
 not show it; when it does so is not traced). **Decision (user): the name stays in both places.** Second build, update `5642d1a481b33adf...`: that code is out; all
-offline and om-emu checks pass, not flashed yet.
+offline and om-emu checks pass. Flashed by the user 2026-12-23 (midday); SHOT0116-0118 (build/shots/alpha2b,
+Panasonic 20/1.7): the name in the panel and in the bottom bar, colour and B&W; SHOT0118 (HP5 Plus) is the clean B&W shot for the README.
 
 ## 5. Next
 
-Ladder step **L7b**, version **1.2.0-alpha.2** (the user's choice: the same line of menu and screen improvements as alpha 1), camera test passed. To do: the
-builder, `patch/L7b.json`, README, changelog, notes/23, docs/TECHNICAL.md, merge into `release-1.2`. An editor (rows by UP / DOWN, values by LEFT / RIGHT) is an idea, not decided.
+Ladder step **L7b**, version **1.2.0-alpha.2** (the user's choice: the same line of menu and screen improvements as alpha 1), camera test passed. The builder,
+`patch/L7b.json`, README, changelog, notes/23 and docs/TECHNICAL.md are on it. An editor (rows by UP / DOWN, values by LEFT / RIGHT) is an idea, not decided.

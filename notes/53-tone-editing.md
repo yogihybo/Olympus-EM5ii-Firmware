@@ -79,4 +79,5 @@ of 64 px tiles.
 | 185 | 1/80, 250 | 2 / 5 / 29 / 143 / 176 / 212 / 238 | 0 | (Shadows lowered) |
 
 So the tone changes reach photos as well as live view. Hand-held, framing differs a little: no exact curve can be read from these.
-Not reported yet: LEFT putting live view back, flicker on fast turns, another look unchanged, all gone after a power cycle, P-MF and Custom Features; a short movie was recorded (PC230177).
+**User, 2026-12-23:** no flicker of stock's pictures; after a power cycle the looks have their own settings again.
+Not reported yet: LEFT putting live view back, another look unchanged, P-MF and Custom Features; a short movie was recorded (PC230177).

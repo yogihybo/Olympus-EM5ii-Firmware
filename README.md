@@ -27,9 +27,9 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
 ## What's new
 
 > [!NOTE]
-> **Testing: [1.2.0-alpha.1](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases/tag/v1.2.0-alpha.1)** adds a **Custom Features** menu tab:
-> a switch for the distance bar, focus stacking with any lens that offers Focus BKT, and movies past 29 minutes. It's a test version; if you'd rather not
-> test, stay on 1.1.2 below. Reports are welcome in [Issues](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues).
+> **Testing: [1.2.0-alpha.2](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases/tag/v1.2.0-alpha.2)** shows a look's settings when you press **INFO** on the
+> Color Creator wheel, and adds a **Custom Features** menu tab: a switch for the distance bar, focus stacking with any lens that offers Focus BKT, and movies past
+> 29 minutes. It's a test version; if you'd rather not test, stay on 1.1.2 below. Reports are welcome in [Issues](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues).
 
 **Version 1.1.2 (22 December 2026)**: Preset MF fixes, mainly for the Panasonic 12-32mm
 - **Panasonic 12-32mm works in P-MF.** In 1.1.1 the lens didn't move, the camera could become slow, and AF-ON could stop working. P-MF now moves it

@@ -2,7 +2,7 @@
 // Then INFO, opening and closing over and over, and stock behaviour where the panel does not belong.
 import fs from 'node:fs';
 const [T,B,F]=process.argv.slice(2), H={'X-Token':T,'Content-Type':'application/json'};
-const S=JSON.parse(fs.readFileSync(new URL('../../build/ext/symbols.json',import.meta.url))).block;
+const {block:S,block2:S2}=JSON.parse(fs.readFileSync(new URL('../../build/ext/symbols.json',import.meta.url)));
 const post=async(p,q)=>(await fetch(B+p,{method:'POST',headers:H,body:JSON.stringify(q),signal:AbortSignal.timeout(60000)})).json();
 const dbg=async q=>{const r=await post('/api/debug?sync=1',q); if(r.ok===false) throw Error(JSON.stringify([q,r]).slice(0,300)); return r;};
 const hx=a=>'0x'+(a>>>0).toString(16), N=a=>hx(a-0x10021020), sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -12,8 +12,8 @@ const get=async id=>+(await dbg({op:'call',fn:N(0x602d6bc4),frame:[0,4],regs:{d0
 const set=async(id,v)=>{await dbg({op:'call',fn:N(0x602a6050),frame:[0xc0,12],regs:{d0:id,d1:v}});};
 const key=async(id,ms=250)=>{for(const action of ['down','up']) await post('/api/input?sync=1',{type:'key',id,action}); await sleep(ms);};
 let bad=0; const chk=(n,g,w)=>{const ok=JSON.stringify(g)===JSON.stringify(w);bad+=!ok;console.log(`[${ok?'PASS':'FAIL'}] ${n}${ok?'':'  '+JSON.stringify(g)+' want '+JSON.stringify(w)}`);};
-const BLK=async()=>u32(0xa1c18af4), BIG=async()=>u32(await BLK()+S.big_ptr);
-const li=async s=>(await rd(await BLK()+S[s],4)).readInt32LE(0);
+const BLK=async()=>u32(0xa1c18af4), BIG=async()=>u32(await BLK()+S.big_ptr), B2=async()=>await u32(await BIG()+S.B_SS_ENT+4)-S2.wheel_enter; // the second block, by the enter hook it gave
+const li=async s=>(await rd(await B2()+S2[s],4)).readInt32LE(0);
 const open=async()=>{for(let k=0;k<4&&(await st()).gui!=='0x0202';k++) await key('exp',1200);};
 
 // what the panel should say, from the file alone
@@ -32,7 +32,7 @@ const colour=n=>{const r=f.subarray(64*n,64*n+64), s=sat(r), sum=s.reduce((a,b)=
 const src=fs.readFileSync(new URL('../cc_stub.s',import.meta.url),'utf8').split('bw_table:')[1], bw=[...src.matchAll(/\.byte\s+([^\n]+)\n\s*\.ascii\s+"([^"]+)"/g)].slice(0,10);
 const mono=n=>{const v=bw[n-1][1].split(',').map(Number), F={24:'Green',38:'None',58:'Yellow',96:'Red'};
   return {text:[`BW ${p2(n)}: ${bw[n-1][2].trimEnd()}`,F[v[0]],['Off','Fine','Film'][v[3]],...v.slice(4,7).map(sg),tint(v[8]),tint(v[7])]};};
-const w=async i=>u32(await BIG()+S.B_LI_W+4*i);
+const w=async i=>u32(await B2()+S2.li_w+4*i);
 const text=async i=>{const p=await u32(await w(i)+0x9c), b=await rd(p,80);let t='';for(let k=0;k<40;k++){const c=b.readUInt16LE(2*k);if(!c)break;t+=String.fromCharCode(c);}return t;};
 const shown=async i=>!!(await u32(await w(i)+16)&1); // GControl flags, bit 0
 const rect=async i=>{const b=await rd(await w(i)+8,8);return [0,2,4,6].map(o=>b.readInt16LE(o));};

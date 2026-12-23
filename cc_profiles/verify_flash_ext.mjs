@@ -114,8 +114,8 @@ function simRet(mask, frame) {
   C.R[C.SP] = (sp + frame) | 0;
 }
 
-function runCall(entryPc, { img, argD0 = 0, stopPc = 0, oom = false, bmlErr = 0, live = new Set(), heapState = { n: 0 } } = {}) {
-  C.resetCpu(5000000);
+function runCall(entryPc, { img, argD0 = 0, stopPc = 0, oom = false, bmlErr = 0, bmlErrAt = 0, slots = HEAP_SLOTS, live = new Set(), heapState = { n: 0 } } = {}) {
+  C.resetCpu(20000000);
   C.R[C.PC] = entryPc | 0;
   C.R[C.SP] = SP0 | 0;
   C.R[C.PSW] = 0x800;
@@ -128,7 +128,7 @@ function runCall(entryPc, { img, argD0 = 0, stopPc = 0, oom = false, bmlErr = 0,
   const calls = [];
   let fault = null, steps = 0, uncachedExec = 0, bmlCheck = null, readPath = false;
 
-  while (steps < 5000000) {
+  while (steps < 20000000) {
     const pc = C.R[C.PC] >>> 0;
     if (pc === RET_SENTINEL || pc === stopPc) break;
     if (pc >= 0xa0000000 && pc < 0xc0000000) uncachedExec++;
@@ -142,8 +142,8 @@ function runCall(entryPc, { img, argD0 = 0, stopPc = 0, oom = false, bmlErr = 0,
       if (name === 'PHYALLOC') {
         const sz = C.R[D0] >>> 0;
         calls.push(`PHYALLOC(${sz})`);
-        if (oom || sz > 16384 || heapState.n >= HEAP_SLOTS.length) C.R[A0] = 0;
-        else { const b = HEAP_SLOTS[heapState.n++]; live.add(b); C.R[A0] = b | 0; }
+        if (oom || sz > 16384 || heapState.n >= slots.length) C.R[A0] = 0;
+        else { const b = slots[heapState.n++]; live.add(b); C.R[A0] = b | 0; }
         simRet(mask, frame);
       } else if (name === 'PHYFREE') {
         const b = C.R[A0] >>> 0;
@@ -159,8 +159,8 @@ function runCall(entryPc, { img, argD0 = 0, stopPc = 0, oom = false, bmlErr = 0,
         const modeOk = mode === 1 && readPath;
         bmlCheck = { dstAligned, flashAligned, szOk, modeOk, ok: dstAligned && flashAligned && szOk && modeOk };
         if (!bmlCheck.ok) { fault = `BML_READ constraint violation: ${JSON.stringify(bmlCheck)}`; break; }
-        if (bmlErr) {
-          C.R[D0] = bmlErr | 0;
+        if (bmlErr || flash === bmlErrAt) {
+          C.R[D0] = (bmlErr || 0x3105) | 0;
         } else {
           const off = flash - FLASH_BASE;
           for (let i = 0; i < sz; i++) M.st8((dst + i) >>> 0, img[off + i] ?? 0); // the 32-byte header and trailer are not in img
@@ -295,7 +295,9 @@ const REAL = path.join(ROOT, 'build/ext');
 if (fs.existsSync(path.join(REAL, 'image.bin'))) {
   const sy = JSON.parse(fs.readFileSync(path.join(REAL, 'symbols.json'), 'utf8')), real = fs.readFileSync(path.join(REAL, 'image.bin'));
   const { t_hls, t_gui, HLS_NEXT, EVENT_FILTER } = sy.image, GUI = 0x615e9970, GST = 0x615e9000, HALF = 0x02000100;
-  const go = (img, o) => runCall(t_hls, { img, argD0: HALF, stopPc: HLS_NEXT, ...o });
+  // the heap as the camera has it: slots 16448 B apart. Ours: the first block, the tables' block, then the pair for the second block
+  const SL = [...Array(14).keys()].map(i => 0xa1b00540 + 16448 * i), SLOTS = SL.slice(0, 4), S2 = sy.block2, B2F = 0x41420000, B2OFF = B2F - FLASH_BASE;
+  const go = (img, o) => runCall(t_hls, { img, argD0: HALF, stopPc: HLS_NEXT, slots: SLOTS, ...o });
   // the menu task's event hook, up to its call of the stock filter, with the GUI in state v
   const gui = (img, v) => { M.st32(GUI, GST); M.st8(GST, v >> 8); M.st8(GST + 1, v & 255); return runCall(t_gui, { img, argD0: 0x1234, stopPc: EVENT_FILTER }); };
   setupMem(real); M.st32(GUI, 0xdeadbeef); // start-up: the GUI's pointer is not cleared, and must not be followed
@@ -307,24 +309,24 @@ if (fs.existsSync(path.join(REAL, 'image.bin'))) {
   }
   setupMem(real); const g = gui(real, 0x0108);
   check('feature block: live view marked by the menu task', !g.fault && g.d0 === 0x1234 && M.ld32(BSS_EXT_BASE) === 2, g.fault || '');
-  const live = new Set(), heapState = { n: 0 }, r = go(real, { live, heapState }), B = (HEAP_SLOTS[0] - 0x40000000) >>> 0;
-  check('feature block: next event: read from the flash tail, checked, set up, published', !r.fault && r.regsOk && r.d0 === HALF && M.ld32(BSS_EXT_BASE) === B && live.size === 2 && r.uncachedExec === 0, r.fault || `state 0x${M.ld32(BSS_EXT_BASE).toString(16)}`);
-  check('feature block: one flash call, a read', r.calls.filter(c => c.startsWith('BML_READ')).length === 1 && r.bmlCheck?.ok === true);
+  const live = new Set(), heapState = { n: 0 }, r = go(real, { live, heapState }), B = (SL[0] - 0x40000000) >>> 0;
+  check('feature block: next event: read from the flash tail, checked, set up, published', !r.fault && r.regsOk && r.d0 === HALF && M.ld32(BSS_EXT_BASE) === B && live.size === 4 && r.uncachedExec === 0, r.fault || `state 0x${M.ld32(BSS_EXT_BASE).toString(16)}`);
+  check('feature block: three flash calls (one for it, two for the second block), all reads', r.calls.filter(c => c.startsWith('BML_READ')).length === 3 && r.bmlCheck?.ok === true);
   const w = B + sy.block.w_mach;
   check('feature block: its tables are built', M.ld32(w) === real.readUInt32LE(0x60f39ab4 - BASE) && M.ld32(w + 4) === B + sy.block.w_ss && M.ld32(w + 12) === B + sy.block.w_p4);
   const r2 = go(real, { live, heapState });
   const S = sy.block, B2 = M.ld32(B + S.big_ptr), at = a => a - BASE, same = (a, from, n, skip = []) => { for (let i = 0; i < n; i++) if (!skip.includes(i) && M.ld8(a + i) !== real[at(from) + i]) return false; return true; };
   const ours = [572, 624].flatMap(r => [4, 8, 12, 36, 40].flatMap(o => [0, 1, 2, 3].map(k => r + o + k)));   // records 11 and 12: the AF mode
-  check('feature block: the second heap block holds the bar and the menu index', B2 === (HEAP_SLOTS[1] - 0x40000000) >>> 0 && same(B2, 0x60f63f48, 2704, ours) && M.ld32(B2 + 576) === B2 + S.B_TA && M.ld32(B2 + 584) === 6 && M.ld32(B2 + 628) === B2 + S.B_TA && M.ld32(B2 + 636) === 6
+  check('feature block: the second heap block holds the bar and the menu index', B2 === (SL[1] - 0x40000000) >>> 0 && same(B2, 0x60f63f48, 2704, ours) && M.ld32(B2 + 576) === B2 + S.B_TA && M.ld32(B2 + 584) === 6 && M.ld32(B2 + 628) === B2 + S.B_TA && M.ld32(B2 + 636) === 6
     && same(B2 + 2704, 0x60f807c4, 1440, [206]) && M.ld8(B2 + 2704 + 206) === 118 && M.ld32(B + sy.block.w_p4 + 8) === B2 + 2704);
   // the tables that moved to the second block: stock bytes, our additions, and every pointer to them
   const own = (a, sym, n) => { for (let i = 0; i < n; i++) if (M.ld8(a + i) !== M.ld8(B + S[sym] + i)) return false; return true; };
-  const p = a => M.ld32(a) - B2, T = S.B_AFM_TBL, L4 = o => [0, 1, 2, 3].map(k => o + k), afm = [12, 16, 28, 32, 84, 88, 100, 104];
+  const E2 = (SL[2] - 0x40000000) >>> 0, p = a => M.ld32(a) - B2, T = S.B_AFM_TBL, L4 = o => [0, 1, 2, 3].map(k => o + k), afm = [12, 16, 28, 32, 84, 88, 100, 104];
   let col = true; // [code][child]: four stock columns (the wheel's handler 5 -> wheel_key, 24) and ours, then our three codes
   for (let i = 0; i < 35; i++) for (let c = 0; c < 5; c++) col &&= M.ld8(B2 + S.B_SS_IDX + 5 * i + c) === (c === 1 && real[at(0x60f87118) + 4 * i + 1] === 5 ? 24 : c < 4 ? real[at(0x60f87118) + 4 * i + c] : M.ld8(B + S.ss_col5 + i));
   for (let i = 0; i < 15; i++) col &&= M.ld8(B2 + S.B_SS_IDX + 175 + i) === (i % 5 < 4 ? 1 : 20);
-  check('feature block: moved tables: the GUI state 0x02xx', p(B + S.w_ss + 8) === S.B_SS_IDX && p(B + S.w_ss + 12) === S.B_SS_HND && p(B + S.w_ss + 16) === S.B_SS_CODES && M.ld32(B + S.w_ss + 20) === B + S.ss_enter && M.ld32(B + S.w_ss + 24) === B + S.ss_exit
-    && same(B2 + S.B_SS_HND, 0x60f870c8, 80) && own(B2 + S.B_SS_HND + 80, 'ss_hnd_ours', 20) && M.ld32(B2 + S.B_SS_HND + 96) === B + S.wheel_key && M.ld32(B + S.ss_enter + 4) === B + S.wheel_enter && same(B2 + S.B_SS_CODES, 0x60f86fb0, 280) && own(B2 + S.B_SS_CODES + 280, 'ss_codes_ours', 24) && col);
+  check('feature block: moved tables: the GUI state 0x02xx', p(B + S.w_ss + 8) === S.B_SS_IDX && p(B + S.w_ss + 12) === S.B_SS_HND && p(B + S.w_ss + 16) === S.B_SS_CODES && p(B + S.w_ss + 20) === S.B_SS_ENT && M.ld32(B + S.w_ss + 24) === B + S.ss_exit
+    && same(B2 + S.B_SS_HND, 0x60f870c8, 80) && own(B2 + S.B_SS_HND + 80, 'ss_hnd_ours', 16) && M.ld32(B2 + S.B_SS_HND + 96) === E2 + S2.wheel_key && M.ld32(B2 + S.B_SS_ENT + 4) === E2 + S2.wheel_enter && M.ld32(B2 + S.B_SS_ENT) === 0x60ccd78b && M.ld8(B + S.w_ss + 4) === 25 && same(B2 + S.B_SS_CODES, 0x60f86fb0, 280) && own(B2 + S.B_SS_CODES + 280, 'ss_codes_ours', 24) && col);
   check('feature block: moved tables: the setting bar\'s handlers', p(B + S.w_p4 + 12) === S.B_P4_HND && same(B2 + S.B_P4_HND, 0x60f805ec, 472) && M.ld32(B2 + S.B_P4_HND + 472) === B + S.premf_info);
   check('feature block: moved tables: the AF group', p(B + S.w_afdesc + 4) === S.B_AFREC && p(B + S.w_afdesc2 + 4) === S.B_AFREC && same(B2 + S.B_AFREC, 0x6039fa20, 320) && [...Array(16).keys()].every(i => M.ld32(B2 + S.B_AFREC + 320 + 4 * i) === (i === 3 ? 1 : 0)));
   check('feature block: moved tables: the bar\'s AF lists', [572, 624].every(r => p(B2 + r + 4) === S.B_TA && p(B2 + r + 8) === S.B_TB && p(B2 + r + 36) === S.B_TS && M.ld32(B2 + r + 40) === 6)
@@ -337,12 +339,34 @@ if (fs.existsSync(path.join(REAL, 'image.bin'))) {
   check('feature block: moved tables: the AF icon lists and our panel', same(B2 + S.B_SCPL, 0x60ec0b7c, 80) && own(B2 + S.B_SCPL + 80, 'ent_scp', 16) && same(B2 + S.B_LVL, 0x60f02608, 80) && own(B2 + S.B_LVL + 80, 'ent_lv', 16)
     && same(B2 + S.B_PDESC, 0x60df33c0, 44, [0, 1]) && M.ld8(B2 + S.B_PDESC) === 0xf0 && M.ld8(B2 + S.B_PDESC + 1) === 0x60);
   check('feature block: the tables share no 64 B with the uncached tab icon', S.B_TABS % 64 === 0 && S.B_TABS >= S.B_ICON + 64 + 2 * S.ICON_BITS && S.BIG_SIZE <= 16384);
+  { // the second block: its bytes, its relocations, its cleared .work
+    const raw = real.subarray(B2OFF, B2OFF + 32768), used = raw.readUInt32LE(4), ro = raw.readUInt16LE(8), n = raw.readUInt16LE(10), moved = new Map();
+    for (let i = 0; i < n; i++) { const e = raw.readUInt16LE(ro + 2 * i); moved.set(e & 0x7fff, e >> 15); }
+    let same2 = true, i = 0; while (i < used) { const w = (raw[i] | raw[i + 1] << 8 | raw[i + 2] << 16 | raw[i + 3] << 24) >>> 0;
+      if (moved.has(i)) { same2 &&= [0, 1, 2, 3].reduce((v, k) => v + M.ld8(E2 + i + k) * 2 ** (8 * k), 0) === ((moved.get(i) ? w - E2 : w + E2) >>> 0); i += 4; } else same2 &&= M.ld8(E2 + i) === raw[i++]; }
+    let clear = true; for (let a = S2.work2; a < S2.work2_end; a++) clear &&= M.ld8(E2 + a) === 0;
+    check('second block: two neighbouring slots, every byte and relocation right, its .work cleared', same2 && clear && n === moved.size && live.has(SL[2]) && live.has(SL[3]), `${used} B, ${n} relocations`);
+  }
   check('feature block: loads once', !r2.fault && r2.regsOk && r2.calls.length === 0);
   const bad = Buffer.from(real); bad[EXT_PAYLOAD_OFF + 5000] ^= 4;
   setupMem(bad); gui(bad, 0x0108); const l3 = new Set(), r3 = go(bad, { live: l3 });
   check('feature block: one wrong bit in flash: refused, heap given back', !r3.fault && r3.regsOk && r3.d0 === HALF && M.ld32(BSS_EXT_BASE) === EXT_TRIED && l3.size === 0, r3.fault || '');
-  setupMem(real); gui(real, 0x0108); const l4 = new Set(), r4 = go(real, { live: l4, heapState: { n: HEAP_SLOTS.length - 1 } });
+  setupMem(real); gui(real, 0x0108); const l4 = new Set(), r4 = go(real, { live: l4, heapState: { n: SLOTS.length - 1 } });
   check('feature block: no heap for the second block: declined, the camera stays stock', !r4.fault && r4.regsOk && r4.d0 === HALF && M.ld32(BSS_EXT_BASE) === EXT_TRIED && l4.size === 1, r4.fault || '');
+  // The second block refused or not found: the first loads as ever, state 0x0202 stays stock, nothing is kept
+  const second = (img, o) => { setupMem(img); gui(img, 0x0108); const l = new Set(), x = go(img, { live: l, ...o }), b = M.ld32(BSS_EXT_BASE), T2 = M.ld32(b + S.big_ptr);
+    let ours = 0; for (let i = 0; i < 35; i++) ours += M.ld8(T2 + S.B_SS_IDX + 5 * i + 1) === 24;
+    return { x, l, b, first: !x.fault && x.regsOk && x.d0 === HALF && b > 1, stock: ours === 0 && M.ld32(T2 + S.B_SS_ENT + 4) === 0x60ccd05a && M.ld8(b + S.w_ss + 4) === 24, at: M.ld32(T2 + S.B_SS_ENT + 4) - S2.wheel_enter }; };
+  const refused = (name, img, o) => { const q = second(img, o); check(`second block: ${name}: refused, both slots back, the first block and a stock wheel`, q.first && q.stock && q.l.size === 2, q.x.fault || `kept ${q.l.size}`); };
+  const flip = at => { const b = Buffer.from(real); b[B2OFF + at] ^= 1; return b; }, u2 = real.readUInt32LE(B2OFF + 4);
+  refused('not in flash (blank)', (() => { const b = Buffer.from(real); b.fill(255, B2OFF, B2OFF + 32768); return b; })());
+  refused('one wrong bit in the code', flip(1000)); refused('one wrong bit in the last byte', flip(u2 - 1)); refused('one wrong bit in the entry table', flip(20));
+  refused('a size past 32 KiB', (() => { const b = Buffer.from(real); b.writeUInt32LE(32769, B2OFF + 4); return b; })());
+  refused('the first read fails', real, { bmlErrAt: B2F }); refused('the second read fails', real, { bmlErrAt: B2F + 16384 });
+  const heap = (name, order, low) => { const q = second(real, { slots: [SL[0], SL[1], ...order.map(i => SL[i])] });
+    check(`second block: ${name}`, q.first && (low === null ? q.stock && q.l.size === 2 : q.l.size === 4 && q.l.has(SL[low]) && q.l.has(SL[low + 1]) && q.at === (SL[low] - 0x40000000) >>> 0), q.x.fault || `kept ${q.l.size}`); };
+  heap('neighbours only at the third try: the odd one given back', [2, 5, 6], 5); heap('the upper one first', [6, 5], 5); heap('neighbours, not one after the other', [4, 9, 7, 5], 4);
+  heap('six slots and no neighbours: all given back', [2, 4, 6, 8, 10, 12], null); heap('one slot left: given back', [2], null); heap('no slot left', [], null);
 }
 
 const passed = results.filter(Boolean).length;

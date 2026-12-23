@@ -146,3 +146,29 @@ it by itself once live view is up (notes/31). This was the last unproven step of
 - **Not known:** the camera's own use. All four bitmaps are in one 512 B sector, `0xa1c15c00`. The cached pools need the care of notes/18 (stale lines); ours is proven.
   om-emu cannot record a movie: the REC button stops it on stock firmware too (`GDB m434e455f,1: E14`).
 - **Flash:** 32 KB does not fit between our block and Olympus's data at `0x4141d800`; `0x41420000` on is one blank run of about 3.4 MB.
+
+## The second block (2026-12-23, branch `ext-block2`; om-emu only, not flashed)
+
+One run of up to 32 KiB, for everything new. `ext/block2.s` (header `E11Y`, init, two entries) and `ext/lookinfo.s` (the look info panel, moved here
+unchanged but for where its data is); `ext/block2_load.s`, in the first block, loads it at the end of `ext_init`.
+
+- **Where:** flash `0x41420000`; two neighbouring slots in RAM. Up to 8 slots are asked for until two are neighbours; the others go back at once.
+- **Checks, as the first loader's:** two 16 KiB reads (the size proven on the camera), magic, size, CRC-32, relocation offsets, the cached alias against the uncached.
+- **If anything is wrong:** both slots back, state `0x0202` stays stock (no panel, INFO closes the wheel), and Preset MF, the bar and Custom Features load as ever.
+- **Independence:** it refers to nothing in the first block. The first takes the entry addresses from the header (+20 enter hook, +24 key handler) and puts them in its
+  copies of the state tables, only after the block has loaded.
+- **The image:** nothing outside the two blocks changes against L7b, so neither the loader nor any hook in the boot-loaded part does.
+
+| | Alpha 2 (L7b) | Now |
+|---|---|---|
+| first block | 120 B left | 2,312 B left |
+| second block | - | 2,760 B stored, 4,248 B at run time, **25,704 B left** |
+| heap slots of ours | 3 | 5 |
+
+**Tests:** `verify_flash_ext.mjs` 57/57 (13 new: blank, a wrong bit in the code, the last byte and the entry table, a size too large, each read failing, neighbours late, in either order
+and never, one slot or none left); `preflash.py` ALL PASS (Olympus's data between the blocks untouched; the updater rejects a wrong bit there too); in om-emu
+`lookinfocheck`, `levertest`, `taketest`, `followtest` ALL PASS, and with the second block wiped `levertest` passes and the wheel is stock.
+
+**Before a flash:** the camera's own use of the slots. A plan for later (the user, 2026-12-23: code in blocks rather than in caves and reclaimed debug text): new
+features here; then the screenshot code, the UP shortcut and arrow, the playback names; the look engine last, if at all. The loader, the hooks' stubs
+and whatever runs at start-up must stay in the image.

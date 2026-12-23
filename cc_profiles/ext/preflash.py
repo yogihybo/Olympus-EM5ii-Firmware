@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""preflash.py — L7b's update file and its checks (notes/23 rules, notes/31). Run make_ext.py first. Never flashes.
+"""preflash.py — L8a's update file and its checks (notes/23 rules, notes/31). Run make_ext.py first. Never flashes.
 
-Writes build/L7b/SD card/DCOLYMP/E1184100.BIN, "build/L7b/back to L7a/DCOLYMP/..." and "build/L7b/restore stock/...".
+Writes build/L8a/SD card/DCOLYMP/E1184100.BIN, "build/L8a/back to L7a/DCOLYMP/..." and "build/L8a/restore stock/...".
 With a folder of RAM-tested slices as argument, also lists what differs from them."""
 import hashlib
 import json
@@ -49,18 +49,20 @@ def main():
     chk(f"{PREV} rebuilds as flashed", sha(prev) == prev_r["patched_main_sha256"])
     tail = X.EXT_FLASH - X.FLASH_BASE
     d = [i - tail for i in range(len(img)) if img[i] != prev[i]]
-    d = [i for i in (j + tail for j in d) if not tail <= i < tail + X.EXT_SIZE]
-    chk(f"against {PREV}, nothing outside the feature block differs", not d, str([hex(base + i) for i in d[:8]]))
+    t2 = X.EXT2_FLASH - X.FLASH_BASE
+    d = [i for i in (j + tail for j in d) if not (tail <= i < tail + X.EXT_SIZE or t2 <= i < t2 + X.EXT2_SIZE)]
+    chk(f"against {PREV}, nothing outside the two feature blocks differs", not d, str([hex(base + i) for i in d[:8]]))
 
     # every changed byte is one we mean to change
     t = X.EXT_FLASH - X.FLASH_BASE
     spans = [(off(a), off(a) + n) for a, n in [(getattr(X.hud, f"CAVE{i}_STR"), getattr(X.hud, f"CAVE{i}_LEN")) for i in range(1, 8)]]
     spans += [(off(a), off(a) + X.S1_LEN) for a in (X.S1A, X.S1B)] + [(off(a), off(a) + 7) for a, _, _ in X.SITES]
     spans += [(off(a), off(a) + (len(bytes.fromhex(w)) if isinstance(w, str) else len(w))) for a, w, _ in X.MENU_EDITS]
-    spans += [(off(X.PANEL_SLOT), off(X.PANEL_SLOT) + 4), (off(X.MEMBERS), off(X.MEMBERS) + 4), (off(X.MEMBERS2), off(X.MEMBERS2) + 4), (off(X.TOUCH), off(X.TOUCH) + 5), (off(0x60DF5210), off(0x60DF5210) + 8), (t, t + X.EXT_SIZE)]
+    spans += [(off(X.PANEL_SLOT), off(X.PANEL_SLOT) + 4), (off(X.MEMBERS), off(X.MEMBERS) + 4), (off(X.MEMBERS2), off(X.MEMBERS2) + 4), (off(X.TOUCH), off(X.TOUCH) + 5), (off(0x60DF5210), off(0x60DF5210) + 8), (t, t + X.EXT_SIZE), (t2, t2 + X.EXT2_SIZE)]
     diff = [i for i in range(len(img)) if img[i] != old[i]]
     stray = [hex(base + i) for i in diff if not any(a <= i < b for a, b in spans)]
-    chk("only the caves, the hook sites, four table slots, the menu edits and the flash tail differ from L6n", not stray, f"{len(diff)} bytes {stray[:5]}")
+    chk("only the caves, the hook sites, four table slots, the menu edits and the two blocks in the flash tail differ from L6n", not stray, f"{len(diff)} bytes {stray[:5]}")
+    chk("Olympus's own data between the two blocks is untouched", img[t + X.EXT_SIZE:t2] == stock[t + X.EXT_SIZE:t2] and any(b != 255 for b in stock[t + X.EXT_SIZE:t2]))
     chk("the bar's five other caves are stock again", all(img[off(getattr(X.hud, f"CAVE{i}_STR")):][:getattr(X.hud, f"CAVE{i}_LEN")] ==
         stock[off(getattr(X.hud, f"CAVE{i}_STR")):][:getattr(X.hud, f"CAVE{i}_LEN")] for i in (2, 4, 5, 6, 7)))
     chk("the section gaps are blank (no RAM-test code)", all(b == 255 for b in img[off(0x603F8800):off(0x60411000)]))
@@ -91,6 +93,9 @@ def main():
     flip = bytearray(cont)
     flip[64 + t + 5000] ^= 1
     chk("the updater rejects one wrong bit in the block", F.updater(bytes(flip))["ret"] == "0x3211")
+    flip = bytearray(cont)
+    flip[64 + t2 + 1000] ^= 1
+    chk("and one in the second block", F.updater(bytes(flip))["ret"] == "0x3211")
     if bad == 0:
         for name, b in (("SD card", cont), (f"back to {PREV}", back), ("restore stock", restore)):
             p = OUT / name / "DCOLYMP"

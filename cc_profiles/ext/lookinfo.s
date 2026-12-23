@@ -487,9 +487,9 @@ li_place:
 
 /* a0 = widget d0. Uses d0 */
 li_wp:	asl2	d0
-	mov	(big_ptr),a0
+	mov	li_w,a0
 	add	d0,a0
-	mov	(B_LI_W,a0),a0
+	mov	(a0),a0
 	retf	[],0
 
 /* li_vis(d0 = widget, d1 = 0 / 1) */
@@ -505,8 +505,7 @@ li_text:
 	add	-4,sp
 	call	li_wp,[],0
 	mov	a0,d0
-	mov	(big_ptr),a0
-	add	B_LI_U16,a0
+	mov	li_u16,a0
 1:	movbu	(a1),d1
 	inc	a1
 	movhu	d1,(a0)
@@ -514,8 +513,7 @@ li_text:
 	cmp	0,d1
 	bne	1b
 	mov	d0,a0
-	mov	(big_ptr),a1
-	add	B_LI_U16,a1
+	mov	li_u16,a1
 	call	TEXT_SETTER,[d2,d3,a2,a3],24
 	ret	[],4
 
@@ -790,15 +788,14 @@ li_build:
 	clr	d0
 	mov	d0,(li_panel)
 	mov	d0,(li_mode)
-	mov	(big_ptr),a2
-	add	B_LI,a2				/* a2 = the descriptor */
+	mov	li_desc,a2			/* a2 = the descriptor */
 	clr	d3				/* d3 = the widget */
 	mov	li_items,a0
 1:	mov	a0,(4,sp)			/* the item: {x, y, w, h, text colour, align, fill, count - 1} */
 	clr	d0
 	mov	d0,(8,sp)			/* k of count */
 2:	mov	a2,a0
-	mov	desc_title,a1			/* a stock label and its rects (premf_screen.s); what differs is set below */
+	mov	lab_tmpl,a1			/* a stock label and its rects (block2.s); what differs is set below */
 	mov	DESC_W,d0
 3:	mov	(a1),d1
 	inc4	a1
@@ -852,9 +849,8 @@ li_build:
 	mov	d3,d0
 	asl2	d0
 	mov	d0,a1
-	mov	(big_ptr),d0
-	add	d0,a1
-	mov	a0,(B_LI_W,a1)
+	add	li_w,a1
+	mov	a0,(a1)
 	clr	d0
 	cmp	0,a0
 	beq	9f
@@ -955,3 +951,18 @@ bar_col:	/* yellow, orange, orange-red, red, magenta, violet, blue, blue-cyan, c
 s_show:		.asciz	"Look info @A028@"
 s_hide:		.asciz	"Hide info @A028@"
 	.balign	4
+
+	.section .work, "aw", @nobits
+	.balign	4
+li_on:		.space	4			/* shown; kept until the camera is turned off */
+li_have:	.space	4			/* the layout of the slot's look, 0 = none */
+li_panel:	.space	4			/* the panel our widgets are on */
+li_mode:	.space	4			/* the layout showing */
+li_rows:	.space	4
+li_slot:	.space	4
+li_sat:		.space	12			/* the bars as drawn */
+li_cur:		.space	12
+li_buf:		.space	32
+li_w:		.space	4 * NWID		/* its widgets */
+li_u16:		.space	64			/* its text on the way to a label */
+li_desc:	.space	DESC * NWID		/* the labels' descriptors: the camera may keep pointers to them */

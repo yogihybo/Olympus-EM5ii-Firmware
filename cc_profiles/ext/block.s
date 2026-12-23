@@ -26,10 +26,8 @@
 	.equ	B_TB,		B_TA + 72
 	.equ	B_TS,		B_TB + 72
 	.equ	B_AFM_LIST,	B_TS + 72
-	.equ	B_LI,		B_AFM_LIST + 72		/* the look info panel's label descriptors (lookinfo.s) */
-	.equ	B_LI_W,		B_LI + 38 * 104		/* its widgets, 152 */
-	.equ	B_LI_U16,	B_LI_W + 152		/* its text on the way to a label, 64 */
-	.equ	B_M_TABS,	B_LI_U16 + 64		/* 72 */
+	.equ	B_SS_ENT,	B_AFM_LIST + 72		/* 20 */
+	.equ	B_M_TABS,	B_SS_ENT + 20		/* 72 */
 	.equ	B_M_HELP,	B_M_TABS + 72		/* 72 */
 	.equ	B_M_ITEMS,	B_M_HELP + 72		/* 168 */
 	.equ	B_M_MASTER,	B_M_ITEMS + 168		/* 20 */
@@ -37,7 +35,7 @@
 	.equ	B_SCPL,		B_PDESC + 44		/* 96 */
 	.equ	B_LVL,		B_SCPL + 96		/* 96 */
 	.equ	BIG_SIZE,	B_LVL + 96
-	.global	B_LI, B_LI_W, B_LI_U16, B_PDESC, B_SCPL, B_LVL, big_ptr, s_off
+	.global	B_PDESC, B_SCPL, B_LVL, big_ptr, s_off
 	.equ	TABS_WORDS,	(BIG_SIZE - B_TABS) / 4
 	.equ	CF_FIRST,	2287			/* Custom Features' rows: 2287-2291 (notes/49) */
 	.equ	CF_PROP,	0x9192			/* their store: property 0x919 element 2, u16, "P" + bits */
@@ -163,7 +161,9 @@ ext_init:
 	BPUT	B_SS_HND, w_ss+12
 	BPUT	B_SS_CODES, w_ss+16
 	BCOPY	B_SS_HND, 0x60f870c8, 80
-	MORE	ss_hnd_ours, 20
+	MORE	ss_hnd_ours, 16
+	BPUT	B_SS_ENT, w_ss+20
+	BCOPY	B_SS_ENT, ss_enter, 20
 	BCOPY	B_SS_CODES, 0x60f86fb0, 280
 	MORE	ss_codes_ours, 24
 	mov	a3,a0
@@ -179,17 +179,6 @@ ext_init:
 	inc	a0
 	add	-1,d2
 	bne	2b
-	mov	a3,a0				/* child 2, the wheel: what stock handler 5 gets goes to wheel_key (lookinfo.s) */
-	add	B_SS_IDX + 1,a0
-	mov	35,d2
-4:	movbu	(a0),d0
-	cmp	5,d0
-	bne	5f
-	mov	24,d0
-	movbu	d0,(a0)
-5:	add	5,a0
-	add	-1,d2
-	bne	4b
 	mov	a3,a0
 	add	B_SS_IDX + 175,a0
 	mov	3,d2				/* our three codes: ignored (1) by the stock children, MENU (20) by ours */
@@ -308,7 +297,29 @@ ext_init:
 	mov	0x60f6faec,d0
 	mov	d0,(B_M_MASTER+16,a3)
 
-	clr	d0
+	/* the second block, if it loads: state 0x0202 (the Multifunction screens; child 2) gets its enter hook, and what stock
+	   handler 5 gets there goes to its wheel_key, handler 24. Without it that state is stock */
+	call	b2_load,[],0
+	cmp	0,a0
+	beq	9f
+	mov	(20,a0),d0
+	mov	d0,(B_SS_ENT + 4,a3)
+	mov	(24,a0),d0
+	mov	d0,(B_SS_HND + 96,a3)
+	mov	25,d0
+	movhu	d0,(w_ss+4)
+	mov	a3,a0
+	add	B_SS_IDX + 1,a0
+	mov	35,d2
+4:	movbu	(a0),d0
+	cmp	5,d0
+	bne	5f
+	mov	24,d0
+	movbu	d0,(a0)
+5:	add	5,a0
+	add	-1,d2
+	bne	4b
+9:	clr	d0
 	ret	[d2,d3,a2,a3],20
 
 /* ext_attach: on every GUI event, in the GUI task, before the event is handled: the three pointers the camera keeps in RAM to
@@ -796,15 +807,15 @@ s_notloaded:	.asciz	"Not loaded"
 	.balign	4
 ss_desc:
 	.byte	5, 0
-	.hword	38, 25, 38
-	.long	0, 0, 0, ss_enter, ss_exit	/* the index, handlers and codes: ext_init */
+	.hword	38, 24, 38
+	.long	0, 0, 0, 0, ss_exit		/* the index, handlers, codes and enter hooks: ext_init */
 	.long	0, 0
 ss_enter:
-	.long	0x60ccd78b, wheel_enter, 0x60ccd40c, 0x60ccd60c, premf_enter
+	.long	0x60ccd78b, 0x60ccd05a, 0x60ccd40c, 0x60ccd60c, premf_enter
 ss_exit:
 	.long	0x60ccd9cf, 0x60ccd456, 0, 0x60ccd6c0, premf_exit
 ss_hnd_ours:
-	.long	premf_menu, premf_goto, premf_dial, premf_ok, wheel_key	/* 20 .. 24 */
+	.long	premf_menu, premf_goto, premf_dial, premf_ok	/* 20 .. 23; 24 is the second block's */
 ss_codes_ours:
 	.long	0x9033, 35, 0x9030, 36, 0x9734, 37
 af_vals:
@@ -832,7 +843,6 @@ hud_ptr:	.long	w_hud - 7360		/* the bar's BSS_PACK_PTR: its state no longer sits
 
 	.section .work, "aw", @nobits
 	.balign	4
-	.global	li_have, li_on, li_panel, li_mode, li_rows, li_slot, li_sat, li_cur, li_buf
 work:
 w_hud:		.space	160			/* hud_dof's state + Preset MF's fields (premf_screen.s) */
 big_ptr:	.space	4				/* the second block, cached: the bar, then B_* */
@@ -848,15 +858,5 @@ cf_lbuf:	.space	16
 cf_area:	.space	4				/* cf_icon */
 cf_es:		.space	16
 cf_rs:		.space	32				/* cf_icon's row: ink lo / hi, rim lo / hi, colour, rim colour, colour 2, y & 1 */
-/* the look info panel (lookinfo.s) */
-li_on:		.space	4			/* shown; kept until the camera is turned off */
-li_have:	.space	4			/* the layout of the slot's look, 0 = none */
-li_panel:	.space	4			/* the panel our widgets are on */
-li_mode:	.space	4			/* the layout showing */
-li_rows:	.space	4
-li_slot:	.space	4
-li_sat:		.space	12			/* the bars as drawn */
-li_cur:		.space	12
-li_buf:		.space	32
 work_end:
 	.equ	work_words, (work_end - work) / 4

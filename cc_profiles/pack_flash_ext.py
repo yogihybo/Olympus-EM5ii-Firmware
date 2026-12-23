@@ -4,7 +4,7 @@
 
 Reads the ELF's relocations, appends a u16 table of the words to move with the blob,
 fills in the 32-byte header (used_size, reloc_off, reloc_cnt, crc32), and writes
-the 16 KiB padded binary plus a JSON metadata summary.
+the padded binary (--size, 16 KiB; at most 32 KiB, as an offset has 15 bits) plus a JSON metadata summary.
 """
 import argparse, json, struct, subprocess, zlib
 
@@ -77,10 +77,15 @@ def main():
     ap.add_argument("--out", required=True)
     ap.add_argument("--meta", required=True)
     ap.add_argument("--nm", default=r"C:\msys64\opt\mn10300\bin\mn10300-elf-nm.exe")
+    ap.add_argument("--size", type=int, default=16384)
+    ap.add_argument("--magic", default="E11X")
     a = ap.parse_args()
+    global MAX_SZ
+    MAX_SZ = a.size
+    assert MAX_SZ <= 32768 and not MAX_SZ % 2048
 
     raw = bytearray(open(a.bin, "rb").read())
-    assert len(raw) >= 32 and raw[0:4] == b"E11X", "bad E11X header"
+    assert len(raw) >= 32 and raw[0:4] == a.magic.encode(), "bad header"
 
     relocs = parse_relocs(a.elf)
     syms = parse_symbols(a.elf, a.nm)
@@ -100,7 +105,7 @@ def main():
     crc = zlib.crc32(raw[16:used_size]) & 0xFFFFFFFF
     struct.pack_into("<I", raw, 12, crc)
 
-    # Pad to 16 KiB with 0xFF (matches erased NAND)
+    # Pad with 0xFF (matches erased NAND)
     padded = bytes(raw) + b"\xFF" * (MAX_SZ - used_size)
     open(a.out, "wb").write(padded)
     open(a.meta, "w").write(json.dumps({

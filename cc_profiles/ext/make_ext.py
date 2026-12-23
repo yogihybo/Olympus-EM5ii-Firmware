@@ -6,7 +6,7 @@ Starts from the L6n recipe: the distance bar's code and data leave the image (th
 the first, which holds the loader and the stubs) and go into one E11X block with Preset MF. The image gets the loader,
 the stubs, eleven hook jumps, the panel and constructor slots, the AF group's member row and the HLS exit jump.
 
-  python -I cc_profiles/ext/make_ext.py            # build/ext/: image.bin (with the block in the flash tail), L7b.json
+  python -I cc_profiles/ext/make_ext.py            # build/ext/: image.bin (with the block in the flash tail), L8a.json
                                                    # and ram/: the RAM-test slices + commands.txt
 The RAM test can't put the block in flash, so its loader reads the block from the blank section gap at RAM_SRC instead:
 the same code but for the address of one call. Never flashes; build/ is gitignored."""
@@ -25,9 +25,11 @@ import make_wb_unlock as l6j   # noqa: E402
 import build_hud_dof as hud    # noqa: E402
 MN = Path(r"C:\msys64\opt\mn10300\bin")
 OUT, OBJ = ROOT / "build/ext", CC / "build/ext"
-BASE_STEP, STEP = "L6n", "L7b"
-VERSION = "1.2.0-alpha.2"             # shown in Custom Features > Firmware; em5ii_patch.py follows once this passed on the camera
+BASE_STEP, STEP = "L6n", "L8a"
+VERSION = "1.3.0-dev"                 # shown in Custom Features > Firmware; em5ii_patch.py follows once this passed on the camera
 FLASH_BASE, EXT_FLASH, EXT_SIZE = 0x40300020, 0x41418000, 16384
+EXT2_FLASH, EXT2_SIZE = 0x41420000, 32768      # the second block (block2.s): not 0x4141c000, Olympus has data at 0x4141d800
+RAM_SRC2 = 0x60400000                          # blank gap too: om-emu only
 RAM_SRC, RAM_COPY = 0x603F9000, 0x603FD000     # blank gap, not boot-loaded: RAM tests only
 STATE = 0xA1C18AF4
 S1A, S1B = 0x603B9C69, 0x603B9CD8              # sec1 help texts (110 B each, notes/28)
@@ -43,7 +45,7 @@ FW = dict(
     EVENT_FILTER=0x60CEC1D1, GetGScreen=0x60BDC5F1, GPanel_GetChild=0x60BB9838, CreateInstance=0x60BDC608,
     GPanel_AddChild=0x60BB9761, GControl_OnCreate=0x60BBB0C3, GetEffFocalHalfMm=0x60175C01, LensInfoGet=0x6014FF1B,
     PROP_GET=0x60076BC6, AvToF256=0x605D5D9D, TEXT_SETTER=0x60BF4071, SetVisible=0x60CD8F7C, SetText8013=0x60BEF5D0,
-    SetHandle=0x60BF0827, SCHEAP_PHYALLOC=0x60023452, EVF_RESUME=ARROW_POST,
+    SetHandle=0x60BF0827, SCHEAP_PHYALLOC=0x60023452, SCHEAP_PHYFREE=0x60023491, EVF_RESUME=ARROW_POST,
     CI_TAIL=0x60BE0E5C, MALLOC=0x60BB537F, PANEL_INIT=0x60BEA748, CI_EXIT=0x60BE0161, OBJ_SETID=0x60BB5365,
     OBJ_SETDESC=0x60BB95D7, SET_PALETTE=0x60CD9A9B, DRAWCTRL=0x60BCA3F8, DRAW_MODE=0x60BCA57A,
     PMF_FL=0xA1C18AFA, AF_START=0x60B939C5, AF_END=0x60B93C2C, AF_W=0x602A6050, SHOWPANEL=0x60CED92C,
@@ -128,28 +130,49 @@ def section(elf, name):
     return b.read_bytes()
 
 
-def build_block():
+def link(objs, name, script, start, syms):
+    """objs -> the packed blob and its symbols; .work starts after the packed blob, at the next 64 B"""
+    work, elf, raw, blob, meta = start, OBJ / f"{name}.elf", OBJ / f"{name}.raw", OBJ / f"{name}.bin", OBJ / f"{name}.json"
+    args = ["--size", EXT2_SIZE, "--magic", "E11Y"] if name == "block2" else []
+    for _ in range(3):
+        (OBJ / f"{name}.ld").write_text(script % work)
+        run(MN / "mn10300-elf-ld.exe", "--emit-relocs", "-T", OBJ / f"{name}.ld", *[f"--defsym={k}={v:#x}" for k, v in syms.items()], *objs, "-o", elf)
+        run(MN / "mn10300-elf-objcopy.exe", "-O", "binary", "-j", ".header", "-j", ".text", elf, raw)
+        run(sys.executable, "-I", CC / "pack_flash_ext.py", "--elf", elf, "--bin", raw, "--out", blob, "--meta", meta, *args)
+        used = json.loads(meta.read_text())["used_size"]
+        work, was = (used + 63) & ~63, work
+    assert work == was
+    return blob.read_bytes(), symbols(elf), used
+
+
+def build_block2():
+    objs = [asm(CC / "ext" / f, "b2_" + f[:-2]) for f in ("block2.s", "lookinfo.s")]
+    script = ("SECTIONS {\n . = 0;\n .header : { *(.header) }\n .text : { *(.text) *(.rodata*) }\n"
+              " .work %#x (NOLOAD) : { work2 = .; *(.work); . = ALIGN(4); work2_end = .; }\n}\n")
+    size = 0
+    for _ in range(2):
+        blob, s, used = link(objs, "block2", script, 0x3C00, {**FW, "work2_words": size // 4})
+        size = s["work2_end"] - s["work2"]
+    assert s["work2_end"] <= EXT2_SIZE and s["work2"] >= used
+    print(f"block 2: {used} B stored + {size} B at run time; {EXT2_SIZE - s['work2_end']} B left of {EXT2_SIZE}")
+    return blob, s, used
+
+
+def build_block(flash_op):
     objs = []
     (OBJ / "build_str.inc").write_text(f's_build:\t.asciz\t"{VERSION}"\n', encoding="utf8")
     icons = dict(ICON_SIZE=(CC / "premf/pmf_icon.rle").stat().st_size - 4, ICON2_SIZE=(CC / "premf/pmf_thin.rle").stat().st_size - 4)
-    for src, arch in ((CC / "ext/block.s", 0), (CC / "ext/lookinfo.s", 0), (CC / "hud_dof.s", 1), (CC / "premf/premf_af.s", 1), (CC / "premf/premf_screen.s", 0),
+    for src, arch in ((CC / "ext/block.s", 0), (CC / "ext/block2_load.s", 0), (CC / "hud_dof.s", 1), (CC / "premf/premf_af.s", 1), (CC / "premf/premf_screen.s", 0),
                       (CC / "premf/premf_state.s", 0), (CC / "premf/premf_panel.s", 0), (CC / "premf/premf_ctor.s", 0)):
         o = asm(src, src.stem, arch and ".am33_2" not in src.read_text(encoding="utf8"), **CONST, **icons)
         run(MN / "mn10300-elf-objcopy.exe", *[f"--redefine-sym={k}={v}" for k, v in ALIAS.items()], o)
         objs.append(o)
-    work, elf, raw, blob, meta = 0x3C00, OBJ / "block.elf", OBJ / "block.raw", OBJ / "block.bin", OBJ / "block.json"
-    for _ in range(2):                       # .work starts after the packed blob, at the next 64 B
-        (OBJ / "block.ld").write_text("SECTIONS {\n . = 0;\n .header : { *(.header) }\n .text : { *(.text) *(.text2) *(.rodata*) }\n"
-                                      " .work %#x (NOLOAD) : { *(.work) }\n}\n" % work)
-        run(MN / "mn10300-elf-ld.exe", "--emit-relocs", "-T", OBJ / "block.ld", *[f"--defsym={k}={v:#x}" for k, v in FW.items()], *objs, "-o", elf)
-        run(MN / "mn10300-elf-objcopy.exe", "-O", "binary", "-j", ".header", "-j", ".text", elf, raw)
-        run(sys.executable, "-I", CC / "pack_flash_ext.py", "--elf", elf, "--bin", raw, "--out", blob, "--meta", meta)
-        used = json.loads(meta.read_text())["used_size"]
-        work = (used + 63) & ~63
-    s = symbols(elf)
+    script = ("SECTIONS {\n . = 0;\n .header : { *(.header) }\n .text : { *(.text) *(.text2) *(.rodata*) }\n"
+              " .work %#x (NOLOAD) : { *(.work) }\n}\n")
+    blob, s, used = link(objs, "block", script, 0x3C00, {**FW, "BML_FLASH_OP": flash_op})
     assert s["ext_entries"] == 32 and s["work_end"] <= EXT_SIZE and s["work"] >= used, (hex(s["work_end"]), used)
     print(f"block: {used} B stored + {s['work_end'] - s['work']} B of tables built at load; {EXT_SIZE - s['work_end']} B left of {EXT_SIZE}")
-    return blob.read_bytes(), s
+    return blob, s, used
 
 
 def build_image_code(flash_op):
@@ -185,8 +208,11 @@ def main():
     old = l6j.build(r, oem, penf)
     assert sha(old) == r["patched_main_sha256"], f"{BASE_STEP} recipe does not rebuild"
 
-    blob, bs = build_block()
-    used = json.loads((OBJ / "block.json").read_text())["used_size"]
+    blob2, bs2, used2 = build_block2()
+    ram_blob, _, _ = build_block(RAM_COPY)               # the RAM test's: its call of the flash read differs, and so its CRC
+    blob, bs, used = build_block(0x60073BD2)
+    diff = [i for i in range(EXT_SIZE) if blob[i] != ram_blob[i]]
+    assert 0 < len(diff) <= 4 + 2 * 4 and len({i & ~3 for i in diff if i >= 16}) <= 6, diff
 
     # the bar's seven help texts: our bytes out, the stock text back; the first and third keep their prefix and get our code
     caves = [(getattr(hud, f"CAVE{i}_STR"), getattr(hud, f"CAVE{i}_LEN")) for i in range(1, 8)]
@@ -247,7 +273,7 @@ def main():
         return r2, img, s
 
     # RAM test: the block in the gap, the loader's read replaced by a copy from there
-    rc = asm(CC / "ext/ram_copy.s", "ram_copy", RAM_SRC=(RAM_SRC & 0x1FFFFFFF) | 0xA0000000, EXT_FLASH=EXT_FLASH)
+    rc = asm(CC / "ext/ram_copy.s", "ram_copy", RAM_SRC=(RAM_SRC & 0x1FFFFFFF) | 0xA0000000, EXT_FLASH=EXT_FLASH, RAM_SRC2=(RAM_SRC2 & 0x1FFFFFFF) | 0xA0000000, EXT2_FLASH=EXT2_FLASH)
     run(MN / "mn10300-elf-ld.exe", f"-Ttext={RAM_COPY:#x}", "-e", "ram_copy", rc, "-o", OBJ / "ram_copy.elf")
     rcb = section(OBJ / "ram_copy.elf", ".text")
     _, ram, s = image(RAM_COPY)
@@ -262,7 +288,7 @@ def main():
     for f in ramd.iterdir():
         f.unlink()
     gap = bytearray(b"\xff" * 0x4200)
-    gap[:len(blob)] = blob
+    gap[:len(blob)] = ram_blob
     gap[RAM_COPY - RAM_SRC:RAM_COPY - RAM_SRC + len(rcb)] = rcb
     assert all(b == 0xFF for b in old[off(RAM_SRC):off(RAM_SRC) + len(gap)])
     # order: the block, the stubs and loader, then whatever jumps to them, the GUI filter's sector and the loader's trigger last
@@ -309,27 +335,33 @@ def main():
     # om-emu cannot read the flash tail: a whole image to start it from, with the RAM test's block and copy routine
     emu = bytearray(ram)
     emu[off(RAM_SRC):off(RAM_SRC) + len(gap)] = gap
+    assert all(b == 0xFF for b in old[off(RAM_SRC2):off(RAM_SRC2) + EXT2_SIZE]) and RAM_SRC2 >= RAM_SRC + len(gap) and RAM_SRC2 + EXT2_SIZE <= 0x60411000
+    emu[off(RAM_SRC2):off(RAM_SRC2) + EXT2_SIZE] = blob2
     (OUT / "emu.bin").write_bytes(emu)
 
     # the flashable image: the block in the blank tail
     t = EXT_FLASH - FLASH_BASE
     assert all(b == 0xFF for b in img[t:t + EXT_SIZE]), "the flash tail is not blank"
     img[t:t + used] = blob[:used]
+    t2 = EXT2_FLASH - FLASH_BASE
+    assert all(b == 0xFF for b in img[t2:t2 + EXT2_SIZE]), "the second block's place is not blank"
+    img[t2:t2 + used2] = blob2[:used2]
     # one 80-B widget record in the block equals the stock one at 0x60e161b8: the recipe copies it from the user's own file
     rec = bytes(oem.payload[REC_AT - base:REC_AT - base + 80])
     k = blob[:used].find(rec)
     assert k > 0 and blob[:used].count(rec) == 1, "the stock widget record"
     r2["stock_copies"].append({"to": hex(base + t + k), "from": hex(REC_AT), "len": 80, "what": "widget record in the feature block"})
-    r2["edits"] += [{"addr": hex(base + t), "new": blob[:k].hex()}, {"addr": hex(base + t + k + 80), "new": blob[k + 80:used].hex()}]
+    assert blob2.count(rec) == 0
+    r2["edits"] += [{"addr": hex(base + t2), "new": blob2[:used2].hex()}, {"addr": hex(base + t), "new": blob[:k].hex()}, {"addr": hex(base + t + k + 80), "new": blob[k + 80:used].hex()}]
     r2["notes"] = (f"{STEP} = L6n with the distance bar moved into a feature block in the flash tail, together with Preset MF (P-MF), an AF mode "
                    "that keeps the lens at a saved distance. The image keeps a loader and guarded hooks; without a valid block they do "
-                   "what the stock code did (notes/31, 45, 46). Against L6o: P-MF follows the Fn lever and is offered in both its positions, each with its own distance; the touch screen neither focuses nor, as a shutter, refocuses (notes/45 §33-35); one lens command at a time, none to a lens that is not ready (§36); the lens is moved to a position from its own table, as autofocus moves it (§37) for lenses that don't answer the distance command (§40); the Preset MF screen takes infinity from a half-press (§38) and shows the lens's focus as it is (§39). Against L6w: P-MF is also offered in the menu's AF Mode list (Custom Menu A), which showed a blank row (notes/45 §44). Against L6y: a lens moved by position whose own distance afterwards is more than 1/16 off the one set is moved again, with its table's nearest focus scaled by the difference (notes/45 §45). Against L7a: INFO on the Color Creator wheel shows and hides the selected look's settings (notes/51); only the feature block differs.")
+                   "what the stock code did (notes/31, 45, 46). Against L6o: P-MF follows the Fn lever and is offered in both its positions, each with its own distance; the touch screen neither focuses nor, as a shutter, refocuses (notes/45 §33-35); one lens command at a time, none to a lens that is not ready (§36); the lens is moved to a position from its own table, as autofocus moves it (§37) for lenses that don't answer the distance command (§40); the Preset MF screen takes infinity from a half-press (§38) and shows the lens's focus as it is (§39). Against L6w: P-MF is also offered in the menu's AF Mode list (Custom Menu A), which showed a blank row (notes/45 §44). Against L6y: a lens moved by position whose own distance afterwards is more than 1/16 off the one set is moved again, with its table's nearest focus scaled by the difference (notes/45 §45). Against L7a: INFO on the Color Creator wheel shows and hides the selected look's settings (notes/51); only the feature block differs. Against L7b: a second block of up to 32 KiB, loaded by the first from flash 0x41420000, holds the look info panel (notes/46); nothing outside the two blocks differs.")
     update = l6j.repack.reconstruct([l6j.repack.replace_payload(oem, bytes(img))])
     assert l6j.repack.parse(update)[0].payload == bytes(img) == l6j.build(r2, oem, penf)
     r2["patched_main_sha256"], r2["update_sha256"] = sha(img), sha(update)
     (OUT / "image.bin").write_bytes(img)
     (OUT / f"{STEP}.json").write_text(json.dumps(r2, indent=1) + "\n")     # copied to patch/ once flashed and passed
-    (OUT / "symbols.json").write_text(json.dumps({"block": {k: v for k, v in bs.items() if v < EXT_SIZE}, "image": s2}, indent=1))
+    (OUT / "symbols.json").write_text(json.dumps({"block": {k: v for k, v in bs.items() if v < EXT_SIZE}, "block2": {k: v for k, v in bs2.items() if v < EXT2_SIZE}, "image": s2}, indent=1))
     print(f"image.bin sha256 {sha(img)[:16]} (the update file: preflash.py)")
 
 

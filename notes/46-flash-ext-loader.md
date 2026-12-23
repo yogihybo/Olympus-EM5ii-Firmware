@@ -143,7 +143,10 @@ it by itself once live view is up (notes/31). This was the last unproven step of
 | `scheap_phyalloc` (uncached; ours) | `0xa1c15c3c` | 43 | 5 | 21 (345 KB) |
 | `scheap_alloc`, bank 0 / 1 / 2 (cached; the bank by the word at `0x8050`) | `0xa1c15c2c`, `c34`, `c38` | 64 / 32 / 32 | 0 | all |
 
-- **Not known:** the camera's own use. All four bitmaps are in one 512 B sector, `0xa1c15c00`. The cached pools need the care of notes/18 (stale lines); ours is proven.
+- **On the camera (2026-12-23, L7b over Wi-Fi, X; `cc_profiles/heap_session.py`, 100 reads in 203 s):** `scheap_phyalloc` 21 of 43 in every read, the same 21 slots (our two
+  among them), through live view, bursts and what else the user did; longest free run 9 slots (148 KB). So block 2's two neighbours are there with room to spare. Cached banks: 21-27 of 64, 0 of
+  32, 6-10 of 32. Not covered: a movie (no file was made), and the moment at start-up when the loader runs.
+- All four bitmaps are in one 512 B sector, `0xa1c15c00`. The cached pools need the care of notes/18 (stale lines); ours is proven.
   om-emu cannot record a movie: the REC button stops it on stock firmware too (`GDB m434e455f,1: E14`).
 - **Flash:** 32 KB does not fit between our block and Olympus's data at `0x4141d800`; `0x41420000` on is one blank run of about 3.4 MB.
 

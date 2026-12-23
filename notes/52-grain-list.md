@@ -22,19 +22,24 @@ with no tile (`0x604b0968` does not check for 0). Any change in between could pu
 message, from live view too) and shows grey until it is written.
 
 **The test:** the image buffer pool `rec_main_buff_pool` at `0xa1c2916c` (D): 12 units of 24.6 MB; +4 = a bit per unit in use, +0x40 = the units kept for the effects' memory
-(8 in pool mode 1, 3 in mode 2). No photo in work = no bit in use but those kept. Stock refuses to change the pool on the same condition (`0x605322c6`, `0x60533407`: free count
-against total). In om-emu in Color Creator the kept bits read `0xff0`, as worked out (X).
+(8 in pool mode 1, 3 in mode 2). No photo in work = **no bit in use at all**, which is also stock's own condition for changing the pool (`0x605322c6`, `0x60533407`: free count
+against total).
+
+**On the camera (2026-12-23, L7b, Panasonic 20/1.7, RAW+JPEG, X):** 100 reads in 203 s (`cc_profiles/heap_session.py`; the files in build/heap_2026-12-23). At rest the word was 0 in all
+87 idle reads, so live view holds nothing. In the bursts 1 or 2 units, back to 0 within about 14 s. +0x40 was `0xff0` throughout: a fixed mask, not a
+count. One read in a burst was `0xff3`: photos do take the effects' 8 units too. The first version ignored those 8 and could have called that moment idle had the photo's own unit been
+given back first; now any unit counts as busy.
 
 **If the test is wrong on the camera** (say live view holds a unit), the choice stays grey and grain does not change. Nothing else happens.
 
 ## Tests (om-emu)
 
 `ext/graincheck.mjs` ALL PASS: the keys, every way out of the list, only that slot's byte written, the next slot untouched, a photo in work (the pool's bits set by hand): grey and waiting,
-written from live view once it is done; Default restores the pack byte for byte; B&W; slots without a look; the panel hidden. `lookinfocheck`, `levertest`, `taketest`, `followtest` ALL
-PASS; `verify_flash_ext.mjs` 57/57; `preflash.py` ALL PASS (update `4e745b9b862e7a98...`).
+still waiting with only the effects' 8 units in use, written from live view once every unit is free; Default restores the pack byte for byte; B&W; slots without a look; the panel hidden. `lookinfocheck`, `levertest`, `taketest`, `followtest` ALL
+PASS; `verify_flash_ext.mjs` 57/57; `preflash.py` ALL PASS (update `e7bd96625ed78107...`).
 
 ## To see on the camera
 
-1. The pool's words at rest in live view and during a burst (`file memdump` of the sector `0xa1c29000`), with the heap's (`0xa1c15c00`, notes/46).
+1. The pool's words during a movie (at rest and in bursts: done, above). No movie file was made in that session.
 2. The grain of a photo with Off, Fine, Film and Default on one look (the flat-tile measure of notes/24), one with bloom among them, and a B&W stock.
 3. A choice made right after a burst: grey, then yellow.

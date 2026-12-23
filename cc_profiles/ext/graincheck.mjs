@@ -31,13 +31,14 @@ let want=first.slice();want[3]=2;chk('OK on Film: Film*, only that slot\'s byte 
 await goto(5,0);chk('the next slot is as it was',[await gv(),await get(617)],['Fine',5]);await goto(4,0);chk('back: Film*',await gv(),'Film*');
 await key('right');chk('the list opens on the choice made',await li('gr_pick'),3);await dial('sub',-1);chk('a dial leaves the list and turns the wheel',[await li('gr_open'),await get(617)],[0,5]);
 await goto(4,0);await key('right','up','up','ok');want[3]=0;chk('Off*',[await gv(),await colour(S2.W_VAL+1),await pack()],['Off*',1,want]);
-// a photo in work: a unit of the pool in use beside those kept for the effects
+// a photo in work: a unit of the pool in use, and the effects' 8 as in a burst on the camera
 const U=0xa1c29170,K=0xa1c291ac,u0=await u32(U),k0=await u32(K);console.log('  the pool here: in use',hx(u0),'kept',hx(k0));
 await w32(K,0xff0);await w32(U,0xff1);await key('right','down','ok');
 chk('a photo in work: the choice is shown grey, the record untouched',[await gv(),await colour(S2.W_VAL+1),await pack(),await li('gr_pend')],['Fine*',25,want,1]);
 await key('up');chk('still waiting on the next message',await li('gr_pend'),1);
 await key('ok');await sleep(600);chk('the wheel closed with the choice waiting',[(await st()).gui,await li('gr_pend')],['0x0108',1]);
-await w32(U,0xff0);await key('s1');want[3]=1;chk('the photo done (only the kept units in use): written from live view',[await pack(),await li('gr_pend')],[want,0]);
+await w32(U,0xff0);await key('s1');chk('only the effects\' units still in use: it waits',[await pack(),await li('gr_pend')],[want,1]);
+await w32(U,0);await key('s1');want[3]=1;chk('every unit free: written from live view',[await pack(),await li('gr_pend')],[want,0]);
 await w32(U,u0);await w32(K,k0);
 for(let k=0;k<4&&(await st()).gui!=='0x0202';k++){await key('exp');await sleep(900);}
 chk('opened again: Fine*, in yellow',[await gv(),await colour(S2.W_VAL+1)],['Fine*',1]);

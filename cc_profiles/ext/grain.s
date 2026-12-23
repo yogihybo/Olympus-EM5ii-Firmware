@@ -7,13 +7,12 @@
  * photo, and the noise filter with it (cc_stub.s). The file is never touched, "Default" puts the look's own value back.
  *
  * A photo's processing reads that byte more than once, so it is only written while no photo is in work: when every unit
- * of the camera's image buffer pool is free but those it keeps for effects. Otherwise the choice waits (gr_pend, tried
+ * of the camera's image buffer pool is free. Otherwise the choice waits (gr_pend, tried
  * again on every GUI message). If that test were never met, grain would simply not change.
  */
 	.am33_2
 	.equ	PACK,		0xa1c18afc		/* the loader's LOOKS.BIN block (uncached) */
 	.equ	POOL_USED,	0xa1c29170		/* rec_main_buff_pool 0xa1c2916c: +4 units in use, a bit each */
-	.equ	POOL_KEPT,	0xa1c291ac		/* +0x40: those kept for the effects' memory, whatever is going on */
 	.equ	NCOL,		29			/* colour slots, then the 10 B&W stocks */
 	.equ	NGR,		39
 	.equ	DEF_OFF,	40			/* gr_def - gr_ovr */
@@ -76,10 +75,8 @@ gr_apply:
 	cmp	0,d0
 	bne	1f
 	retf	[],0
-1:	mov	(POOL_KEPT),d1
-	not	d1
-	mov	(POOL_USED),d0
-	and	d1,d0
+1:	mov	(POOL_USED),d0		/* any unit at all: a burst was seen to take the effects' 8 as well (notes/52) */
+	cmp	0,d0
 	beq	2f
 	clr	d0
 	retf	[],0

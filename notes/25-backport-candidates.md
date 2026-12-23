@@ -471,11 +471,22 @@ live-view frames and OSD planes; and a file writer that runs from the HLS task (
 
 ## Suggested order
 
+**Items 0 and 2 are done, as switches in the Custom Features menu (L7a, 1.2.0-alpha.1): [notes/49](49-custom-features-menu.md); the research is in [notes/47](47-stacking-any-lens-and-recording-limit.md).**
+
 0. **Wanted (the user, 2026-12-20): unlock focus stacking.** The lens check is `0x602eb0ce` (`Take_Check_Focus_Stacking`) -> `0x60413a8e`, which compares the
    lens's identity with the list at `0x605e3c30`. ExifTool's names: 60mm F2.8 Macro (12), 12-40 F2.8 (19), 40-150 F2.8 (20), 7-14 F2.8 (23), 300 F4 (24), 8mm F1.8
    (25), 12-100 F4 (26), 30mm F3.5 Macro (27). The user has none of these (Panasonic 14-42), so unlocking means getting
    past this check, and a lens outside the list may not step as the code expects.
+   **Done before by others (read 2026-12-20, pages 1-5 of 39):** ABel's thread [Modified firmware, looking for users](https://www.mu-43.com/threads/modified-firmware-looking-for-users.99804/)
+   (mu-43, 2018) has modified E-M5 II 4.0 and 4.1 files with stacking opened to other lenses. Reported working: Olympus 45mm F1.8 (ABel, body not stated), Panasonic 20mm F1.7 I and
+   14-45 (E-M1 Mark I), Olympus 12-50 (E-M5 II). Not mentioned: Panasonic 14-42, Olympus 12mm. Four Thirds lenses on an adapter stay greyed out. No offsets are given in the pages read.
+   **Where the lens check is (D; now a switch, notes/49):** `beq 0x60413afc` at `0x60413af5` (2 bytes) is what refuses a lens that isn't on the list. Without it every lens passes that gets
+   through `0x604138f8` (lens present, two more lens conditions not decoded; probably autofocus). All three callers of `0x602eb0ce` (`0x606ecc31`, `0x6076f020`, `0x60772043`) use this one result.
+   **Confirmed (2026-12-20):** the thread's 4.1 file (supplied by the user as `e1189999.bin`, SHA-256 `f07cd122c7273d46…`, compared as data only, never flashed) differs from stock 4.1 in 6 bytes
+   of the main block plus its checksum: `0x60413af5` `c8 07` -> `cb cb` (the branch above, removed), and both recording times (`0x60555886` `cc 06`, `0x6055588c` `20 1c`) -> `90 7e` (32400 s).
+   The other three blocks are identical. Nothing else is changed, so the 5-file limit is stock there too.
 1. **Focus stacking, zero-flash probe** over Wi-Fi (`mcon focus stacking 1`, plus the lens flag if needed), then shoot
    Focus BKT and see whether a composite JPEG is saved. Read the `mcon` handler first to confirm what each argument sets.
-2. **Recording limit:** a 4-byte ladder step (emulator check, RAM test, then flash, as for every step). Camera test: record past 29 minutes.
+2. **Recording limit (wanted, the user, 2026-12-20):** code checked again in the current image: `0x60555875` gives 1740 s for types 3 and 6, 7200 s for type 4. A 4-byte ladder step (emulator check, RAM test, then flash, as for every step). Camera test: record past 29 minutes. **Other limits remain** (same thread, E-M5 II, ABel): a recording is cut into
+   files of at most 4 GB and stops after 5 of them, so Full HD ends at about 36 min (All-Intra), 54 min (Super Fine), 1 h 34 (Fine) or 2 h 39 (Normal); the last two are estimates. So 32400 s doesn't give 9 hours here.
 3. The rest only on request.

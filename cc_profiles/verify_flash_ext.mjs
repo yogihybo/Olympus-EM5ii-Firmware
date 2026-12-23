@@ -114,12 +114,12 @@ function simRet(mask, frame) {
   C.R[C.SP] = (sp + frame) | 0;
 }
 
-function runCall(entryPc, { img, argD0 = 0, stopPc = 0, oom = false, bmlErr = 0, bmlErrAt = 0, slots = HEAP_SLOTS, live = new Set(), heapState = { n: 0 } } = {}) {
+function runCall(entryPc, { img, argD0 = 0, argA0 = 0, stopPc = 0, oom = false, bmlErr = 0, bmlErrAt = 0, slots = HEAP_SLOTS, live = new Set(), heapState = { n: 0 } } = {}) {
   C.resetCpu(20000000);
   C.R[C.PC] = entryPc | 0;
   C.R[C.SP] = SP0 | 0;
   C.R[C.PSW] = 0x800;
-  C.R[D0] = argD0 | 0;
+  C.R[D0] = argD0 | 0; C.R[A0] = argA0 | 0;
   C.R[D2] = SENT.d2 | 0; C.R[D3] = SENT.d3 | 0;
   C.R[A2] = SENT.a2 | 0; C.R[A3] = SENT.a3 | 0;
   // Push fake return PC at (sp) as `call` does
@@ -366,6 +366,35 @@ if (fs.existsSync(path.join(REAL, 'image.bin'))) {
   const heap = (name, order, low) => { const q = second(real, { slots: [SL[0], SL[1], ...order.map(i => SL[i])] });
     check(`second block: ${name}`, q.first && (low === null ? q.stock && q.l.size === 2 : q.l.size === 4 && q.l.has(SL[low]) && q.l.has(SL[low + 1]) && q.at === (SL[low] - 0x40000000) >>> 0), q.x.fault || `kept ${q.l.size}`); };
   heap('neighbours only at the third try: the odd one given back', [2, 5, 6], 5); heap('the upper one first', [6, 5], 5); heap('neighbours, not one after the other', [4, 9, 7, 5], 4);
+  // The wheel without its colours on a look (ring.s, notes/54): the hook at the end of the picture sheet's loader, on Olympus's own sheet
+  const RES = path.join(ROOT, 'em5ii_4.1/02_0106_43160020.decoded.bin');
+  if (sy.image.t_ring && fs.existsSync(RES)) {
+    const N = 0x100000, SHEET = 0xa1c80000, REC = 0x61a00a00, SIZE = 0x61a00a10, DATA = 0x61a00a14, PK = 0xa1c60000, sheet = Buffer.alloc(N);
+    const fd = fs.openSync(RES); fs.readSync(fd, sheet, 0, N, 0x43b60800 - 0x43160020); fs.closeSync(fd);
+    // what it should be, worked out by pixel: tile and Z order undone, 0xb1's pixel in grey at 0xb2's place
+    const at = (x, y) => { let z = 0; for (let k = 0; k < 3; k++) z |= (x >> k & 1) << 2 * k | (y >> k & 1) << 2 * k + 1; return 4 * (((y >> 3) * 64 + (x >> 3)) * 64 + z); };
+    const want = Buffer.from(sheet);
+    for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const i = at(x, y), o = at(x, y + 256), g = (2 * sheet[i + 3] + 5 * sheet[i + 2] + sheet[i + 1]) >> 3; want[o] = sheet[i]; want[o + 1] = want[o + 2] = want[o + 3] = g; }
+    const off = a => M.DRAM_OFF + (a & 0x1fffffff), get = (a, n) => Buffer.from(M.U8.subarray(off(a), off(a) + n));
+    const ring = (name, img, grey, { type = 2, looks = 29, magic = 0x42375045, pack = PK, size = N, load = true } = {}) => {
+      setupMem(img); if (load) { gui(img, 0x0108); go(img, { live: new Set(), heapState: { n: 0 } }); }
+      // the other processor's view: what only the first one's cache may hold (both blocks' .work) is rubbish
+      const b = M.ld32(BSS_EXT_BASE); if (load) { M.U8.fill(0xc5, off(b + S.work), off(b + S.work_end)); if (!img.b2off) M.U8.fill(0xc5, off(E2 + S2.work2), off(E2 + S2.work2_end)); }
+      M.U8.set(sheet, off(SHEET)); M.markDirty(off(SHEET), N); M.st32(BSS_EXT_BASE + 8, pack); M.st32(PK, magic); M.st16(PK + 24, looks); M.st8(0x61b9ca38, type);
+      M.st32(REC, SHEET); M.st32(REC + 4, size); M.st32(SP0 + 8, DATA); M.st32(SP0 + 12, SIZE);
+      const before = get(RAM_BASE, RAM_SIZE), x = runCall(0x60b083a6, { img, argA0: REC, stopPc: 0x60b083ac }), after = get(RAM_BASE, RAM_SIZE);
+      const sh = SHEET - 0x40000000 - RAM_BASE, ok = after.subarray(sh, sh + N).equals(grey ? want : sheet), sp = C.R[C.SP] >>> 0;
+      // nothing else written, but the size word and the stack below the frame
+      for (const m of [before, after]) { m.fill(0, sh, sh + N); m.fill(0, SIZE - RAM_BASE, SIZE - RAM_BASE + 4); m.fill(0, SP0 - 64 - RAM_BASE, SP0 + 4 - RAM_BASE); }
+      check(`wheel: ${name}`, !x.fault && ok && sp === SP0 && M.ld32(SIZE) === size && before.equals(after) && x.calls.length === 0, x.fault || `${x.steps ?? ''}`);
+    };
+    ring('on a look a grey 0xb1 in 0xb2\'s place, every pixel; nothing else written; no .work needed', real, true);
+    ring('Partial Color keeps its colours', real, false, { type: 1 });
+    ring('no LOOKS.BIN: stock', real, false, { pack: 0 }); ring('not a pack: stock', real, false, { magic: 0x5a5a5a5a }); ring('28 looks: stock', real, false, { looks: 28 });
+    ring('another size of sheet: stock', real, false, { size: 0x80000 });
+    ring('before the blocks have loaded: stock', real, false, { load: false });
+    const no2 = Buffer.from(real); no2.fill(255, B2OFF, B2OFF + 32768); no2.b2off = true; ring('without the second block: stock', no2, false);
+  }
   heap('six slots and no neighbours: all given back', [2, 4, 6, 8, 10, 12], null); heap('one slot left: given back', [2], null); heap('no slot left', [], null);
 }
 

@@ -55,7 +55,7 @@ FW = dict(
     OSD_NEXT=0x605F6440, LOCK_BACK=0x6047D4FA, JUDGE_MF=0x6047E22C, JUDGE_NOT=0x6047E23C, MFS_BACK=0x6076F667,
     IS_MFS=0x6076F047, GET_BACK=0x602D6BD2, SET_BACK=0x602D6C35, BAR_BACK=0x60C7DF27, AFM_BACK=0x60CDDB28,
     MENU_CONT=0x60C8D56F, STACK_YES=0x60413AF9, STACK_NO=0x60413AFC, REC_OTHER=0x60555890, REC_DONE=0x605558AC, REC_1740=0x60555885,
-    REC_7200=0x6055588B, TIMER_START=0x60CEDBB0)
+    REC_7200=0x6055588B, TIMER_START=0x60CEDBB0, RING_BACK=0x60B083AC)
 # constants used as immediates: known to the assembler, so no relocation
 CONST = dict(CF_FIRST=2287, CF_ICON=4402, EXT_BLOCK=1, PMF_ID=4400, STR_LABEL=3300, STR_CELL=3301, FLAG_ID=2001, FLAG_IX=4, PROP_DESC=0xE224, PROP_IX=3)
 ALIAS = dict(BSS_PACK_PTR="hud_ptr", RENDER="render", COLOUR="colour", POS_OF="pos_of", CREATE_W="create_hud_widget",
@@ -67,7 +67,7 @@ IMG_FW = dict(STATE=STATE, GETTER_W=0x602D6BC4, EVENT_FILTER=0x60CEC1D1, ARROW_P
               MFS_BACK=0x6076F667, SCHEAP_PHYALLOC=0x60023452, SCHEAP_PHYFREE=0x60023491, AFM_BACK=0x60CDDB28,
               MENU_CONT=0x60C8D56F, MALLOC=0x60960A58, SUBITEMS_CONT=0x60C6CF6D, SUBITEMS_RET=0x60C6D08A, SUBSTYLE_CONT=0x60C8E0E6,
               SUBSTYLE_HIT=0x60C8E100, SUBSTYLE_TBL=0x60F6FE38, STACK_YES=0x60413AF9, STACK_NO=0x60413AFC, REC_BACK=0x6055587D,
-              REC_1740=0x60555885)
+              REC_1740=0x60555885, RING_BACK=0x60B083AC)
 # hook sites: address, stub, bytes expected there in L6n (the 5 a jmp replaces, no more)
 SITES = [(0x60BB43DC, "t_gui", jmp(0x60BB43DC, HUD_JMP)), (0x60BC57A3, "t_img", "811da500c9"), (0x60BC57E0, "t_str", jmp(0x60BC57E0, 0x605F6440)),
          (0x60CD8FA0, "t_idx", "8292ba00c8"), (0x60C53A6C, "t_lvcode", "f04392a000"), (0x60C7DF22, "t_bar", "9000040c1c"),
@@ -76,7 +76,9 @@ SITES = [(0x60BB43DC, "t_gui", jmp(0x60BB43DC, HUD_JMP)), (0x60BC57A3, "t_img", 
          (0x60CDDB23, "t_afmenu", "5c08644610"),
          # 1.2 (notes/49): six bytes each, the jmp and one byte of padding, as no instruction ends after five
          (0x60C8D569, "t_menu", "fcc04cfbf660"), (0x60C8E0E0, "t_substyle", "fcd138fef660"), (0x60C6CF67, "t_subitems", "4304f1d02846"),
-         (0x60413AF3, "t_stack", "71a1c8078001"), (0x60555877, "t_rec", "a006c80ca003")]
+         (0x60413AF3, "t_stack", "71a1c8078001"), (0x60555877, "t_rec", "a006c80ca003"),
+         # the wheel without its colours on a look (ring.s, notes/54): the end of the picture sheet's loader; its ret at 0x60b083ac stays
+         (0x60B083A6, "t_ring", "f800045c0c60")]
 SITE_LEN = {a: (5 if isinstance(b, bytes) else len(b) // 2) for a, _, b in SITES}
 
 for _a, _, _b in SITES:                        # nothing may return into the middle of a site: the jmp's bytes are there
@@ -146,7 +148,7 @@ def link(objs, name, script, start, syms):
 
 
 def build_block2():
-    objs = [asm(CC / "ext" / f, "b2_" + f[:-2]) for f in ("block2.s", "lookinfo.s")]
+    objs = [asm(CC / "ext" / f, "b2_" + f[:-2]) for f in ("block2.s", "lookinfo.s", "ring.s")]
     script = ("SECTIONS {\n . = 0;\n .header : { *(.header) }\n .text : { *(.text) *(.rodata*) }\n"
               " .work %#x (NOLOAD) : { work2 = .; *(.work); . = ALIGN(4); work2_end = .; }\n}\n")
     size = 0
@@ -191,6 +193,7 @@ def build_image_code(flash_op):
         assert len(b) <= room[a], f"{a:#x}: {len(b)} B in {room[a]}"
         print(f"  {a:#x}: {len(b)} of {room[a]} B")
     assert load_index(s["t_hls"]) <= 4, "the loader's trigger runs during start-up: not in sec4"
+    assert load_index(s["t_ring"]) <= load_index(0x60B083A6), "the wheel's hook would run before its code is loaded"
     assert s["t_gui"] == HUD_JMP and s["t_get"] >> 9 == (S1A + S1_OFF) >> 9
     return code, s
 
@@ -355,7 +358,7 @@ def main():
     r2["edits"] += [{"addr": hex(base + t2), "new": blob2[:used2].hex()}, {"addr": hex(base + t), "new": blob[:k].hex()}, {"addr": hex(base + t + k + 80), "new": blob[k + 80:used].hex()}]
     r2["notes"] = (f"{STEP} = L6n with the distance bar moved into a feature block in the flash tail, together with Preset MF (P-MF), an AF mode "
                    "that keeps the lens at a saved distance. The image keeps a loader and guarded hooks; without a valid block they do "
-                   "what the stock code did (notes/31, 45, 46). Against L6o: P-MF follows the Fn lever and is offered in both its positions, each with its own distance; the touch screen neither focuses nor, as a shutter, refocuses (notes/45 §33-35); one lens command at a time, none to a lens that is not ready (§36); the lens is moved to a position from its own table, as autofocus moves it (§37) for lenses that don't answer the distance command (§40); the Preset MF screen takes infinity from a half-press (§38) and shows the lens's focus as it is (§39). Against L6w: P-MF is also offered in the menu's AF Mode list (Custom Menu A), which showed a blank row (notes/45 §44). Against L6y: a lens moved by position whose own distance afterwards is more than 1/16 off the one set is moved again, with its table's nearest focus scaled by the difference (notes/45 §45). Against L7a: INFO on the Color Creator wheel shows and hides the selected look's settings (notes/51); only the feature block differs. Against L7b: a second block of up to 32 KiB, loaded by the first from flash 0x41420000, holds the look info panel (notes/46); nothing outside the two blocks differs.")
+                   "what the stock code did (notes/31, 45, 46). Against L6o: P-MF follows the Fn lever and is offered in both its positions, each with its own distance; the touch screen neither focuses nor, as a shutter, refocuses (notes/45 §33-35); one lens command at a time, none to a lens that is not ready (§36); the lens is moved to a position from its own table, as autofocus moves it (§37) for lenses that don't answer the distance command (§40); the Preset MF screen takes infinity from a half-press (§38) and shows the lens's focus as it is (§39). Against L6w: P-MF is also offered in the menu's AF Mode list (Custom Menu A), which showed a blank row (notes/45 §44). Against L6y: a lens moved by position whose own distance afterwards is more than 1/16 off the one set is moved again, with its table's nearest focus scaled by the difference (notes/45 §45). Against L7a: INFO on the Color Creator wheel shows and hides the selected look's settings (notes/51); only the feature block differs. Against L7b: a second block of up to 32 KiB, loaded by the first from flash 0x41420000, holds the look info panel (notes/46), where grain and tones can be changed until power-off (notes/52, 53). One new hook in the image, its code in the second block: on a look the Color Creator wheel is grey (notes/54).")
     update = l6j.repack.reconstruct([l6j.repack.replace_payload(oem, bytes(img))])
     assert l6j.repack.parse(update)[0].payload == bytes(img) == l6j.build(r2, oem, penf)
     r2["patched_main_sha256"], r2["update_sha256"] = sha(img), sha(update)

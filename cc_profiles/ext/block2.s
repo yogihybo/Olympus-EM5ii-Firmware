@@ -14,6 +14,7 @@
 	.long	wheel_enter			/* +20 the look info panel (lookinfo.s): enter hook of the state 0x0202 */
 	.long	wheel_key			/* +24 and its handler for what stock handler 5 gets */
 	.long	b2_ev				/* +28 on every GUI message (grain.s) */
+	.long	wheel_grey			/* +32 the wheel's pictures without colours (ring.s); on the other processor */
 
 	.text
 /* every byte of .work is written here first: no stale line can show */

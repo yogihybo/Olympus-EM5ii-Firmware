@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_ext as X             # noqa: E402
 import flash_ladder as F         # noqa: E402
 ROOT, OUT = X.ROOT, X.ROOT / "build" / X.STEP
-PREV = "L7a"                     # the step on the camera now
+PREV = "L9c"                     # the step on the camera now
 repack, sha = X.l6j.repack, X.sha
 bad = 0
 
@@ -35,7 +35,8 @@ def node(script, *a):
 def main():
     r = json.loads((X.OUT / f"{X.STEP}.json").read_text())
     old_r = json.loads((ROOT / "patch/L6n.json").read_text())
-    prev_r = json.loads((ROOT / "patch" / f"{PREV}.json").read_text())
+    prev_p = ROOT / "patch" / f"{PREV}.json"            # a step between releases has its recipe in build/ext only
+    prev_r = json.loads((prev_p if prev_p.exists() else X.OUT / f"{PREV}.json").read_text())
     sy = json.loads((X.OUT / "symbols.json").read_text())["image"]
     base = int(r["base"], 16)
     off = lambda a: a - base
@@ -51,7 +52,10 @@ def main():
     d = [i - tail for i in range(len(img)) if img[i] != prev[i]]
     t2 = X.EXT2_FLASH - X.FLASH_BASE
     d = [i for i in (j + tail for j in d) if not (tail <= i < tail + X.EXT_SIZE or t2 <= i < t2 + X.EXT2_SIZE)]
-    chk(f"against {PREV}, nothing outside the two feature blocks differs", not d, str([hex(base + i) for i in d[:8]]))
+    ours = [(X.HUD_JMP, X.hud.CAVE1_STR + X.hud.CAVE1_LEN), (0x60B083A6, 0x60B083AC)] + [(a, a + X.SITE_LEN[a]) for a, _, _ in X.SITES] + \
+        [(a, a + (len(w) // 2 if isinstance(w, str) else len(w))) for a, w, _ in X.MENU_EDITS] + [(X.PANEL_SLOT, X.PANEL_SLOT + 4), (0x60DF5210, 0x60DF5218), (sy["t_hls"], sy["t_touch"])]   # t_hls: its call of ext_load, which moved
+    d = [i for i in d if not any(a <= base + i < b for a, b in ours)]
+    chk(f"against {PREV}, outside the two blocks only the stubs, the jumps to them and the wheel's new hook differ", not d, str([hex(base + i) for i in d[:8]]))
 
     # every changed byte is one we mean to change
     t = X.EXT_FLASH - X.FLASH_BASE

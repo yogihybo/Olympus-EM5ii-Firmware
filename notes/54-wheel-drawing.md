@@ -1,6 +1,6 @@
-# 54. How the Color Creator wheel is drawn (2026-12-23, read-only trace)
+# 54. The Color Creator wheel: how it is drawn, and grey on a look (2026-12-23)
 
-Why: on a look the wheel's colours mean nothing, and the user wants them gone there. Nothing here is built or flashed.
+Why: on a look the wheel's colours mean nothing, and the user wants them gone there. Built as L9d, not flashed yet.
 D = read in the disassembly, X = seen on the camera or measured, ? = open.
 
 ## The path (D)
@@ -34,11 +34,23 @@ Bytes A, B, G, R; not premultiplied (X: only that reading fits the photo); 8 x 8
   `vgCreateImageDataDMP` is kept as it is (`0x610e363b`), so the chip reads that memory: no copy (D). The buffer is the uncached address (`0x610d370e` adds `0x40000000`).
 - So: after `res_read`, for type 2 (`0x61b9ca38`) and with a pack loaded, write a grey `0xb1` over `0xb2`. Both are 32 runs of 8 KB, the same distance apart.
   Slot 0 keeps its colours, and Partial Color its own. Heap memory only: no firmware image memory, no flash of the resource part.
-- **Costs one new hook** in the boot-loaded image, at that call; it runs only when a wheel opens. All else goes in the second block. The step after L9c is then no longer "blocks only".
-- An alternative without a hook, from our `wheel_enter` on the GUI side, needs the buffer's address from `0x61b9ca8c`, which the other processor writes, and may come after the first draw.
+- An alternative without a hook, from our `wheel_enter` on the GUI side, needs the buffer's address from `0x61b9ca8c`, which the other processor writes, and may come
+  after the first draw.
 
-**Open (?)**
-- Our block has not run on `C3D_EXE`'s processor before: whether that one sees the block's code as loaded needs a check first.
-- The time for 65,536 pixels in uncached memory when the wheel opens. Not measured.
-- A pack with fewer than 29 looks: the empty slots are stock colours but use `0xb2` too, so they would be grey. Simplest: leave the wheel coloured unless all 29 are filled.
-- om-emu can't show it: its wheel is a stand-in of its own (`lab/c3d.mjs`), without this task. The first real sight is on the camera; the pixel code can be tested on its own.
+## Built: L9d (design A, the user's choice: grey ring, clear centre)
+- **One new hook**, `0x60b083a6` (6 B, the last instructions of the sheet's loader), to `t_ring`: 36 B among the other stubs. It runs only when a wheel opens.
+- **The code is in the second block** (`ext/ring.s`, 146 B), as all new code (the user, 2026-12-23: no more caves). The first block's entry 18, `ext_ring`, jumps there.
+- **The other processor:** both blocks' code was written through the uncached alias, so it is in memory for either processor. A variable in `.work` may sit in the first one's
+  cache only, so none is used: the second block's address is a word written and read uncached (`ring_at`).
+- **When:** Color Creator, a pack loaded with all 29 slots filled. Fewer looks: stock colours, as the empty slots are stock Color Creator. Slots 11-29 at Vivid -4 have
+  no look but turn grey too.
+- Grey = (2 R + 5 G + B) / 8. 1.62 million instructions each time the wheel opens.
+
+**Tested offline:** `verify_flash_ext.mjs` 65/65, 8 new: the real loader, then the hook on Olympus's own sheet: every pixel as worked out separately, nothing else in memory
+written, right with both blocks' `.work` filled with rubbish; stock for Partial Color, no pack, a damaged one, 28 looks, another sheet size, blocks not loaded, no second block.
+`preflash.py` ALL PASS; tonecheck, dialcheck, graincheck, lookinfocheck, holdcheck, levertest, taketest, followtest ALL PASS; `verify_om_emu` 138/138.
+Update `a4dc1d1a69c9d870...`; the way back is L9c, `e29f6304eb170447...`.
+
+**Only the camera can show (?):** that the other processor runs the block's code; how long the wheel takes to open; the wheel itself (om-emu draws its own, `lab/c3d.mjs`).
+**Camera check:** open the wheel on a look (grey, no wait), slot 0 (coloured), back to a look; B&W at Vivid -4; close and open it five times; Partial Color's wheel (coloured);
+then the menu, P-MF and a photo.

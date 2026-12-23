@@ -83,3 +83,16 @@ So the tone changes reach photos as well as live view. Hand-held, framing differ
 LEFT puts live view back with the value (user).
 Changes stay with their look, the next slot has its own values (user).
 P-MF and Custom Features work (user): every check passed. A short movie was recorded (PC230177).
+
+## What the other settings would need (read in `cc_stub.s`, 2026-12-23; not built)
+All go in the second block (21 KB free), as grain and tones: no new hook, no new cave. The record's bytes are read by the look engine as it works.
+
+| Setting | Record | Editor | Live view |
+|---|---|---|---|
+| WB shift | flags 25 (bit 0 on), A-B 26, G-M 27, -7..7 | two values | should follow: read in the camera's own WB calculation (?) |
+| Highlight / shadow tint | 62 / 61: colour in the low nibble (12), strength in the high (-5..5) | colour, then strength | should follow: the curve is built anew when these bytes change (D) |
+| Glow | effect 28 (1-3), strength 29 (1-5) | list, then strength; colour looks only | no: photos only, as grain |
+| B&W filter | weights 0-2, sum 128 | None, Yellow, Green, Red | ? when the matrix is worked out again |
+| Saturation | 38-43, a nibble a colour (-5..5); older packs 33-44 | one shift for all 12, stopping at the ends; per colour is a second screen | ? the same |
+
+Glow, like grain, must be written only while no photo is in work. The panel has no row for the base curve (ext[0], 0-7).

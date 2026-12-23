@@ -79,9 +79,24 @@ ext_entries:
 	ENTRY	ext_afmenu			/* 14 the menu's AF Mode lists (Custom Menu A) */
 	ENTRY	ext_menu			/* 15 the main menu's tabs: Custom Features */
 	ENTRY	ext_stack			/* 16 focus stacking: Olympus's lens list */
-	ENTRY	ext_rec			/* 17 a movie's time limit */
+	ENTRY	ext_rec				/* 17 a movie's time limit */
+	ENTRY	ext_ring			/* 18 the Color Creator wheel's pictures: the second block's (ring.s) */
 
 	.text
+/* the second block's wheel_grey, or what the site did. On the other processor: the word is written and read uncached */
+ext_ring:
+	mov	ring_at + 0x40000000,a1
+	mov	(a1),a1
+	cmp	0,a1
+	beq	1f
+	jmp	(a1)
+1:	mov	(4,a0),d0
+	mov	(12,sp),a0
+	mov	d0,(a0)
+	jmp	RING_BACK
+	.balign	4
+ring_at:	.long	0
+
 /* copy d0 bytes from a1 to a0 (d0 > 0); a0 and a1 end past the data */
 cpy:	movbu	(a1),d1
 	inc	a1
@@ -308,6 +323,8 @@ ext_init:
 	mov	d0,(B_SS_HND + 96,a3)
 	mov	(28,a0),d0
 	mov	d0,(b2_msg)
+	mov	(32,a0),d0
+	mov	d0,(ring_at + 0x40000000)
 	mov	25,d0
 	movhu	d0,(w_ss+4)
 	mov	a3,a0

@@ -20,7 +20,7 @@
 
 	.text
 	.global	t_gui, t_img, t_str, t_idx, t_lvcode, t_bar, t_case, t_ctor, t_afmenu
-	.global	t_menu, t_substyle, t_subitems, t_tog0, t_tog1, t_tog2, t_tog3, t_tog4, t_tog5, cf_style
+	.global	t_ring, t_menu, t_substyle, t_subitems, t_tog0, t_tog1, t_tog2, t_tog3, t_tog4, t_tog5, cf_style
 t_gui:	GO	0				/* 0x60bb43dc, in the menu task's loop: its state machine exists here */
 	add	-12,sp
 	mov	d0,(4,sp)
@@ -77,6 +77,12 @@ t_afmenu: GO	14				/* 0x60cddb23: the menu's AF Mode record */
 	mov	d1,(a0)
 	mov	d1,(16,sp)
 	jmp	AFM_BACK
+
+t_ring:	GO	18				/* 0x60b083a6, the end of the wheel's picture loader (ring.s) */
+	mov	(4,a0),d0
+	mov	(12,sp),a0
+	mov	d0,(a0)
+	jmp	RING_BACK
 
 /* Custom Features (notes/49): the hidden Accessory Port tab (4) becomes ours. Its rows are settings CF_FIRST.. (2287-2291; only
    the stock menu's own Accessory Port rows use those ids). Rows CF_FIRST..+2 are Off/On pickers; their choices come here

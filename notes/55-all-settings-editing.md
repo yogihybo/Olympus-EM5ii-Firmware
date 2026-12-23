@@ -1,6 +1,6 @@
 # 55. Every setting of a look can be changed on the look info panel (2026-12-23)
 
-Branch `look-edit`, step L10a (1.2.0-alpha.3). **Flashed 2026-12-23: the user reports that the editing works well and that all settings seem to take effect in live view.** Photos, glow, a burst and the power cycle are not reported yet. Update file `4f317dd6fcc56c69...`; way back = L9d `a4dc1d1a69c9d870...`.
+Branch `look-edit`, step L10a (1.2.0-alpha.3). **Flashed 2026-12-23: the user reports that the editing works well and that all settings seem to take effect in live view.** Photos PC230191-198 (01: Velvia, Panasonic 20mm f/1.7 at f/2, ISO 200) show changed values reach the JPEG: 192 has a glow around the lamp that 191 has not (its edge is the sharper of the two, so not focus), and 194-198 are nearly without colour against 193 (mean saturation 47-60 against 182 of 255). Velvia's own record has no glow. The exact settings of each photo, the grey value after a burst, the power cycle, the menu and P-MF are not reported yet. Update file `4f317dd6fcc56c69...`; way back = L9d `a4dc1d1a69c9d870...`.
 Tags: X = seen in om-emu, D = from the code, U = the user's decision.
 
 **Decision (U):** all five settings that were left (WB shift, both tints, glow, B&W filter, saturation) go into alpha 3. As before: per slot, lost at power off, `LOOKS.BIN` never written.

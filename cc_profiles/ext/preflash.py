@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""preflash.py — L8a's update file and its checks (notes/23 rules, notes/31). Run make_ext.py first. Never flashes.
+"""preflash.py — L8b's update file and its checks (notes/23 rules, notes/31). Run make_ext.py first. Never flashes.
 
-Writes build/L8a/SD card/DCOLYMP/E1184100.BIN, "build/L8a/back to L7a/DCOLYMP/..." and "build/L8a/restore stock/...".
+Writes build/L8b/SD card/DCOLYMP/E1184100.BIN, "build/L8b/back to L7a/DCOLYMP/..." and "build/L8b/restore stock/...".
 With a folder of RAM-tested slices as argument, also lists what differs from them."""
 import hashlib
 import json

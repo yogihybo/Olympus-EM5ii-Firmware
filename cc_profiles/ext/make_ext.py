@@ -25,7 +25,7 @@ import make_wb_unlock as l6j   # noqa: E402
 import build_hud_dof as hud    # noqa: E402
 MN = Path(r"C:\msys64\opt\mn10300\bin")
 OUT, OBJ = ROOT / "build/ext", CC / "build/ext"
-BASE_STEP, STEP = "L6n", "L8a"
+BASE_STEP, STEP = "L6n", "L8b"
 VERSION = "1.3.0-dev"                 # shown in Custom Features > Firmware; em5ii_patch.py follows once this passed on the camera
 FLASH_BASE, EXT_FLASH, EXT_SIZE = 0x40300020, 0x41418000, 16384
 EXT2_FLASH, EXT2_SIZE = 0x41420000, 32768      # the second block (block2.s): not 0x4141c000, Olympus has data at 0x4141d800
@@ -55,7 +55,7 @@ FW = dict(
     OSD_NEXT=0x605F6440, LOCK_BACK=0x6047D4FA, JUDGE_MF=0x6047E22C, JUDGE_NOT=0x6047E23C, MFS_BACK=0x6076F667,
     IS_MFS=0x6076F047, GET_BACK=0x602D6BD2, SET_BACK=0x602D6C35, BAR_BACK=0x60C7DF27, AFM_BACK=0x60CDDB28,
     MENU_CONT=0x60C8D56F, STACK_YES=0x60413AF9, STACK_NO=0x60413AFC, REC_OTHER=0x60555890, REC_DONE=0x605558AC, REC_1740=0x60555885,
-    REC_7200=0x6055588B)
+    REC_7200=0x6055588B, TIMER_START=0x60CEDBB0)
 # constants used as immediates: known to the assembler, so no relocation
 CONST = dict(CF_FIRST=2287, CF_ICON=4402, EXT_BLOCK=1, PMF_ID=4400, STR_LABEL=3300, STR_CELL=3301, FLAG_ID=2001, FLAG_IX=4, PROP_DESC=0xE224, PROP_IX=3)
 ALIAS = dict(BSS_PACK_PTR="hud_ptr", RENDER="render", COLOUR="colour", POS_OF="pos_of", CREATE_W="create_hud_widget",

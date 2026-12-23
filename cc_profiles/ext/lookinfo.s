@@ -17,6 +17,10 @@
 	.equ	WHEEL_KEY,	0x60ccd287		/* stock handler 5 */
 	.equ	WHEEL_ENTER,	0x60ccd05a		/* stock enter hook of child 2 */
 	.equ	ID0,		0x310
+	.equ	TM_WHEEL,	500			/* the GUI timer that closes the wheel: stock starts it again on every key it gets */
+	.equ	EV_SHOWN,	0x9749			/* comes a moment after the wheel opens; stock starts its time on it too */
+	.equ	TM_STOCK,	8000			/* ms */
+	.equ	TM_PANEL,	60000			/* while the panel shows: there is something to read, and our keys never reach stock */
 	.equ	X0,		52
 	.equ	Y0,		52
 	.equ	XT,		X0 + 16
@@ -100,6 +104,7 @@ wheel_enter:
 	mov	d0,(gr_open)
 	mov	d0,(gr_eat)
 	call	li_update,[],0
+	call	li_stay,[],0
 	mov	(4,sp),d0
 	ret	[],12
 
@@ -135,7 +140,9 @@ wheel_key:
 	xor	1,d0
 	mov	d0,(li_on)
 	call	li_update,[],0
-2:	clr	d0
+2:	mov	d2,d0
+	call	li_hold,[],0
+	clr	d0
 	bra	9f
 3:	mov	d2,d0
 	mov	(12,sp),d1
@@ -148,8 +155,42 @@ wheel_key:
 	cmp	0,d0				/* a new state: the wheel is going */
 	bne	4f
 	call	li_update,[],0
+	mov	d2,d0
+	call	li_hold,[],0
 4:	mov	d3,d0
 9:	ret	[d2,d3,a2,a3],32
+
+/* the wheel's own closing time again after the key or dial d0: the long one while the panel shows; the stock one when INFO hides it (the other
+ * keys are then stock's, which does that itself). li_stay: the same without a key, as the wheel opens. Uses d0, d1, a0, a1 */
+li_hold:
+	cmp	EV_SHOWN,d0
+	beq	li_stay
+	mov	d0,d1
+	lsr	8,d1
+	cmp	0x90,d1
+	bne	9f
+	cmp	EV_INFO,d0
+	bne	li_stay
+	mov	(li_mode),d0
+	cmp	0,d0
+	bne	li_stay
+	mov	TM_STOCK,d1
+	bra	1f
+li_stay:
+	mov	(li_mode),d0
+	cmp	0,d0
+	beq	9f
+	mov	TM_PANEL,d1
+1:	add	-8,sp
+	mov	d1,(4,sp)
+	call	li_ours,[],0			/* li_mode is only ours on this screen */
+	cmp	0,d0
+	beq	8f
+	mov	TM_WHEEL,d0
+	mov	(4,sp),d1
+	call	TIMER_START,[d2,d3],12
+8:	ret	[],8
+9:	retf	[],0
 
 /* d0 = 1 on the Color Creator wheel with a pack loaded (then a0 = the pack). Uses d1 */
 li_ours:

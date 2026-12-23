@@ -1,6 +1,6 @@
 # 52. Grain for one look, from the look info panel (2026-12-23)
 
-Branch `ext-block2`, step L8a (1.3.0-dev). **Flashed 2026-12-23 (update `e7bd96625ed78107...`): the list changes the grain of photos** (below). Not yet seen on the camera: B&W, `Default` after a choice, bloom looks, the grey wait.
+Branch `ext-block2`, step L8a (1.3.0-dev). **Flashed 2026-12-23 (update `e7bd96625ed78107...`): the list changes the grain of photos** (below). `Default` is taken and kept in the menu (U; no photo yet). Not yet seen on the camera: B&W, bloom looks, the grey wait.
 Tags: X = seen in om-emu, D = from the disassembly, U = the user's decision.
 
 **Decision (U):** grain may be overridden if it is done from our own panel, with the arrow keys and a small menu. Not on the rear dial.
@@ -66,3 +66,18 @@ By the pictures: Film, Fine, Off, in that order; the user has not said which was
 
 **While photos are still being written (U):** OK in the SCP does not open the Color Creator wheel until the camera has finished. The user saw the same with the picture mode submenu on
 alpha 2 and remembers it from stock; not traced in the code. So the grey wait will seldom be seen; it stays as a guard.
+
+## The wheel closed on the first RIGHT: its own timer (L8b, 2026-12-23)
+
+**Camera (U, L8a):** the first RIGHT for the Grain list went back to live view, later ones worked; the user confirmed it is the panel's timer.
+
+**Cause (X, D):** GUI timer 500, 8000 ms, closes the wheel. Stock starts it again on every key or dial its handler gets (`0x60c99bd1`, `0x60c99c52` -> `0x60cedbb0(id, ms)`)
+and on event `0x9749`, which comes about a second after the wheel opens. INFO and the list's keys never reach that handler, so the 8 s ran on while the panel was read. L7b (alpha 2) has
+the same limit for reading the panel. The GUI timers: 10 of 28 B at `0x615e833c` (+0 in use, +4 start, +20 u16 id, +24 period).
+
+**Now (`li_hold`, `li_stay` in `ext/lookinfo.s`):** while the panel shows, 60 s from the last key or dial, and from opening; with it hidden, on a slot without a look, and on the other
+Multifunction screens, the stock 8 s. Closing the wheel stops the timer, as in stock. `0x60cedbb0` uses d2 and d3: call it with `[d2,d3],12` (without them the handler returned a wrong
+state and om-emu stopped on the next dial turn; never on a card).
+
+**Tests (X):** new `ext/holdcheck.mjs` ALL PASS (the timer's period after every key; 8.4 s hidden and 61 s showing waited out; 20 s of reading, then RIGHT opens the list); `graincheck` 28,
+`lookinfocheck` 12, `levertest`, `taketest`, `followtest`, `preflash.py` (57/57) ALL PASS. Update `c8999b93405de53b...`. **Not flashed.**

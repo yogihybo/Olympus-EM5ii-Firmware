@@ -11,6 +11,29 @@ What changed in each version, newest first. Every version was flashed and tested
 **Numbering:** the second number goes up for new features (1.1 → 1.2); a third number is for fixes and small additions (1.1.1). The build name in brackets is the one used in the
 [technical docs](docs/TECHNICAL.md#4-flash-ladder).
 
+## 1.2.0-alpha.3 (2026-12-23, build L10a)
+
+A third test version of 1.2. It includes everything in 1.2.0-alpha.2.
+
+**New: change a look on the camera.** With the look info panel open (**INFO** on the Color Creator wheel), UP / DOWN choose a row, RIGHT opens it, UP / DOWN change the value and OK keeps it.
+LEFT, MENU, INFO or a dial put the old value back.
+- Colour looks: saturation (all 12 colours together), grain, glow and its strength, white balance shift (A-B and G-M), highlights, midtones, shadows, and the two tints with their strength.
+- B&W stocks: colour filter, grain, highlights, midtones, shadows and the two tints.
+- Live view shows each change at once, except grain and glow, which only show in the photo.
+- A changed value has a `*`, and the look's own value is shown while you edit.
+- **Changes last until you turn the camera off.** They stay with that look, and `LOOKS.BIN` is never written.
+- While the camera is still working on photos, a change waits (grey) and is used once they are done.
+
+**New: a grey wheel.** On a look the wheel is grey with a clear centre, because its colours only mean something in slot 0, stock Color Creator, which keeps them.
+This needs a `LOOKS.BIN` with all 29 looks; with fewer the wheel stays coloured.
+
+**Changed**
+- With a look, the dials on the wheel are named *Look* and *Color* (*B&W* at −4) instead of *Color* and *Vivid*.
+- The wheel stays open for 60 seconds while the panel shows, instead of 8.
+- With the panel open, the arrow buttons work the panel instead of the wheel; the dials still choose the look.
+
+**Not checked:** changing a look while a movie is recording.
+
 ## 1.2.0-alpha.2 (2026-12-23, build L7b)
 
 A second test version of 1.2. It includes everything in 1.2.0-alpha.1.

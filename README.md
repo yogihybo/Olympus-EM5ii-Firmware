@@ -26,6 +26,12 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
 
 ## What's new
 
+**Version 1.2.0-alpha.3 (23 December 2026), a test version**
+- **Change a look on the camera:** every setting on the look info panel can now be changed with the arrow buttons: saturation, grain, glow, white balance shift,
+  highlights, midtones, shadows, tints and the B&W filter ([how to use it](#change-a-look-on-the-camera)). Changes last until you turn the camera off.
+- **Grey wheel on a look:** the Color Creator wheel loses its colours, which only mean something in stock Color Creator (slot 0).
+- Includes everything in 1.2.0-alpha.2.
+
 **Version 1.2.0-alpha.2 (23 December 2026), a test version**
 - **See a look's settings:** press **INFO** on the Color Creator wheel for a panel with the selected look's colours, grain, tones and tints
   ([how to use it](#looks)). It follows the dial, so you can compare looks.
@@ -83,16 +89,17 @@ All versions are in the [changelog](CHANGELOG.md).
     <br>
     <sub>Looks are chosen on the Color Creator wheel, over a live preview — here 01: Velvia.</sub>
   </p>
-- **What's in a look (1.2.0-alpha.2, test version):** **INFO** on the wheel shows the selected look's settings beside it: saturation overall and for
-  12 colours, grain, glow, white balance shift, highlights, midtones, shadows and tints. The B&W stocks show their colour filter too.
+- **See and change what's in a look (1.2.0-alpha.3, test version):** **INFO** on the wheel shows the selected look's settings beside it: saturation overall and for
+  12 colours, grain, glow, white balance shift, highlights, midtones, shadows and tints. The B&W stocks show their colour filter too. Each of them can be
+  changed with the arrow buttons, until you turn the camera off ([how](#change-a-look-on-the-camera)).
 
   <p align="center">
-    <img src="docs/img/look_info_panel.webp" width="400"
-         alt="Color Creator wheel with a see-through panel on its left: 01: Velvia, Saturation +3.6 with twelve small colour bars, Grain Off, Glow Off, WB shift 0, Highlights +1, Midtones 0, Shadows -4, Highlight tint Off, Shadow tint Magenta +1">
-    <img src="docs/img/look_info_panel_bw.webp" width="400"
-         alt="The same panel for a black and white stock: BW 03: HP5 Plus, Filter None, Grain Film, Highlights -2, Midtones 0, Shadows +1, Highlight tint Off, Shadow tint Off">
+    <img src="docs/img/look_edit_panel.webp" width="400"
+         alt="Color Creator with a grey wheel and a see-through panel on its left: 01: Velvia, Saturation +3.6 with twelve small colour bars, Grain Off, Glow Off, WB shift 0, Highlights +1 marked by a bar with an arrow, Midtones 0, Shadows -4, Highlight tint Off, Shadow tint Magenta +1">
+    <img src="docs/img/look_edit_grain.webp" width="400"
+         alt="The same panel with the grain list open: Default (Off), Off, Fine, Film">
     <br>
-    <sub>The look info panel on the camera: a colour look and a B&W stock. Yellow values are the ones the look changes.</sub>
+    <sub>The look info panel on the camera, and its grain list. Yellow values are the ones the look changes.</sub>
   </p>
 - **Color Creator slots 1–29 are film looks:** Velvia, Astia, Classic Chrome, Classic Neg, Portra 400,
   CineStill 800, Polaroid and more (the 29 colour looks in Caduceus Standard 1.3). Slot 0 stays stock Color Creator.
@@ -275,7 +282,7 @@ There are two ways, depending on whether you want stock for a moment or for good
 3. Turn the dial to pick a slot: **1–29** are your looks, **0** is stock Color Creator.
 4. For black and white, turn **Vivid** all the way down (**−4**): slots **1–10** are the B&W stocks. One click up
    returns to the colour looks.
-5. *Test version 1.2.0-alpha.2:* press **INFO** on the wheel to show or hide the selected look's settings. The panel is for viewing only. It stays
+5. *Test versions, from 1.2.0-alpha.2:* press **INFO** on the wheel to show or hide the selected look's settings. The panel stays
    on until you press INFO again or turn the camera off. A slot without a look has no panel.
 6. Set **white balance** as usual (Super Control Panel or the WB button), including A-B / G-M fine-tune. On
    stock firmware it is fixed to Auto in Color Creator; here it works as in every other mode.
@@ -283,6 +290,31 @@ There are two ways, depending on whether you want stock for a moment or for good
 - No `LOOKS.BIN` on the card, or a damaged one: no looks, and photos come out as stock.
 - Grain, bloom and halation need a larger image buffer; the camera switches to it on that first half-press in
   Color Creator. If you power on in another mode, it switches when you change to Color Creator.
+
+### Change a look on the camera
+
+*In the test version 1.2.0-alpha.3.* Choose a look on the Color Creator wheel and press **INFO** for its panel. Then:
+
+1. **UP / DOWN** choose a row, **RIGHT** opens it.
+2. **UP / DOWN** change the value. Glow, WB shift and the tints have a second value: **RIGHT** goes on to it, **LEFT** back.
+3. **OK** keeps the change. **LEFT**, **MENU**, **INFO** or a dial put the old value back.
+
+| Row | Values |
+|---|---|
+| Saturation | all 12 colours up or down together, each stopping at −5 or +5. The number is their average |
+| Filter (B&W) | None, Yellow, Green, Red |
+| Grain | Default (the look's own), Off, Fine, Film |
+| Glow (colour) | Off, Bloom, Halation, Clarity; then strength 1 to 5 |
+| WB shift (colour) | A-B, then G-M, −7 to +7 |
+| Highlights, Midtones, Shadows | −7 to +7 |
+| Highlight tint, Shadow tint | Off or one of 12 colours; then strength −5 to +5 |
+
+- **Changes last until you turn the camera off**, and belong to that look only. `LOOKS.BIN` on the card is never changed. To keep a change to a colour look, make it
+  in the [Control Panel](https://cakelesscoder.github.io/caduceus-ep7/).
+- Live view shows a change at once. Grain and glow only show in the photo.
+- A changed value has a `*`. While you edit, the look's own value is shown in brackets.
+- A grey value with a `*` is waiting: the camera is still working on photos, and uses the change when they are done.
+- Don't change a look while recording a movie: that hasn't been checked.
 
 ### Preset MF
 

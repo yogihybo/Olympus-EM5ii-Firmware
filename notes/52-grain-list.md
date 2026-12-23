@@ -1,6 +1,6 @@
 # 52. Grain for one look, from the look info panel (2026-12-23)
 
-Branch `ext-block2`, step L8a (1.3.0-dev). **Works in om-emu; not flashed. Whether a photo gets the grain has not been seen**: om-emu runs no image processing.
+Branch `ext-block2`, step L8a (1.3.0-dev). **Flashed 2026-12-23 (update `e7bd96625ed78107...`): the list changes the grain of photos** (below). Not yet seen on the camera: B&W, `Default` after a choice, bloom looks, the grey wait.
 Tags: X = seen in om-emu, D = from the disassembly, U = the user's decision.
 
 **Decision (U):** grain may be overridden if it is done from our own panel, with the arrow keys and a small menu. Not on the rear dial.
@@ -50,3 +50,19 @@ PASS; `verify_flash_ext.mjs` 57/57; `preflash.py` ALL PASS (update `e7bd96625ed7
 - **Heap:** 21 of 43 slots at rest, 22 while recording, 24 at two moments. The longest free run was 7, and 6 around the playback; block 2 needs 2.
 - **Image pool:** in-use word 0 in all 100 reads, so recording takes no unit and the test above does not see it. A grain choice made or still waiting during a recording would be written then.
   Whether a movie reads the grain byte is not known: do not change grain while recording until that is checked.
+
+## Camera: the grain of photos (2026-12-23, L8a, Panasonic 20/1.7, X)
+
+Three RAW+JPEG shots of one scene on one look, a different grain for each, f/2, 1/80 s; ISO 200, 200, 250 (the framing moved a little). Grain = RMS of
+(pixel - its 9x9 mean) in luma, the median over the same 372 flat 64 px tiles. Not the same filter as notes/24, so not comparable with its numbers.
+
+| Photo | Grain | p10-p90 |
+|---|---|---|
+| PC230174 | 10.15 | 10.04-10.22 |
+| PC230175 | 5.51 | 5.31-6.22 |
+| PC230176 | 0.78 | 0.42-2.00 |
+
+By the pictures: Film, Fine, Off, in that order; the user has not said which was which.
+
+**While photos are still being written (U):** OK in the SCP does not open the Color Creator wheel until the camera has finished. The user saw the same with the picture mode submenu on
+alpha 2 and remembers it from stock; not traced in the code. So the grey wait will seldom be seen; it stays as a guard.

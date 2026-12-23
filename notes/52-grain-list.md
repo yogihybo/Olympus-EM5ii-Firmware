@@ -80,4 +80,4 @@ Multifunction screens, the stock 8 s. Closing the wheel stops the timer, as in s
 state and om-emu stopped on the next dial turn; never on a card).
 
 **Tests (X):** new `ext/holdcheck.mjs` ALL PASS (the timer's period after every key; 8.4 s hidden and 61 s showing waited out; 20 s of reading, then RIGHT opens the list); `graincheck` 28,
-`lookinfocheck` 12, `levertest`, `taketest`, `followtest`, `preflash.py` (57/57) ALL PASS. Update `c8999b93405de53b...`. **Flashed 2026-12-23: RIGHT opens the list (U).**
+`lookinfocheck` 12, `levertest`, `taketest`, `followtest`, `preflash.py` (57/57) ALL PASS. Update `c8999b93405de53b...`. **Flashed 2026-12-23: RIGHT opens the list, and the wheel stays open past 8 s with the panel showing (U).**

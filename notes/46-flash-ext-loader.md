@@ -124,3 +124,7 @@ it by itself once live view is up (notes/31). This was the last unproven step of
 - **Not measured on the camera:** its own use of these slots, above all in bursts, movies, stacking, High Res Shot, playback and Wi-Fi.
 - **Not built:** loading a second block of code. The loader reads one blob of at most 16 KiB from `0x41418000`; relocations are relative to one
   base (15-bit offsets), so calls between two blocks need a table of entry addresses or a new relocation kind.
+- **Flash for more blocks (D, stock 4.1 image, 2026-12-23):** Olympus has 4,014 B of its own data (it looks like code) at `0x4141d800..0x4141e7f3`, 6 KiB past our
+  block's 16 KiB. Not blank, and nothing of ours may go there. From `0x41420000` (32 KiB-aligned) to about `0x4175ffe0` everything is 0xFF: some 3.4 MB.
+- **Measuring the heap on the camera:** the slots' bitmap is two words at `0xa1c15c3c` (bits 0..42; X), so a read-only `file memdump` of that sector, taken in a burst,
+  a movie, playback and Wi-Fi, gives the camera's own use.

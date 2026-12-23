@@ -21,7 +21,7 @@ if(!await li('li_on')){await goto(1,0);await key('info');}
 await goto(4,0);const first=await pack(),before=await all();
 chk('the records as in the file',first.slice(0,29),[...Array(29).keys()].map(i=>file[64+64*i+24]));
 chk('Classic Neg: Fine, the arrow shown, no list',[await gv(),await vis(S2.W_ARW),...(await ui())],['Fine',1,'0x0202',0,0,0]);
-await key('up','down','left');chk('the arrows neither change the slot nor Vivid nor open it',[await get(617),await get(618),await li('gr_open')],[4,0,0]);
+await key('down','up','left');chk('the arrows neither change the slot nor Vivid nor open it',[await get(617),await get(618),await li('gr_open')],[4,0,0]);
 await key('right');chk('RIGHT opens it, on Default',[...(await ui()),await li('gr_pick'),await Promise.all([0,1,2,3].map(i=>text(S2.W_PT+i)))],['0x0202',1,1,1,0,['Default','Off','Fine','Film']]);
 await key('up');chk('UP stays on the first',await li('gr_pick'),0);await key('down','down','down','down');chk('DOWN stops at the last',await li('gr_pick'),3);
 for(const k of ['left','menu','info']){await key(k);chk(`${k.toUpperCase()} leaves it: nothing changed, the panel and the wheel stay`,[...(await ui()),await li('li_mode'),await gv(),Buffer.compare(before,await all())],['0x0202',0,0,0,1,'Fine',0]);await key('right');}

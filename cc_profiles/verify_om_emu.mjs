@@ -833,6 +833,8 @@ check('invalid split bytes (col=13 / str=-7): safely ignored (stock curve)',
 {
   const expVelviaTone = refBlacksWhites10(refStockHsmSpline(stockImg, stockToneBase, 1, 0, -4), -2, 1);
   const expEternaTone = refBlacksWhites10(refStockHsmSpline(stockImg, stockToneBase, -2, 0, 4), 0, -1);
+  const expEdited = JSON.stringify(refBlacksWhites10(refStockHsmSpline(stockImg, stockToneBase, 5, 0, -4), -2, 1));
+  const expAstia = JSON.stringify(refStockHsmSpline(stockImg, stockToneBase, -2, 0, 1));   // all before setupMachine: these use the same machine
 
   const mem = setupMachine(patchedImg);
   mem.put(PHY_BUF_UNC, looksV4);
@@ -896,6 +898,28 @@ check('invalid split bytes (col=13 / str=-7): safely ignored (stock curve)',
         JSON.stringify(p4.toneLut) === JSON.stringify(stockToneBase) &&
         p4.gammaR === 0x60601504,
         `tonePtr=0x${p4.tonePtr.toString(16)} gammaR=0x${p4.gammaR.toString(16)}`);
+
+  // Pass 5..8: the tone of the look in use changed in the pack (ext/tone.s: bytes 35..37, then -1 at P + 3084), dirty=0 throughout
+  const edit = (slot, off, v) => mem.w8(PHY_BUF_UNC + 64 + 64 * (slot - 1) + off, v & 0xff), told = () => mem.w32(PHY_BUF_UNC + 3084, 0xffffffff);
+  runPass(1, 0);
+  edit(1, 35, 5);
+  const p5 = runPass(1, 0);
+  check('Live View pass 5 (Highlights changed, key not reset): the old tone stays', p5.fault === null && JSON.stringify(p5.toneLut) === JSON.stringify(expVelviaTone));
+  told();
+  const p6 = runPass(1, 0), p6b = runPass(1, 0);
+  check('Live View pass 6 (key = -1): the next pass has the new tone, bit-exact, and the one after it the same',
+        p6.fault === null && p6.dirtyAfter === 0 && JSON.stringify(p6.toneLut) === expEdited && JSON.stringify(p6b.toneLut) === expEdited);
+  edit(1, 35, 1); told();
+  check('Live View pass 7 (put back): Velvia\'s own tone', JSON.stringify(runPass(1, 0).toneLut) === JSON.stringify(expVelviaTone));
+  runPass(2, 0);
+  const own = [35, 37].map(k => looksV4[128 + k]);
+  edit(2, 35, 0); edit(2, 37, 0); told();
+  const p8 = runPass(2, 0);
+  edit(2, 35, own[0]); edit(2, 37, own[1]); told();
+  const p8b = runPass(2, 0);
+  check('Live View pass 8 (Astia to all 0 and back): the stock tone, then its own', p8.fault === null &&
+        JSON.stringify(p8.toneLut) === JSON.stringify(stockToneBase) &&
+        JSON.stringify(p8b.toneLut) === expAstia);
 }
 
 // 5d. v3 LOOKS.BIN (v0.33a): applies v3 tone + split toning bit-exact on stock base curve (no v4 ext)

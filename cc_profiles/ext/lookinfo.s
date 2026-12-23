@@ -352,21 +352,15 @@ li_layout:
 5:	movhu	(a3),d0				/* rows: {y, kind, offset, name} */
 	cmp	0,d0
 	beq	6f
-	movbu	(2,a3),d1
-	cmp	K_GRAIN,d1			/* the row that can be changed */
+	call	ed_row,[],0			/* the bar and its arrow: on the chosen row (tone.s) */
+	mov	(li_sel),d1
+	cmp	d0,d1
 	bne	2f
-	mov	d0,(li_gy)
-	add	4,d0
-	or	27 << 16,d0
-	mov	W_MARK,d1
-	call	li_place,[],0
-	movhu	(a3),d0
-	or	32 << 16,d0
-	mov	W_ARW,d1
-	call	li_place,[],0
 	mov	W_ARW,d0
 	mov	s_arrow,a1
 	call	li_text,[],0
+	movhu	(a3),d0
+	call	ed_mark,[],0
 2:
 	movhu	(a3),d0
 	or	32 << 16,d0
@@ -818,25 +812,33 @@ k_wb:	/* A-B and G-M, those that are not 0 (cc_stub.s cc_wb_shift) */
 8:	mov	1,d0
 9:	ret	[d3],12
 
-k_tone:	/* the signed byte at the offset, -7..7, if the look has a tone (cc_stub.s) */
-	add	-4,sp
-	clr	d0
+k_tone:	/* the signed byte at the offset, -7..7, if the look has a tone (cc_stub.s), or the choice with a * (tone.s), grey while it waits */
+	add	-8,sp
 	movbu	(32,a2),d1
 	cmp	1,d1
 	bne	1f
+	mov	d2,d0
+	add	-35,d0
+	call	tn_pos,[],0
+	mov	d0,(4,sp)
 	mov	d2,a0
 	add	a2,a0
-	movbu	(a0),d0
-	extb	d0
-	mov	d0,d1
-	add	7,d1
-	cmp	15,d1
-	bcs	1f
-	clr	d0
-1:	mov	d0,d2
+	call	tn_want,[],0
+	mov	d0,d2
 	call	li_num,[],0
-	mov	d2,d0				/* 0 or not */
-	ret	[],4
+	mov	(4,sp),d0
+	call	tn_star,[],0
+	cmp	0,d0
+	beq	2f
+	mov	(gr_pend),d0
+	xor	1,d0
+	ret	[],8
+2:	mov	d2,d0				/* 0 or not */
+	ret	[],8
+1:	clr	d0
+	call	li_num,[],0
+	clr	d0
+	ret	[],8
 
 k_tint:	/* split toning at the offset: colour in the low nibble, strength -5..5 in the high (cc_stub.s st_valid) */
 	add	-4,sp
@@ -981,6 +983,7 @@ li_build:
 9:	ret	[d2,d3,a2,a3],36
 
 	.include	"grain.s"
+	.include	"tone.s"
 	.text
 	.balign	4
 kinds:	.long	k_sat, k_grain, k_glow, k_wb, k_tone, k_tint, k_filter
@@ -1061,6 +1064,8 @@ li_items:
 bar_col:	/* yellow, orange, orange-red, red, magenta, violet, blue, blue-cyan, cyan, green-cyan, green, yellow-green */
 	.byte	1, 55, 31, 54, 116, 60, 51, 53, 38, 81, 7, 57
 s_arrow:	.asciz	"@A02B@"
+s_up:		.asciz	"@A027@"
+s_down:		.asciz	"@A029@"
 s_show:		.asciz	"Look info @A028@"
 s_hide:		.asciz	"Hide info @A028@"
 	.balign	4

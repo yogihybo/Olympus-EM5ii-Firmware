@@ -97,6 +97,7 @@ gr_apply:
 4:	inc	d2
 	cmp	NGR,d2
 	bne	3b
+	call	tn_apply,[],0			/* tone.s */
 	clr	d0
 	mov	d0,(gr_pend)
 	mov	1,d0
@@ -156,12 +157,21 @@ gr_key:
 	beq	4f
 	cmp	EV_MAIN,d2
 	bne	.Lgk_not
-4:	call	gr_close,[],0			/* a dial: the list goes, the wheel turns */
+4:	cmp	2,d3				/* a dial: the list goes, the wheel turns */
+	beq	5f
+	call	gr_close,[],0
+	bra	.Lgk_not
+5:	call	tn_cancel,[],0
 	bra	.Lgk_not
 
 2:	cmp	0,d3				/* RIGHT: the list */
 	bne	.Lgk_took
-	call	gr_idx,[],0
+	mov	(li_sel),d0
+	cmp	0,d0
+	beq	1f
+	call	tn_open,[],0
+	bra	.Lgk_took
+1:	call	gr_idx,[],0
 	mov	gr_ovr,a0
 	add	d0,a0
 	movbu	(a0),d0
@@ -169,8 +179,34 @@ gr_key:
 	call	gr_show,[],0
 	bra	.Lgk_took
 
-3:	cmp	0,d3				/* the list is closed: the arrows are the panel's, and do nothing yet */
+3:	clr	d0				/* UP / DOWN as a step: a row up is -1 */
+	cmp	EV_UP,d2
+	bne	1f
+	mov	-1,d0
+1:	cmp	EV_DOWN,d2
+	bne	1f
+	mov	1,d0
+1:	cmp	0,d3
+	bne	1f
+	cmp	0,d0				/* nothing is open: to another row; LEFT does nothing */
 	beq	.Lgk_took
+	call	ed_move,[],0
+	bra	.Lgk_took
+1:	cmp	2,d3
+	bne	1f
+	cmp	0,d0				/* a tone's box: the value, up is +1 */
+	beq	2f
+	not	d0
+	inc	d0
+	call	tn_step,[],0
+	bra	.Lgk_took
+2:	cmp	EV_OK,d2
+	bne	2f
+	call	gr_close,[],0			/* OK: it is written already */
+	bra	.Lgk_took
+2:	call	tn_cancel,[],0			/* LEFT, MENU, INFO */
+	bra	.Lgk_took
+1:
 	mov	(gr_pick),d0
 	cmp	EV_UP,d2
 	beq	5f
@@ -316,7 +352,7 @@ gr_words:	.byte	s_default - strs, s_offw - strs, s_fine - strs, s_film - strs
 	.section .work, "aw", @nobits
 	.balign	4
 	.global	gr_open, gr_eat
-gr_open:	.space	4			/* the list is showing */
+gr_open:	.space	4			/* 1: the list is showing; 2: a tone's box (tone.s) */
 gr_pick:	.space	4			/* the choice its bar is on */
 gr_eat:		.space	4			/* the release to swallow, 0 = none */
 gr_pend:	.space	4			/* choices wait to be written */

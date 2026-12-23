@@ -899,7 +899,7 @@ check('invalid split bytes (col=13 / str=-7): safely ignored (stock curve)',
         p4.gammaR === 0x60601504,
         `tonePtr=0x${p4.tonePtr.toString(16)} gammaR=0x${p4.gammaR.toString(16)}`);
 
-  // Pass 5..8: the tone of the look in use changed in the pack (ext/tone.s: bytes 35..37, then -1 at P + 3084), dirty=0 throughout
+  // Pass 5..8: the tone of the look in use changed in the pack (ext/edit.s: bytes 35..37, then -1 at P + 3084), dirty=0 throughout
   const edit = (slot, off, v) => mem.w8(PHY_BUF_UNC + 64 + 64 * (slot - 1) + off, v & 0xff), told = () => mem.w32(PHY_BUF_UNC + 3084, 0xffffffff);
   runPass(1, 0);
   edit(1, 35, 5);
@@ -1575,6 +1575,44 @@ function runStageListWithBw(imgBytes, { mode, hue = 0, sat = 0, packBytes = look
     check(`B&W slot ${slot} (${name}, Vivid=-4): exact R==G==B mono matrix [${n0},${n1},${n2}] + tone + toning`,
           ok, `gotM=[${r.m9.slice(0,3)}] exp=[${n0},${n1},${n2}]`);
   }
+}
+
+// 7a2. A record changed in the pack between two Live View passes (ext/edit.s), nothing marked dirty: the next pass must have what a fresh start with
+// that record has, and the one after the change is undone what it had before
+{
+  const SLOT = 4, R4 = 64 + 64 * (SLOT - 1), edited = (f) => { const b = Buffer.from(looksV4); f(b); return b; };
+  const satUp = (b) => { for (let k = 0; k < 12; k++) { const o = R4 + 38 + (k >> 1), s = 4 * (k & 1), v = Math.min(5, ((b[o] >> s & 15) << 28 >> 28) + 3); b[o] = b[o] & ~(15 << s) | (v & 15) << s; } };
+  const tint = (b) => { b[R4 + 62] = 0xb5; b[R4 + 61] = 0x36; };
+  const fresh = (b) => { const r = runStageListE118(patchedImg, { mode: 9, hue: SLOT, sat: 0, packBytes: b }); return { rec: r.records.toString('hex'), gam: JSON.stringify(r.gammaRGB), fault: r.fault }; };
+  const eOwn = fresh(looksV4), eSat = fresh(edited(satUp)), eTint = fresh(edited(tint));
+  const mOwn = JSON.stringify(runStageListWithBw(patchedImg, { mode: 9, hue: 9, sat: -4 }).m9), mRed = JSON.stringify(runStageListWithBw(patchedImg, { mode: 9, hue: 8, sat: -4 }).m9);
+  const mem = setupMachine(patchedImg);
+  populatePackWithBw(mem, looksV4);
+  const CTX = 0x61900000, REQ = 0x61901000, G = 0x61902000, O = 0x61905000, SP0 = 0x61a00000, STOP = 0x61b00000;
+  mem.w32(CTX + 4, REQ); mem.w32(CTX + 8, G); mem.w32(CTX + 12, O); mem.w32(CTX + 48, 9); mem.w16(REQ + 10, 9);
+  mem.w16(REQ + 996, 5184); mem.w16(REQ + 998, 3888); mem.w16(REQ + 1000, 5184); mem.w16(REQ + 1002, 3888);
+  const seedM = [160, -24, -8, -16, 152, -8, -4, -20, 152];
+  for (let i = 0; i < 9; i++) mem.w16(REQ + 1020 + i * 2, seedM[i] & 0xffff);
+  const pass = (hue, vivid, dirty) => {
+    mem.w32(CTX + 56, dirty >>> 0); mem.w8(REQ + 1074, hue); mem.w8(REQ + 1075, vivid & 0xff);
+    C.resetCpu(500000); C.R[A0] = CTX | 0; C.R[C.SP] = (SP0 - 0x28) | 0; mem.w32(SP0, STOP); C.R[C.PC] = STAGE_LIST_E118 | 0;
+    let n = 0, fault = null;
+    while ((C.R[C.PC] >>> 0) !== STOP && n < 500000) { try { C.step(); } catch (e) { fault = e.message; break; } n++; }
+    const m9 = [];
+    for (let i = 0; i < 5; i++) { const w = mem.r32(O + 88 + i * 4); m9.push((w << 16) >> 16); if (i < 4) m9.push(w >> 16); }
+    return { rec: mem.slice(O + 676, 288).toString('hex'), gam: JSON.stringify([0, 1, 2].map((c) => { const q = mem.r32(O + 4644 + 4 * c); return Array.from({ length: 256 }, (_, i) => M.ld16((q + i * 2) >>> 0)); })), fault, m9: JSON.stringify(m9) };
+  };
+  const put = (b) => mem.put(PHY_BUF_UNC + R4, b.subarray(R4, R4 + 64)), same = (a, b) => a.fault === null && b.fault === null && a.rec === b.rec && a.gam === b.gam;
+  const q1 = pass(SLOT, 0, 0xffffffff); put(edited(satUp)); const q2 = pass(SLOT, 0, 0); put(looksV4); const q3 = pass(SLOT, 0, 0);
+  check('Live View, saturation +3 in the record (dirty=0): the next pass has the 12 new colours, and its own again after',
+        same(q1, eOwn) && eSat.rec !== eOwn.rec && same(q2, eSat) && same(q3, eOwn));
+  put(edited(tint)); const q4 = pass(SLOT, 0, 0); put(looksV4); const q5 = pass(SLOT, 0, 0);
+  check('Live View, both tints changed (dirty=0): the next pass has the new curves, and its own again after',
+        eTint.gam !== eOwn.gam && same(q4, eTint) && same(q5, eOwn));
+  const F9 = PHY_BUF_UNC + 6400 + 64 * 8, w = [0, 1, 2].map((k) => mem.slice(F9 + k, 1)[0]);
+  const q6 = pass(9, -4, 0); [96, 30, 2].forEach((v, k) => mem.w8(F9 + k, v)); const q7 = pass(9, -4, 0); w.forEach((v, k) => mem.w8(F9 + k, v)); const q8 = pass(9, -4, 0);
+  check('Live View, B&W 09 with the red filter (dirty=0): the next pass has its matrix, and its own again after',
+        mRed !== mOwn && q6.fault === null && q6.m9 === mOwn && q7.m9 === mRed && q8.m9 === mOwn);
 }
 
 // 7b. B&W Wheel OSD ("BW 01: Acros" .. "BW 10: Cyanotype", "BW: Slots 01-10")

@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_ext as X             # noqa: E402
 import flash_ladder as F         # noqa: E402
 ROOT, OUT = X.ROOT, X.ROOT / "build" / X.STEP
-PREV = "L9c"                     # the step on the camera now
+PREV = "L9d"                     # the step on the camera now
 repack, sha = X.l6j.repack, X.sha
 bad = 0
 

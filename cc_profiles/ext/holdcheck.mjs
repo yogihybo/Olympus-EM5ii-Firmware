@@ -19,7 +19,7 @@ await open();const B2=await u32(await u32(await u32(0xa1c18af4)+S.big_ptr)+S.B_S
 if(await li('li_on'))await key('info');await t();
 await dial('sub',-1);chk('panel hidden, a dial: stock',await t(),[8000,true]);
 await key('info');chk('INFO shows the panel',await t(),[60000,true]);
-await key('right');chk('RIGHT, the first key after it: the list',[await gui(),await li('gr_open'),...await t()],['0x0202',1,60000,true]);
+await key('right');chk('RIGHT, the first key after it: the box',[await gui(),await li('gr_open'),...await t()],['0x0202',2,60000,true]);
 await key('down');chk('DOWN in the list',await t(),[60000,true]);await key('ok');chk('OK in the list',[await gui(),...await t()],['0x0202',60000,true]);
 await key('left');chk('LEFT, which does nothing',await t(),[60000,true]);
 await dial('sub',-1);chk('a dial with the panel',await t(),[60000,true]);
@@ -32,7 +32,7 @@ await open();await sleep(1500);chk('opened with the panel already on',[await li(
 const was=await li('li_mode');await set(437,1);await open();await dial('sub',1);chk('another function there: not ours',[(await st()).panel,was,(await tm()).map(x=>x[0]).filter(p=>p===60000).length],[18,1,0]);await key('ok',900);await set(437,6);
 // for real
 await open();await key('info');let t0=Date.now();while(await gui()==='0x0202'&&Date.now()-t0<20000)await sleep(100);let d=Date.now()-t0;chk('hidden: closes by itself after about 8 s',d>7000&&d<11000,true);console.log('  ',d,'ms');
-await open();await key('info');t0=Date.now();await sleep(20000);await key('right');chk('20 s of reading, then RIGHT: the list opens',[await gui(),await li('gr_open')],['0x0202',1]);
+await open();await key('info');t0=Date.now();await sleep(20000);await key('right');chk('20 s of reading, then RIGHT: the box opens',[await gui(),await li('gr_open')],['0x0202',2]);
 t0=Date.now();while(await gui()==='0x0202'&&Date.now()-t0<80000)await sleep(200);d=Date.now()-t0;chk('the list left alone: closes after about 60 s',d>57000&&d<68000,true);console.log('  ',d,'ms');
 await open();chk('and opens again without the list',[await gui(),await li('gr_open'),(await st()).phase],['0x0202',0,'running']);
 console.log(bad?`${bad} FAILED`:'ALL PASS');process.exitCode=bad?1:0;

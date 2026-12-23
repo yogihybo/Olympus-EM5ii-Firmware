@@ -50,6 +50,16 @@
 	.equ	W_PS,		44
 	.equ	W_PT,		45
 	.equ	NWID,		49
+	.equ	R_GRAIN,	1			/* rows (ROW) */
+	.equ	R_GLOW,		2
+	/* kinds of rows */
+	.equ	K_SAT,		0
+	.equ	K_GRAIN,	1
+	.equ	K_GLOW,		2
+	.equ	K_WB,		3
+	.equ	K_TONE,		4
+	.equ	K_TINT,		5
+	.equ	K_FILTER,	6
 	.equ	DESC,		104			/* a label's descriptor and its two rects */
 	.equ	DESC_W,		DESC / 4
 	/* text colours: the font draws its edges in the next two palette entries, so these are the heads of such ramps */
@@ -222,6 +232,7 @@ li_update:
 	cmp	0,d0
 	beq	99f
 	mov	a0,(4,sp)
+	call	ed_init,[],0
 	call	GetGScreen,[],0
 	cmp	0,a0
 	beq	99f
@@ -268,14 +279,12 @@ li_update:
 	bcc	5f
 	cmp	29,a1
 	bcc	5f
-	mov	a0,a2
-	add	64,a2
+	mov	want_rec,a2			/* (edit.s) */
 	add	d1,a2
 	bra	5f
 4:	cmp	10,d0
 	bcc	5f
-	mov	a0,a2
-	add	6400,a2
+	mov	want_rec + 64 * NCOL,a2
 	add	d1,a2
 5:	mov	d2,(li_slot)
 	call	li_dials,[],0
@@ -443,6 +452,12 @@ li_layout:
 	cmp	1,d2
 	beq	2f
 	mov	lay_bw,a3
+	mov	(li_sel),d0			/* (no glow, no WB shift there) */
+	add	-R_GLOW,d0
+	cmp	2,d0
+	bcc	2f
+	mov	R_GRAIN,d0
+	mov	d0,(li_sel)
 2:
 	clr	d3				/* W_BOX, W_LINE.. */
 3:	mov	(a3),d0				/* the box, the lines: {y, height}, 0 = no more */
@@ -464,7 +479,7 @@ li_layout:
 5:	movhu	(a3),d0				/* rows: {y, kind, offset, name} */
 	cmp	0,d0
 	beq	6f
-	call	ed_row,[],0			/* the bar and its arrow: on the chosen row (tone.s) */
+	movbu	(5,a3),d0			/* the bar and its arrow: on the chosen row */
 	mov	(li_sel),d1
 	cmp	d0,d1
 	bne	2f
@@ -565,6 +580,17 @@ li_fill:
 	mov	(a0),a0
 	mov	li_buf,a3
 	calls	(a0)
+	mov	d0,d2
+	mov	(4,sp),a0			/* changed: a *, and grey while it waits */
+	call	ed_diff,[],0
+	cmp	0,d0
+	beq	1f
+	mov	0x2a,d0
+	movbu	d0,(a3)
+	inc	a3
+	mov	(gr_pend),d2
+	xor	1,d2
+1:	mov	d2,d0
 	mov	C_OFF,d1
 	cmp	0,d0
 	beq	7f
@@ -705,6 +731,7 @@ li_text:
 /* li_cat(d0 = word): copied to a3, which ends on its 0. Uses d0, a1 */
 li_cat:	mov	d0,a1
 	add	strs,a1
+li_cats:				/* (the word at a1) */
 1:	movbu	(a1),d0
 	movbu	d0,(a3)
 	cmp	0,d0
@@ -810,33 +837,18 @@ k_sat:	/* li_cur := the 12 saturations as the look engine reads them (cc_stub.s 
 	clr	d0
 9:	ret	[d3],12
 
-k_grain:	/* the slot's grain (grain.s): the look's own, or the choice with a *, grey while it waits to be written */
-	add	-8,sp
-	call	gr_idx,[],0
+k_grain:
+	add	-4,sp
+	movbu	(24,a2),d0
 	mov	d0,d2
-	call	gr_want,[],0
-	mov	d0,(4,sp)
 	call	gr_name,[],0
 	call	li_cat,[],0
-	mov	gr_ovr,a0
-	add	d2,a0
-	movbu	(a0),d0
-	cmp	0,d0
-	beq	2f
-	mov	0x2a,d0
-	movbu	d0,(a3)
-	inc	a3
-	mov	(gr_pend),d0
-	xor	1,d0
-	ret	[],8
-2:	mov	(4,sp),d0
-	add	-1,d0
-	cmp	2,d0
-	bcs	3f
+	add	-1,d2
 	clr	d0
-	ret	[],8
-3:	mov	1,d0
-	ret	[],8
+	cmp	2,d2
+	bcc	1f
+	inc	d0
+1:	ret	[],4
 /* k_off, k_word: the ends of the kinds below, in their frame */
 k_off:	mov	s_offw - strs,d0
 	call	li_cat,[],0
@@ -872,27 +884,10 @@ k_glow:	/* colour looks only (cc_stub.s job_init_hook) */
 k_wb:	/* A-B and G-M, those that are not 0 (cc_stub.s cc_wb_shift) */
 	movm	[d3],(sp)
 	add	-8,sp
-	clr	d2
-	clr	d3
-	movbu	(25,a2),d0
-	and	0x81,d0
-	cmp	1,d0
-	bne	1f
-	movbu	(26,a2),d2
-	extb	d2
-	movbu	(27,a2),d3
-	extb	d3
-	mov	d2,d0				/* either out of range: neither */
-	add	7,d0
-	cmp	15,d0
-	bcc	0f
-	mov	d3,d0
-	add	7,d0
-	cmp	15,d0
-	bcs	1f
-0:	clr	d2
-	clr	d3
-1:	mov	d2,d0
+	call	wb_get,[],0			/* (edit.s) */
+	mov	d0,d2
+	mov	d1,d3
+	mov	d2,d0
 	or	d3,d0
 	bne	2f
 	call	li_num,[],0
@@ -917,33 +912,20 @@ k_wb:	/* A-B and G-M, those that are not 0 (cc_stub.s cc_wb_shift) */
 8:	mov	1,d0
 9:	ret	[d3],12
 
-k_tone:	/* the signed byte at the offset, -7..7, if the look has a tone (cc_stub.s), or the choice with a * (tone.s), grey while it waits */
-	add	-8,sp
+k_tone:	/* the signed byte at the offset, -7..7, if the look has a tone (cc_stub.s) */
+	add	-4,sp
+	clr	d0
 	movbu	(32,a2),d1
 	cmp	1,d1
 	bne	1f
-	mov	d2,d0
-	add	-35,d0
-	call	tn_pos,[],0
-	mov	d0,(4,sp)
 	mov	d2,a0
 	add	a2,a0
-	call	tn_want,[],0
-	mov	d0,d2
+	movbu	(a0),d0
+	call	ed_s7,[],0
+1:	mov	d0,d2
 	call	li_num,[],0
-	mov	(4,sp),d0
-	call	tn_star,[],0
-	cmp	0,d0
-	beq	2f
-	mov	(gr_pend),d0
-	xor	1,d0
-	ret	[],8
-2:	mov	d2,d0				/* 0 or not */
-	ret	[],8
-1:	clr	d0
-	call	li_num,[],0
-	clr	d0
-	ret	[],8
+	mov	d2,d0				/* 0 or not */
+	ret	[],4
 
 k_tint:	/* split toning at the offset: colour in the low nibble, strength -5..5 in the high (cc_stub.s st_valid) */
 	add	-4,sp
@@ -1088,7 +1070,7 @@ li_build:
 9:	ret	[d2,d3,a2,a3],36
 
 	.include	"grain.s"
-	.include	"tone.s"
+	.include	"edit.s"
 	.text
 	.balign	4
 kinds:	.long	k_sat, k_grain, k_glow, k_wb, k_tone, k_tint, k_filter
@@ -1100,19 +1082,13 @@ kinds:	.long	k_sat, k_grain, k_glow, k_wb, k_tone, k_tint, k_filter
 glows:	WORDS	bloom, halo, clar
 tints:	WORDS	yellow, orange, verm, red, mag, violet, blue, azure, cyan, teal, green, lime
 	.balign	2
-	.equ	K_SAT,		0
-	.equ	K_GRAIN,	1
-	.equ	K_GLOW,		2
-	.equ	K_WB,		3
-	.equ	K_TONE,		4
-	.equ	K_TINT,		5
-	.equ	K_FILTER,	6
 	.macro	AT y, h
 	.hword	\y, \h
 	.endm
-	.macro	ROW name, y, kind, offs
+	/* rows by number: what li_sel holds, the same in both layouts */
+	.macro	ROW name, y, kind, offs, no
 	.hword	\y
-	.byte	\kind, \offs, \name - strs, 0
+	.byte	\kind, \offs, \name - strs, \no
 	.endm
 	.balign	4
 lay_colour:
@@ -1122,15 +1098,15 @@ lay_colour:
 	AT	265, 1
 	AT	355, 1
 	.long	0
-	ROW	s_sat, 89, K_SAT, 0
-	ROW	s_grain, 176, K_GRAIN, 0
-	ROW	s_glow, 204, K_GLOW, 0
-	ROW	s_wb, 232, K_WB, 0
-	ROW	s_hi, 266, K_TONE, 35
-	ROW	s_mid, 294, K_TONE, 36
-	ROW	s_sh, 322, K_TONE, 37
-	ROW	s_htint, 356, K_TINT, 62
-	ROW	s_stint, 384, K_TINT, 61
+	ROW	s_sat, 89, K_SAT, 38, 0
+	ROW	s_grain, 176, K_GRAIN, 24, 1
+	ROW	s_glow, 204, K_GLOW, 28, 2
+	ROW	s_wb, 232, K_WB, 25, 3
+	ROW	s_hi, 266, K_TONE, 35, 4
+	ROW	s_mid, 294, K_TONE, 36, 5
+	ROW	s_sh, 322, K_TONE, 37, 6
+	ROW	s_htint, 356, K_TINT, 62, 7
+	ROW	s_stint, 384, K_TINT, 61, 8
 	.hword	0
 	.balign	4
 lay_bw:
@@ -1139,13 +1115,13 @@ lay_bw:
 	AT	150, 1
 	AT	240, 1
 	.long	0
-	ROW	s_filter, 89, K_FILTER, 0
-	ROW	s_grain, 117, K_GRAIN, 0
-	ROW	s_hi, 151, K_TONE, 35
-	ROW	s_mid, 179, K_TONE, 36
-	ROW	s_sh, 207, K_TONE, 37
-	ROW	s_htint, 241, K_TINT, 62
-	ROW	s_stint, 269, K_TINT, 61
+	ROW	s_filter, 89, K_FILTER, 0, 0
+	ROW	s_grain, 117, K_GRAIN, 24, 1
+	ROW	s_hi, 151, K_TONE, 35, 4
+	ROW	s_mid, 179, K_TONE, 36, 5
+	ROW	s_sh, 207, K_TONE, 37, 6
+	ROW	s_htint, 241, K_TINT, 62, 7
+	ROW	s_stint, 269, K_TINT, 61, 8
 	.hword	0
 	.macro	ITEM x, y, w, h, col, align, fill, n
 	.hword	\x, \y, \w, \h

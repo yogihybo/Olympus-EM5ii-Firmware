@@ -5,6 +5,8 @@ Tags: X = seen in om-emu, D = from the code, U = the user's decision.
 
 **Decision (U):** make the panel's other fields editable, tones first. Changes are lost at power off, as grain's (notes/52); `LOOKS.BIN` is never written.
 
+**Since L10a all rows can be changed: `ext/tone.s` is now `ext/edit.s`, and its tables are gone (notes/55).**
+
 ## What it does (`ext/tone.s`, with `ext/grain.s`)
 
 - UP / DOWN move the bar between the rows that can be changed: Grain, Highlights, Midtones, Shadows (colour and B&W). The row is kept when the wheel closes.
@@ -84,7 +86,7 @@ LEFT puts live view back with the value (user).
 Changes stay with their look, the next slot has its own values (user).
 P-MF and Custom Features work (user): every check passed. A short movie was recorded (PC230177).
 
-## What the other settings would need (read in `cc_stub.s`, 2026-12-23; not built)
+## What the other settings would need (read in `cc_stub.s`, 2026-12-23; built since, notes/55)
 All go in the second block (21 KB free), as grain and tones: no new hook, no new cave. The record's bytes are read by the look engine as it works.
 
 | Setting | Record | Editor | Live view |

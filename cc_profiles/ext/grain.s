@@ -4,7 +4,8 @@
  * With the panel showing, RIGHT opens a small list at the Grain row; UP / DOWN choose, OK takes it, LEFT, MENU or INFO leave it, a dial
  * leaves it and turns as ever. The choice is per slot and lasts until the camera is turned off. It is written to the look's record
  * in the loader's heap copy of LOOKS.BIN (byte 24), or the built-in B&W stock's beside it: the engine reads it there for every
- * photo, and the noise filter with it (cc_stub.s). The file is never touched, "Default" puts the look's own value back.
+ * photo, and the noise filter with it (cc_stub.s). The file is never touched, "Default" puts the look's own value back. The keys here serve
+ * the other rows too (edit.s), and gr_apply writes all of them.
  *
  * A photo's processing reads that byte more than once, so it is only written while no photo is in work: when every unit
  * of the camera's image buffer pool is free. Otherwise the choice waits (gr_pend, tried
@@ -15,7 +16,6 @@
 	.equ	POOL_USED,	0xa1c29170		/* rec_main_buff_pool 0xa1c2916c: +4 units in use, a bit each */
 	.equ	NCOL,		29			/* colour slots, then the 10 B&W stocks */
 	.equ	NGR,		39
-	.equ	DEF_OFF,	40			/* gr_def - gr_ovr */
 	.equ	EV_UP,		0x9004			/* presses; the release is the next code */
 	.equ	EV_DOWN,	0x9006
 	.equ	EV_LEFT,	0x9008
@@ -37,44 +37,7 @@ gr_idx:	mov	(li_slot),d0
 	add	NCOL,d0
 1:	retf	[],0
 
-/* a0 = the record of d0 = 0..38. Uses d0 */
-gr_rec:	mov	(PACK),a0
-	cmp	NCOL,d0
-	bcs	1f
-	add	-NCOL,d0
-	add	6400 - 64,a0
-1:	asl	6,d0
-	add	d0,a0
-	add	64,a0
-	retf	[],0
-
-/* d0 = the look's own grain for the slot d0, whatever was chosen. Uses d1, a0, a1 */
-gr_own:
-	add	-4,sp
-	mov	gr_ovr,a1
-	add	d0,a1
-	bra	1f
-/* d0 = the grain the slot d0 is to have: the choice, else the look's own. Uses d1, a0, a1 */
-gr_want:
-	add	-4,sp
-	mov	gr_ovr,a1
-	add	d0,a1
-	movbu	(a1),d1
-	cmp	0,d1
-	beq	1f
-	mov	d1,d0
-	bra	2f
-1:	movbu	(DEF_OFF,a1),d1
-	cmp	0,d1
-	beq	3f
-	mov	d1,d0
-2:	add	-1,d0
-	ret	[],4
-3:	call	gr_rec,[],0
-	movbu	(24,a0),d0
-	ret	[],4
-
-/* gr_apply: the waiting choices into the records, if no photo is in work. d0 = 1 if that was done now */
+/* gr_apply: what waits into the records, if no photo is in work. d0 = 1 if that was done now */
 	.global	gr_apply
 gr_apply:
 	mov	(gr_pend),d0
@@ -86,28 +49,28 @@ gr_apply:
 	beq	2f
 	clr	d0
 	retf	[],0
-2:	movm	[d2],(sp)
+2:	movm	[d2,a2],(sp)
 	add	-4,sp
-	clr	d2
-3:	mov	gr_def,a1
-	add	d2,a1
-	movbu	(a1),d0
-	cmp	0,d0
-	beq	4f
-	mov	d2,d0
-	call	gr_want,[],0
-	mov	d0,d1
-	mov	d2,d0
-	call	gr_rec,[],0
-	movbu	d1,(24,a0)
-4:	inc	d2
-	cmp	NGR,d2
+	mov	(PACK),a2
+	add	64,a2
+	mov	want_rec,a1
+	mov	NGR,d2
+3:	cmp	NGR - NCOL,d2			/* the B&W stocks lie apart */
+	bne	4f
+	mov	(PACK),a2
+	add	6400,a2
+4:	mov	a2,a0
+	call	ed_copy,[],0			/* only words that differ */
+	add	64,a2
+	add	-1,d2
 	bne	3b
-	call	tn_apply,[],0			/* tone.s */
+	mov	(PACK),a0			/* live view makes its tone curve anew */
+	mov	-1,d0
+	mov	d0,(TN_KEY,a0)
 	clr	d0
 	mov	d0,(gr_pend)
 	mov	1,d0
-	ret	[d2],8
+	ret	[d2,a2],12
 
 /* the first block calls this on every GUI message, in the task that handles the keys */
 	.global	b2_ev
@@ -170,18 +133,24 @@ gr_key:
 5:	call	tn_cancel,[],0
 	bra	.Lgk_not
 
-2:	cmp	0,d3				/* RIGHT: the list */
-	bne	.Lgk_took
-	mov	(li_sel),d0
-	cmp	0,d0
+2:	cmp	1,d3				/* RIGHT: the row's list or box, or a box's second part */
+	beq	.Lgk_took
+	bcs	1f
+	call	tn_next,[],0
+	bra	.Lgk_took
+1:	mov	(li_sel),d0
+	cmp	R_GRAIN,d0
 	beq	1f
 	call	tn_open,[],0
 	bra	.Lgk_took
-1:	call	gr_idx,[],0
-	mov	gr_ovr,a0
-	add	d0,a0
-	movbu	(a0),d0
-	mov	d0,(gr_pick)
+1:	call	ed_cur,[],0
+	call	ed_diff,[],0
+	cmp	0,d0
+	beq	1f
+	call	ed_want,[],0
+	movbu	(24,a0),d0
+	inc	d0
+1:	mov	d0,(gr_pick)
 	call	gr_show,[],0
 	bra	.Lgk_took
 
@@ -200,7 +169,7 @@ gr_key:
 	bra	.Lgk_took
 1:	cmp	2,d3
 	bne	1f
-	cmp	0,d0				/* a tone's box: the value, up is +1 */
+	cmp	0,d0				/* a box: the value, up is +1 */
 	beq	2f
 	not	d0
 	inc	d0
@@ -210,6 +179,11 @@ gr_key:
 	bne	2f
 	call	gr_close,[],0			/* OK: it is written already */
 	bra	.Lgk_took
+2:	cmp	EV_LEFT,d2
+	bne	2f
+	call	tn_back,[],0			/* from the second part to the first */
+	cmp	0,d0
+	bne	.Lgk_took
 2:	call	tn_cancel,[],0			/* LEFT, MENU, INFO */
 	bra	.Lgk_took
 1:
@@ -221,20 +195,15 @@ gr_key:
 	cmp	EV_OK,d2
 	bne	7f
 	mov	d0,d3				/* OK */
-	call	gr_idx,[],0
-	mov	d0,d1
-	mov	gr_def,a1
-	add	d1,a1
-	movbu	(a1),d0
-	cmp	0,d0
-	bne	8f
-	mov	d1,d0				/* the look's own value, the first time */
-	call	gr_rec,[],0
-	movbu	(24,a0),d0
-	inc	d0
-	movbu	d0,(a1)
-8:	mov	d3,d0
-	movbu	d0,(-DEF_OFF,a1)
+	call	ed_cur,[],0
+	call	ed_reset,[],0			/* "Default" */
+	cmp	0,d3
+	beq	8f
+	call	ed_want,[],0
+	mov	d3,d0
+	add	-1,d0
+	movbu	d0,(24,a0)
+8:
 	mov	1,d0
 	mov	d0,(gr_pend)
 	call	gr_apply,[],0
@@ -330,8 +299,8 @@ gr_defw:
 	mov	0x28,d0
 	movbu	d0,(a3)
 	inc	a3
-	call	gr_idx,[],0
-	call	gr_own,[],0
+	call	ed_own,[],0
+	movbu	(24,a0),d0
 	call	gr_name,[],0
 	call	li_cat,[],0
 	mov	0x29,d0
@@ -398,9 +367,7 @@ gr_words:	.byte	s_default - strs, s_offw - strs, s_fine - strs, s_film - strs
 	.section .work, "aw", @nobits
 	.balign	4
 	.global	gr_open, gr_eat
-gr_open:	.space	4			/* 1: the list is showing; 2: a tone's box (tone.s) */
+gr_open:	.space	4			/* 1: the list is showing; 2: a value's box (edit.s) */
 gr_pick:	.space	4			/* the choice its bar is on */
 gr_eat:		.space	4			/* the release to swallow, 0 = none */
 gr_pend:	.space	4			/* choices wait to be written */
-gr_ovr:		.space	40			/* per slot: 0 Default, 1 Off, 2 Fine, 3 Film */
-gr_def:		.space	40			/* the look's own grain + 1, once a choice was made */

@@ -18,10 +18,10 @@ const vis=async i=>await u32(await u32(B2+S2.li_w+4*i)+16)&1,colour=async i=>u32
 const file=fs.readFileSync(F),pack=async()=>{const c=await rd(P+64,64*29),m=await rd(P+6400,640);return [...Array(29).keys()].map(i=>c[64*i+24]).concat([...Array(10).keys()].map(i=>m[64*i+24]));},all=async()=>Buffer.concat([await rd(P,64+64*32),await rd(P+6400,640)]);
 const gv=async bw=>text(S2.W_VAL+(bw?1:1)),ui=async()=>[(await st()).gui,await li('gr_open'),await vis(S2.W_PF),await vis(S2.W_PT+3)];
 if(!await li('li_on')){await goto(1,0);await key('info');}
-await goto(4,0);const first=await pack(),before=await all();
+await goto(4,0);await key('down');const first=await pack(),before=await all();
 chk('the records as in the file',first.slice(0,29),[...Array(29).keys()].map(i=>file[64+64*i+24]));
 chk('Classic Neg: Fine, the arrow shown, no list',[await gv(),await vis(S2.W_ARW),...(await ui())],['Fine',1,'0x0202',0,0,0]);
-await key('down','up','left');chk('the arrows neither change the slot nor Vivid nor open it',[await get(617),await get(618),await li('gr_open')],[4,0,0]);
+await key('up','down','left');chk('the arrows neither change the slot nor Vivid nor open it',[await get(617),await get(618),await li('gr_open')],[4,0,0]);
 await key('right');chk('RIGHT opens it, on Default',[...(await ui()),await li('gr_pick'),await Promise.all([0,1,2,3].map(i=>text(S2.W_PT+i)))],['0x0202',1,1,1,0,['Default (Fine)','Off','Fine','Film']]);
 await key('up');chk('UP stays on the first',await li('gr_pick'),0);await key('down','down','down','down');chk('DOWN stops at the last',await li('gr_pick'),3);
 for(const k of ['left','menu','info']){await key(k);chk(`${k.toUpperCase()} leaves it: nothing changed, the panel and the wheel stay`,[...(await ui()),await li('li_mode'),await gv(),Buffer.compare(before,await all())],['0x0202',0,0,0,1,'Fine',0]);await key('right');}
@@ -34,15 +34,15 @@ await goto(4,0);await key('right','up','up','ok');want[3]=0;chk('Off*',[await gv
 // a photo in work: a unit of the pool in use, and the effects' 8 as in a burst on the camera
 const U=0xa1c29170,K=0xa1c291ac,u0=await u32(U),k0=await u32(K);console.log('  the pool here: in use',hx(u0),'kept',hx(k0));
 await w32(K,0xff0);await w32(U,0xff1);await key('right','down','ok');
-chk('a photo in work: the choice is shown grey, the record untouched',[await gv(),await colour(S2.W_VAL+1),await pack(),await li('gr_pend')],['Fine*',25,want,1]);
-await key('up');chk('still waiting on the next message',await li('gr_pend'),1);
+chk('a photo in work: the choice (its own: no *) waits, the record untouched',[await gv(),await pack(),await li('gr_pend')],['Fine',want,1]);
+await key('down','up');chk('still waiting on the next message',await li('gr_pend'),1);
 await key('ok');await sleep(600);chk('the wheel closed with the choice waiting',[(await st()).gui,await li('gr_pend')],['0x0108',1]);
 await w32(U,0xff0);await key('s1');chk('only the effects\' units still in use: it waits',[await pack(),await li('gr_pend')],[want,1]);
 await w32(U,0);await key('s1');want[3]=1;chk('every unit free: written from live view',[await pack(),await li('gr_pend')],[want,0]);
 await w32(U,u0);await w32(K,k0);
 for(let k=0;k<4&&(await st()).gui!=='0x0202';k++){await key('exp');await sleep(900);}
-chk('opened again: Fine*, in yellow',[await gv(),await colour(S2.W_VAL+1)],['Fine*',1]);
-await key('right','up','up','ok');want[3]=first[3];chk('Default: the look\'s own value back, no *',[await gv(),await pack()],['Fine',want]);
+chk('opened again: Fine, in yellow',[await gv(),await colour(S2.W_VAL+1)],['Fine',1]);
+await key('right');chk('the look\'s own value is Default',await li('gr_pick'),0);await key('ok');want[3]=first[3];chk('Default: the look\'s own value back, no *',[await gv(),await pack()],['Fine',want]);
 await goto(9,-4);await key('right','down','down','down','ok');want[29+8]=2;chk('B&W 09 Sepia Print: Film*, only its byte',[await gv(),await pack()],['Film*',want]);
 await key('right','up','up','up','ok');want[37]=first[37];chk('and Default again: the pack byte for byte as loaded',[await pack(),Buffer.compare(before,await all())],[want,0]);
 await goto(0,0);await key('right');chk('no look in the slot: the arrows are the wheel\'s again',[await li('gr_open'),await get(617)],[0,1]);

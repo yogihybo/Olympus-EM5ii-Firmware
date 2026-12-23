@@ -56,5 +56,5 @@ Update `a4dc1d1a69c9d870...`; the way back is L9c, `e29f6304eb170447...`.
 then the menu, P-MF and a photo.
 
 **On the camera (2026-12-23, L9d, Panasonic 20mm):** starts, and the wheel on 01: Velvia has the grey ring and the clear centre (SHOT0123), also with the grain list open
-(SHOT0124); a photo was taken (PC230190). So the other processor does run the second block's code. Not reported yet: the time to open, slot 0 and back, B&W at Vivid -4,
-opening it five times, Partial Color, the menu, P-MF.
+(SHOT0124); a photo was taken (PC230190). So the other processor does run the second block's code. The user then reported all the rest as good too: opens without a wait, slot 0
+and back, B&W at Vivid -4, opening it five times, Partial Color, the menu, P-MF.

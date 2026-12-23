@@ -29,7 +29,7 @@ await dial('main',-1);chk('-4: B&W',await say(),ours('B&W -4'));await shot('d2-b
 await goto(11,-4);chk('B&W 11, no look: still ours',await say(),ours('B&W -4'));
 await goto(0,-4);chk('slot 0 at -4: stock',await say(),stock);await goto(29,0);chk('slot 29',await say(),ours('Color 0'));
 await goto(4,0);await key('info');chk('with the panel',await say(),ours('Color 0'));await shot('d3-panel');
-await key('right');chk('with the grain list',await say(),ours('Color 0'));await key('left','down','right','up');chk('with a tone box',await say(),ours('Color 0'));await key('left','up');
+await key('down','right');chk('with the grain list',await say(),ours('Color 0'));await key('left','down','down','down','right','up');chk('with a tone box',await say(),ours('Color 0'));await key('left','up','up','up');
 await dial('sub',-1);await dial('sub',1);await key('info');chk('panel off',await say(),ours('Color 0'));
 for(let i=0;i<15;i++)await post('/api/input?sync=1',{type:'dial',id:'sub',detents:i%2?2:-3});await sleep(500);{const h=await get(617);chk('after fast turns',await say(),h?ours('Color 0'):stock);}
 await goto(4,0);await key('ok');await sleep(700);chk('OK closes',(await st()).gui,'0x0108');

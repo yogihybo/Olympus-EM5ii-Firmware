@@ -4,12 +4,68 @@ What changed in each version, newest first. Every version was flashed and tested
 
 **To update:** download the [latest release](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases/latest) (*Source code (zip)*), run the builder again and flash the new file
 ([Install](README.md#install), steps 3 to 6). You can go straight from any older version, or from stock 4.1. `LOOKS.BIN` on your card stays as it is.
+Versions with *alpha* in the number are test versions: get them from the [Releases page](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases).
 
-**Which version do I have?** The builder prints the version when it runs. The camera can't show it: *Setup › Firmware* reads
-**Body 4.1 CC** for every version. If the AF Mode bar has **P-MF**, you have 1.1 or newer.
+**Which version do I have?** The builder prints the version when it runs. From 1.2.0-alpha.1, the camera shows it under
+*Custom Features › Firmware*. Before that it can't show it: *Setup › Firmware* reads **Body 4.1 CC** for every version. If the AF Mode bar has **P-MF**, you have 1.1 or newer.
 
 **Numbering:** the second number goes up for new features (1.1 → 1.2); a third number is for fixes and small additions (1.1.1). The build name in brackets is the one used in the
 [technical docs](docs/TECHNICAL.md#4-flash-ladder).
+
+## 1.2.0-alpha.3 (2026-12-23, build L10a)
+
+A third test version of 1.2. It includes everything in 1.2.0-alpha.2.
+
+**New: change a look on the camera.** With the look info panel open (**INFO** on the Color Creator wheel), UP / DOWN choose a row, RIGHT opens it, UP / DOWN change the value and OK keeps it.
+LEFT, MENU, INFO or a dial put the old value back.
+- Colour looks: saturation (all 12 colours together), grain, glow and its strength, white balance shift (A-B and G-M), highlights, midtones, shadows, and the two tints with their strength.
+- B&W stocks: colour filter, grain, highlights, midtones, shadows and the two tints.
+- Live view shows each change at once, except grain and glow, which only show in the photo.
+- A changed value has a `*`, and the look's own value is shown while you edit.
+- **Changes last until you turn the camera off.** They stay with that look, and `LOOKS.BIN` is never written.
+- While the camera is still working on photos, a change waits (grey) and is used once they are done.
+
+**New: a grey wheel.** On a look the wheel is grey with a clear centre, because its colours only mean something in slot 0, stock Color Creator, which keeps them.
+This needs a `LOOKS.BIN` with all 29 looks; with fewer the wheel stays coloured.
+
+**Changed**
+- With a look, the dials on the wheel are named *Look* and *Color* (*B&W* at −4) instead of *Color* and *Vivid*.
+- The wheel stays open for 60 seconds while the panel shows, instead of 8.
+- With the panel open, the arrow buttons work the panel instead of the wheel; the dials still choose the look.
+
+**Not checked:** changing a look while a movie is recording.
+
+## 1.2.0-alpha.2 (2026-12-23, build L7b)
+
+A second test version of 1.2. It includes everything in 1.2.0-alpha.1.
+
+**New: look info panel.** On the Color Creator wheel, **INFO** shows or hides the selected look's settings:
+- Colour looks: saturation (the average, and a bar for each of 12 colours), grain, glow, white balance shift, highlights, midtones, shadows, and the highlight and shadow tints.
+- B&W stocks: colour filter, grain, highlights, midtones, shadows and the two tints.
+- It follows the dial. Yellow values are the ones the look changes. It is for viewing only, and everything shown comes from `LOOKS.BIN` or the built-in B&W stocks.
+- It starts hidden each time the camera is turned on. A slot without a look has no panel.
+
+**Changed**
+- INFO on the wheel used to close it, as OK does. OK still closes it. Without a look in the slot, INFO does nothing.
+- The Custom Features tab's icon: even edges, a straight lightning bolt and a clearer cut corner.
+
+**Tested** on a real E-M5 Mark II: the panel with colour looks and B&W stocks, while turning the dial. Every look's values were checked against `LOOKS.BIN` in an emulator.
+
+## 1.2.0-alpha.1 (2026-12-22, build L7a)
+
+A test version of 1.2. It includes everything in 1.1.2.
+
+**New: Custom Features**, a sixth tab at the end of the menu, after Setup, with its own icon:
+- **Distance Bar** (default On): Off hides the focus distance bar in live view. The Preset MF screen keeps its scale.
+- **Stacking, Any Lens** (default Off): On lets any lens that offers Focus BKT do focus stacking, not only the lenses on Olympus's list.
+- **Unlock Movie Time Limit** (default Off): On lets movies run past 29 minutes. Files still split at 4 GB, at most 5, and heat can still stop recording.
+- **Looks Pack:** how many looks are loaded, or *Not loaded*.
+- **Firmware:** this firmware's version, so the camera can show which one you have.
+
+The settings are kept when the camera is off. At their defaults the camera works as in 1.1.2.
+
+**Tested** on a real E-M5 Mark II: every row and its setting, kept after power-off and on; the Preset MF screen with the distance bar off; Looks Pack when
+the menu is opened before the looks load; focus stacking offered with a lens not on Olympus's list. A movie past 29 minutes was tested in an emulator only.
 
 ## 1.1.2 (2026-12-22, build L6z)
 

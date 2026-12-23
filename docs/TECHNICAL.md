@@ -1,5 +1,7 @@
 # Technical reference — Caduceus port for the Olympus OM-D E-M5 Mark II (fw 4.1)
 
+*This page describes 1.1.2. For the 1.2 test versions (Custom Features menu, look info panel, changing a look on the camera), see the [same page on `release-1.2`](https://github.com/yogihybo/Olympus-EM5ii-Firmware/blob/release-1.2/docs/TECHNICAL.md).*
+
 How the port works, how it was verified, and how to build it from source. For installing and
 using it, see the [README](../README.md). Detailed research logs are in [`notes/`](../notes/).
 

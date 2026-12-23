@@ -1,9 +1,13 @@
 # E-M5 II plugins (`PLUGIN.BIN`)
 
+> **Not in the released firmware.** The plugin layer was tested in the camera's memory only and has been parked since
+> 2026-12-05 (step L7 in [`notes/23`](../notes/23-flash-ladder.md)). A `PLUGIN.BIN` on the card does nothing: the firmware runs no code from the card.
+> New features go into the [feature block](../docs/TECHNICAL.md#the-feature-block-l6o) instead.
+
 Test plugin and packager for the E-M5 II (`0x1180`, fw 4.1) port's SD plugin layer
 (`cc_profiles/cc_stub.s` section `.plug`; design and ABI in
 [`notes/22-sd-patch-loader.md`](../notes/22-sd-patch-loader.md)). The layer follows upstream
-caduceus-ep7's E-P7 plugin loader: on the first half-press after `LOOKS.BIN` loads, the port
+caduceus-ep7's E-P7 plugin loader. With the layer in memory, on the first half-press after `LOOKS.BIN` loads, the port
 reads `C:\E118MOD\PLUGIN.BIN` into an 8 KiB heap block, checks it, and calls `init` through the
 block's cached alias. Nothing is written into the firmware image.
 

@@ -103,7 +103,7 @@ All versions are in the [changelog](CHANGELOG.md).
   </p>
 - **Color Creator slots 1–29 are film looks:** Velvia, Astia, Classic Chrome, Classic Neg, Portra 400,
   CineStill 800, Polaroid and more (the 29 colour looks in Caduceus Standard 1.3). Slot 0 stays stock Color Creator.
-- **10 B&W film stocks:** turn Vivid all the way down (−4) and slots 1–10 become Acros, Tri-X 400, HP5 Plus,
+- **10 B&W film stocks:** turn the rear dial all the way down (−4) and slots 1–10 become Acros, Tri-X 400, HP5 Plus,
   Pan F 50, T-Max 100, SFX 200, Delta 3200, Red Contrast, Sepia Print and Cyanotype.
 - **Real in-camera rendering:** per-colour hue/saturation/lightness, white balance shift, colour matrix, tone curve,
   split toning, film grain, bloom, halation and clarity, all done by the camera's own image processor in the JPEG.
@@ -280,7 +280,7 @@ There are two ways, depending on whether you want stock for a moment or for good
 2. Open **Color Creator**: `Fn2`, or in the Super Control Panel choose Color Creator under Picture Mode and press
    **UP** (the ▲ above its icon).
 3. Turn the dial to pick a slot: **1–29** are your looks, **0** is stock Color Creator.
-4. For black and white, turn **Vivid** all the way down (**−4**): slots **1–10** are the B&W stocks. One click up
+4. For black and white, turn the rear dial (**Color** on the wheel; **Vivid** before 1.2.0-alpha.3) all the way down (**−4**): slots **1–10** are the B&W stocks. One click up
    returns to the colour looks.
 5. *Test versions, from 1.2.0-alpha.2:* press **INFO** on the wheel to show or hide the selected look's settings. The panel stays
    on until you press INFO again or turn the camera off. A slot without a look has no panel.
@@ -361,11 +361,11 @@ You need a lens with electronic focus; it works for stills (movie mode has its o
 | Olympus 45mm | Works |
 | Panasonic 14-42mm (not the power zoom) | Works. After zooming, give the lens a moment to return to the preset distance (same behaviour as in S-AF) |
 | Panasonic 20mm | Works |
-| Panasonic 12-32mm | Works in 1.1.2: the lens moves, the camera stays quick and AF-ON works (reported by a user). At 12mm the first move landed too far; 1.1.2 then makes a second move, not yet tried on this lens. In 1.1.1 the lens doesn't move, the camera can become slow, and AF-ON may stop working |
+| Panasonic 12-32mm | Works in 1.1.2: the lens moves, the camera stays quick and AF-ON works (reported by a user). It reaches the distance you set at every zoom setting, sometimes with a second move, and takes a moment to settle after zooming (confirmed by a user). In 1.1.1 the lens doesn't move, the camera can become slow, and AF-ON may stop working |
 | OM System 12-45mm | Seemed fine in a 1.1.2 test version (reported by a user) |
 
 With the 12-32mm, update to 1.1.2. If the camera has become slow on 1.1.1, choosing S-AF and turning it off and on may clear it. The distance shown for the same subject can differ a little between lenses: each lens reports its own distance. Other lenses should work but haven't been tried.
-Tell us how yours does in [issue 4](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues/4).
+Tell us how yours does in [Issues](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues).
 
 ### Custom Features
 
@@ -379,7 +379,7 @@ Tell us how yours does in [issue 4](https://github.com/yogihybo/Olympus-EM5ii-Fi
 | Looks Pack | | How many looks are loaded from `LOOKS.BIN`, or *Not loaded*. Looks load at the first half-press after power-on |
 | Firmware | | This firmware's version |
 
-Settings are kept when the camera is off. With everything at its default the camera works as in 1.1.2.
+Settings are kept when the camera is off. With everything at its default, the distance bar, focus stacking and movies work as in 1.1.2.
 
 ## Make and share looks
 
@@ -390,8 +390,8 @@ half-press after power-on. No re-flashing needed.
 ## How it works, and for developers
 
 The firmware gets small, fixed hooks into the camera's own image pipeline, placed in unused space in the official
-firmware. The distance bar and Preset MF sit together in a separate block in the camera's flash, which is checked each
-time it is loaded; if that check ever fails, the camera carries on without those two features. Looks are data read from the card, and nothing on the card is ever run as code. Each feature group was
+firmware. The distance bar, Preset MF, the Custom Features menu and the look info panel sit in two separate blocks in the camera's flash, which are checked each
+time they are loaded; if a check ever fails, the camera carries on without the features in that block. Looks are data read from the card, and nothing on the card is ever run as code. Each feature group was
 tested in the camera's memory over Wi-Fi first, then flashed one group at a time.
 
 - **[docs/TECHNICAL.md](docs/TECHNICAL.md):** architecture, hook map, memory use, verification, building from

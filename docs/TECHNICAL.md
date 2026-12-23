@@ -401,9 +401,9 @@ The names are from the debug shell's `lens trouble`. The user's camera with a le
 dispatcher's own (24 B). The camera sends commands one at a time: the current one is at `0x6182da54`, up to 16 wait behind it, and its completion (`0x6016011a`) starts the next. A command that fails or
 is refused is answered with an error code, `0x64xx` or `0x65xx`; most commands to a lens that isn't ready are refused with `0x650a` (`0x60164b48`).
 
-**Open: the Panasonic 12-32mm.** With it, 1.1.1 and 1.1.2-alpha.1 were reported slow (5 s or more to open the Super Control Panel or a photo), with AF-ON dead in S-AF ([issue 4](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues/4)).
+**The Panasonic 12-32mm (solved in 1.1.2).** With it, 1.1.1 and 1.1.2-alpha.1 were reported slow (5 s or more to open the Super Control Panel or a photo), with AF-ON dead in S-AF ([issue 4](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues/4)).
 Not reproduced with a Panasonic 14-42mm or an Olympus 12mm, and the cause is not known. A focus command the lens doesn't answer holds up all the later ones for about 10 s (3.5 s, sent up to three times), which fits, but the checks above
-would not prevent that. Since L6w this lens isn't sent that command; not yet tried on one. See [`notes/45`](../notes/45-preset-mf-backport.md) §36 and §40.
+would not prevent that. Since L6w this lens isn't sent that command, and a user reports that it works. See [`notes/45`](../notes/45-preset-mf-backport.md) §36 and §40.
 
 #### Holding the distance
 The focus task (state at `*0xa1c1ce60`) copies the settings it needs before every half-press. Byte `+6` is the AF mode, and byte `+5` is the lock byte, from setting 65. With the lock byte at 1,
@@ -499,7 +499,7 @@ Super Control Panel, and the Super Control Panel and the distance setting work a
 
 L6z, flashed 2026-12-22: P-MF works with the Panasonic 14-42mm and 20mm and the Olympus 12mm and 45mm.
 
-**Reported by a user (1.1.2-alpha.2):** the drive by motor position on a Panasonic 12-32mm works, without the slow camera. Not confirmed on one: the correction (L6z).
+**Reported by a user (1.1.2-alpha.2):** the drive by motor position on a Panasonic 12-32mm works, without the slow camera. **On 1.2.0-alpha.1 (2026-12-23):** with the correction (L6z) it reaches the set distance at every focal length.
 
 **Not confirmed on the camera:** the lens safeguards with a lens that collapses by hand.
 
@@ -855,7 +855,7 @@ python -I cc_profiles/make_l6m.py --build build/L6m --ram-slices
 # RWU and the bar's changed sectors (LG0U..):
 python -I cc_profiles/make_l6n.py --build build/L6n --ram-slices
 
-# L6o (the feature block: distance bar and Preset MF) on top of the L6n recipe: assembles the block and the stubs, and
+# The feature block (L6o to the current step) on top of the L6n recipe: assembles both parts and the stubs, and
 # writes the image, the recipe L10a.json and the RAM-test slices into build/ext/; then check the loader, build the
 # update file and the two ways back into build/L10a/ and run every pre-flash check:
 python -I cc_profiles/ext/make_ext.py
@@ -974,13 +974,13 @@ The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BI
 
 ## 5. Repository Layout
 
-- **`cc_profiles/`** ([README](../cc_profiles/README.md)) — Caduceus-compatible assembly stub, linker script, patcher, real-ISA `om-emu` verifier (`141/141`), RAM-only slice generator, and guarded `U_SHELL` client; flash-ladder builder and checks ([`flash_ladder.py`](../cc_profiles/flash_ladder.py)), the camera-updater validator harness ([`verify_updater.mjs`](../cc_profiles/verify_updater.mjs)), entry-stub and pool-hook equivalence checks ([`verify_stubs.mjs`](../cc_profiles/verify_stubs.mjs), [`verify_pool_hook.mjs`](../cc_profiles/verify_pool_hook.mjs)), the RAM-only SD plugin layer check ([`verify_plugin.mjs`](../cc_profiles/verify_plugin.mjs)), and the distance bar ([`hud_dof.s`](../cc_profiles/hud_dof.s), its builder [`build_hud_dof.py`](../cc_profiles/build_hud_dof.py), om-emu check [`verify_hud_dof.mjs`](../cc_profiles/verify_hud_dof.mjs), RAM-test session and reader `hud_session.py` / `hud_read.py`). L6j: `make_wb_unlock.py` (recipe, update file, RAM-test slices), `verify_wb_cc_rule.mjs` (the restriction engine in om-emu) and `trace_wb_cc.mjs` (the differential PC tracer used to find it). L6o: `ext/` (the feature block, its stubs, build and pre-flash checks), `premf/` (Preset MF), `flash_ext_loader.s` and `verify_flash_ext.mjs` (the loader).
-- **`em5ii_patch.py`, `patch/`, `Build update (*)`** — the user patcher, its recipe, and double-click launchers.
+- **`cc_profiles/`** ([README](../cc_profiles/README.md), which lists every file) — the firmware source, its build and checks: the look engine (`cc_stub.s`), the steps on top of it, the feature block (`ext/`), Preset MF ([`premf/`](../cc_profiles/premf/README.md)), the flash ladder, the emulator checks and the camera test tools.
+- **`em5ii_patch.py`, `patch/`, `Build update (*)`** — the user patcher, the recipes of the flashed steps since L6f (it uses the one named at its top), and double-click launchers.
 - **`docs/`** — this reference.
-- **`plugin/`** — the test plugin (`test_plugin.s`, `pack.py`, `plugin.ld`, `build.sh`) that `build.sh` uses to check the parked plugin layer.
-- **`tools/`** — reverse-engineering helpers (`mn103_calls.py`, `xref_strings.py`), `download_fw.py`, and `om-emu-winpath.mjs` (om-emu on Windows).
-- **`encode/`** — OE firmware container round-trip encoder (requires explicit `--i-understand-brick-risk` to emit any update file).
-- **`notes/`** — Reverse-engineering notes, independent audit ([`notes/18-independent-review.md`](../notes/18-independent-review.md)), live hardware verification results ([`notes/19-caduceus-on-device-verification.md`](../notes/19-caduceus-on-device-verification.md)), upstream Control Panel PR blueprint ([`notes/20-upstream-caduceus-pr.md`](../notes/20-upstream-caduceus-pr.md)), the SD plugin layer ([`notes/22-sd-patch-loader.md`](../notes/22-sd-patch-loader.md)), and the flash ladder with its camera log, boot load order and freed code space ([`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md)), back-port candidates and the screenshot capture ([`notes/25-backport-candidates.md`](../notes/25-backport-candidates.md)), the Button Function screenshot research ([`notes/27-button-function-screenshot.md`](../notes/27-button-function-screenshot.md)), and the list of reclaimable code caves ([`notes/28-code-caves.md`](../notes/28-code-caves.md), from `tools/find_caves.py`), the focus distance bar ([`notes/29-hud-focus-dof.md`](../notes/29-hud-focus-dof.md)), the plugin roadmap ([`notes/31-plugin-roadmap.md`](../notes/31-plugin-roadmap.md)), and the GUI reference: screen, panels, widget classes and the image catalogue ([`notes/30-gui-elements.md`](../notes/30-gui-elements.md); image sheets are generated locally by `tools/gui_sheets.py`, never committed).
+- **`plugin/`** ([README](../plugin/README.md)) — the test plugin that `build.sh` uses to check the parked plugin layer.
+- **`tools/`** — `download_fw.py` (with `om_firmware_catalog.py`); reverse-engineering helpers (`mn103_calls.py`, `xref_strings.py`, `find_caves.py`, `panel10_children.py`, `gui_sheets.py`); our own artwork (`make_cf_icon.py`, `make_hud_bar_data.py`, `make_hud_bin.py`); and `om-emu-winpath.mjs` (om-emu on Windows).
+- **`encode/`** ([README](../encode/README.md)) — OE firmware container round-trip encoder (requires explicit `--i-understand-brick-risk` to emit any update file).
+- **`notes/`** — Reverse-engineering notes, independent audit ([`notes/18-independent-review.md`](../notes/18-independent-review.md)), live hardware verification results ([`notes/19-caduceus-on-device-verification.md`](../notes/19-caduceus-on-device-verification.md)), upstream Control Panel PR blueprint ([`notes/20-upstream-caduceus-pr.md`](../notes/20-upstream-caduceus-pr.md)), the SD plugin layer ([`notes/22-sd-patch-loader.md`](../notes/22-sd-patch-loader.md)), and the flash ladder with its camera log, boot load order and freed code space ([`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md)), back-port candidates and the screenshot capture ([`notes/25-backport-candidates.md`](../notes/25-backport-candidates.md)), the Button Function screenshot research ([`notes/27-button-function-screenshot.md`](../notes/27-button-function-screenshot.md)), and the list of reclaimable code caves ([`notes/28-code-caves.md`](../notes/28-code-caves.md), from `tools/find_caves.py`), the focus distance bar ([`notes/29-hud-focus-dof.md`](../notes/29-hud-focus-dof.md)), the plugin roadmap ([`notes/31-plugin-roadmap.md`](../notes/31-plugin-roadmap.md)), and the GUI reference: screen, panels, widget classes and the image catalogue ([`notes/30-gui-elements.md`](../notes/30-gui-elements.md); image sheets are generated locally by `tools/gui_sheets.py`, never committed). Since then: Preset MF ([45](../notes/45-preset-mf-backport.md)), the block's loader and the second block ([46](../notes/46-flash-ext-loader.md)), stacking and the recording limits ([47](../notes/47-stacking-any-lens-and-recording-limit.md)), Custom Features ([49](../notes/49-custom-features-menu.md)), the bootloader ([50](../notes/50-bootloader-load-addresses.md)), and the look info panel, its editors and the grey wheel ([51](../notes/51-look-info-panel.md) to [55](../notes/55-all-settings-editing.md)).
 - **`archive/legacy-plugin-master` branch** — the earlier runtime-patching prototype (`stub/`, `emulate/`, the colour `plugin/`, `build_all.sh`).
 - **`archive/sd-patch-loader` branch** — where the flash ladder was developed; identical to `main` at the merge (2026-12-05).
 - **`archive/wb-colorcreator-unlock` branch** — where L6j (white balance in Color Creator) was found, RAM-tested and flashed; identical to `main` at the merge (2026-12-12).

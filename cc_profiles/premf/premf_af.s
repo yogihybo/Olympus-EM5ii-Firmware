@@ -304,6 +304,13 @@ premf_mfs:                       # startMFsetting 0x6076f662 (the camera's tempo
 	jmp MFS_BACK
 premf_ev:                        # the GUI event filter's hook site (jmp, a3 = the message): the drive check, then premf_hook
 	call premf_tick,[d2,d3,a2,a3],44
+	.ifdef EXT_BLOCK
+	mov (b2_msg),a0          # the second block's turn (ext/block2.s), if there is one
+	cmp 0,a0
+	beq 1f
+	calls (a0)
+1:
+	.endif
 	jmp PREMF_HOOK
 premf_tick:                      # Step 6, the drive (notes/45 §6): on every GUI message, in live view (panel 10; the AF bar
 	mov d0,(8,sp)            # applies the cursor's mode as it moves, so not there) with the still AF mode in use

@@ -306,6 +306,8 @@ ext_init:
 	mov	d0,(B_SS_ENT + 4,a3)
 	mov	(24,a0),d0
 	mov	d0,(B_SS_HND + 96,a3)
+	mov	(28,a0),d0
+	mov	d0,(b2_msg)
 	mov	25,d0
 	movhu	d0,(w_ss+4)
 	mov	a3,a0
@@ -845,6 +847,8 @@ hud_ptr:	.long	w_hud - 7360		/* the bar's BSS_PACK_PTR: its state no longer sits
 	.balign	4
 work:
 w_hud:		.space	160			/* hud_dof's state + Preset MF's fields (premf_screen.s) */
+	.global	b2_msg
+b2_msg:		.space	4			/* the second block's call on every GUI message, 0 = no such block */
 big_ptr:	.space	4				/* the second block, cached: the bar, then B_* */
 w_node:		.space	4
 w_node2:	.space	4

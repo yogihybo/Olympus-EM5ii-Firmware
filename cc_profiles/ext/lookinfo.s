@@ -13,7 +13,6 @@
 	.equ	FN_SEL,		0x615f7730		/* u16: the function the state serves */
 	.equ	FN_CC,		5032
 	.equ	PANEL_NO,	0x615f7be0		/* u16: the panel showing */
-	.equ	PACK,		0xa1c18afc		/* the loader's LOOKS.BIN block */
 	.equ	SET_RECT,	0x60bb4896		/* GControl +0x2c: a1 = {s16 left, top, right, bottom}, inclusive */
 	.equ	WHEEL_KEY,	0x60ccd287		/* stock handler 5 */
 	.equ	WHEEL_ENTER,	0x60ccd05a		/* stock enter hook of child 2 */
@@ -27,14 +26,20 @@
 	.equ	NROW,		9
 	/* widgets, in drawing order */
 	.equ	W_BOX,		0
-	.equ	W_LINE,		1			/* 4 */
-	.equ	W_HEAD,		5
-	.equ	W_ZERO,		6
-	.equ	W_BAR,		7			/* 12 */
-	.equ	W_LAB,		19			/* 9 */
-	.equ	W_VAL,		28			/* 9 */
-	.equ	W_HINT,		37
-	.equ	NWID,		38
+	.equ	W_MARK,		1			/* the bar on the row that can be changed (grain.s) */
+	.equ	W_LINE,		2			/* 4 */
+	.equ	W_HEAD,		6
+	.equ	W_ZERO,		7
+	.equ	W_BAR,		8			/* 12 */
+	.equ	W_LAB,		20			/* 9 */
+	.equ	W_VAL,		29			/* 9 */
+	.equ	W_ARW,		38			/* its arrow */
+	.equ	W_HINT,		39
+	.equ	W_PF,		40			/* grain.s's list: frame, ground, bar, 4 words */
+	.equ	W_PG,		41
+	.equ	W_PS,		42
+	.equ	W_PT,		43
+	.equ	NWID,		47
 	.equ	DESC,		104			/* a label's descriptor and its two rects */
 	.equ	DESC_W,		DESC / 4
 	/* text colours: the font draws its edges in the next two palette entries, so these are the heads of such ramps */
@@ -76,6 +81,7 @@ s_teal:		.asciz	"Teal"
 s_green:	.asciz	"Green"
 s_lime:		.asciz	"Lime"
 s_offw:		.asciz	"Off"
+s_default:	.asciz	"Default"
 strs_end:
 	.if	strs_end - strs > 255
 	.error	"too many words"
@@ -91,6 +97,8 @@ wheel_enter:
 	mov	d0,(4,sp)
 	clr	d0
 	mov	d0,(li_panel)			/* a new panel: its widgets are to make */
+	mov	d0,(gr_open)
+	mov	d0,(gr_eat)
 	call	li_update,[],0
 	mov	(4,sp),d0
 	ret	[],12
@@ -104,7 +112,14 @@ wheel_key:
 	mov	a0,(4,sp)
 	mov	a1,(8,sp)
 	mov	d1,(12,sp)
-	cmp	0x9014,d2			/* INFO, and its release */
+	call	li_ours,[],0
+	cmp	0,d0
+	beq	1f
+	mov	d2,d0
+	call	gr_key,[],0			/* the panel's own keys (grain.s) */
+	cmp	0,d0
+	bne	2f
+1:	cmp	0x9014,d2			/* INFO, and its release */
 	beq	1f
 	cmp	0x9015,d2
 	bne	3f
@@ -258,9 +273,13 @@ li_layout:
 1:	mov	d3,d0
 	clr	d1
 	call	li_vis,[],0
-	inc	d3
+2:	inc	d3
 	cmp	W_HINT,d3
+	beq	2b
+	cmp	NWID,d3
 	bne	1b
+	clr	d0
+	mov	d0,(gr_open)
 	cmp	0,d2
 	beq	9f
 	mov	0x80808080,d0			/* no bar height is known */
@@ -279,7 +298,10 @@ li_layout:
 	beq	4f
 	mov	d3,d1
 	call	li_place,[],0
-	inc	d3
+	cmp	W_BOX,d3
+	bne	1f
+	inc	d3				/* (W_MARK: with its row) */
+1:	inc	d3
 	bra	3b
 4:	mov	W_HEAD,d0
 	mov	1,d1
@@ -289,6 +311,22 @@ li_layout:
 5:	movhu	(a3),d0				/* rows: {y, kind, offset, name} */
 	cmp	0,d0
 	beq	6f
+	movbu	(2,a3),d1
+	cmp	K_GRAIN,d1			/* the row that can be changed */
+	bne	2f
+	mov	d0,(li_gy)
+	add	4,d0
+	or	27 << 16,d0
+	mov	W_MARK,d1
+	call	li_place,[],0
+	movhu	(a3),d0
+	or	32 << 16,d0
+	mov	W_ARW,d1
+	call	li_place,[],0
+	mov	W_ARW,d0
+	mov	s_arrow,a1
+	call	li_text,[],0
+2:
 	movhu	(a3),d0
 	or	32 << 16,d0
 	mov	d3,d1
@@ -625,16 +663,41 @@ k_sat:	/* li_cur := the 12 saturations as the look engine reads them (cc_stub.s 
 	clr	d0
 9:	ret	[d3],12
 
-k_grain:
-	add	-4,sp
-	movbu	(24,a2),d0
-	mov	d0,d1
-	mov	s_fine - strs,d0
-	cmp	1,d1
-	beq	k_word
-	mov	s_film - strs,d0
-	cmp	2,d1
-	beq	k_word
+k_grain:	/* the slot's grain (grain.s): the look's own, or the choice with a *, grey while it waits to be written */
+	add	-8,sp
+	call	gr_idx,[],0
+	mov	d0,d2
+	call	gr_want,[],0
+	mov	d0,(4,sp)
+	mov	s_offw - strs,d1
+	cmp	1,d0
+	bne	1f
+	mov	s_fine - strs,d1
+1:	cmp	2,d0
+	bne	1f
+	mov	s_film - strs,d1
+1:	mov	d1,d0
+	call	li_cat,[],0
+	mov	gr_ovr,a0
+	add	d2,a0
+	movbu	(a0),d0
+	cmp	0,d0
+	beq	2f
+	mov	0x2a,d0
+	movbu	d0,(a3)
+	inc	a3
+	mov	(gr_pend),d0
+	xor	1,d0
+	ret	[],8
+2:	mov	(4,sp),d0
+	add	-1,d0
+	cmp	2,d0
+	bcs	3f
+	clr	d0
+	ret	[],8
+3:	mov	1,d0
+	ret	[],8
+/* k_off, k_word: the ends of the kinds below, in their frame */
 k_off:	mov	s_offw - strs,d0
 	call	li_cat,[],0
 	clr	d0
@@ -876,6 +939,8 @@ li_build:
 	mov	1,d0
 9:	ret	[d2,d3,a2,a3],36
 
+	.include	"grain.s"
+	.text
 	.balign	4
 kinds:	.long	k_sat, k_grain, k_glow, k_wb, k_tone, k_tint, k_filter
 	.macro	WORDS w:vararg
@@ -939,15 +1004,22 @@ lay_bw:
 	.endm
 li_items:
 	ITEM	X0, Y0, 360, 378, C_WHITE, 0, 17, 1		/* the box: black, 140 of 255 */
+	ITEM	X0 + 6, Y0, 348, 27, C_WHITE, 0, 45, 1		/* the bar on the Grain row */
 	ITEM	XT - 2, 88, WT + 4, 1, C_WHITE, 0, 69, 4	/* the lines */
 	ITEM	XT, Y0 + 3, WT, 32, C_ON, 0, 0, 1		/* the name */
 	ITEM	XT, MID, WT, 1, C_WHITE, 0, 5, 1		/* the bars' zero line */
 	ITEM	XT + 5, MID, 21, 1, C_WHITE, 0, 1, NBAR	/* the bars */
 	ITEM	XT, 89, 160, 32, C_WHITE, 0, 0, NROW		/* row names */
 	ITEM	XT + 128, 89, 200, 32, C_WHITE, 2, 0, NROW	/* values, right-aligned */
+	ITEM	XT + WT - 4, 89, 34, 32, C_ON, 0, 0, 1		/* its arrow (the glyph has 12 px of space on its left) */
 	ITEM	440, 403, 240, 32, C_WHITE, 1, 0, 1		/* the hint, under the wheel */
+	ITEM	258, Y0, 150, 130, C_WHITE, 0, 5, 1		/* the grain list: frame, ground, bar, words */
+	ITEM	260, Y0, 146, 126, C_WHITE, 0, 16, 1
+	ITEM	264, Y0, 138, 30, C_WHITE, 0, 21, 1
+	ITEM	264, Y0, 138, 32, C_WHITE, 1, 0, 4
 bar_col:	/* yellow, orange, orange-red, red, magenta, violet, blue, blue-cyan, cyan, green-cyan, green, yellow-green */
 	.byte	1, 55, 31, 54, 116, 60, 51, 53, 38, 81, 7, 57
+s_arrow:	.asciz	"@A02B@"
 s_show:		.asciz	"Look info @A028@"
 s_hide:		.asciz	"Hide info @A028@"
 	.balign	4
@@ -960,6 +1032,7 @@ li_panel:	.space	4			/* the panel our widgets are on */
 li_mode:	.space	4			/* the layout showing */
 li_rows:	.space	4
 li_slot:	.space	4
+li_gy:		.space	4			/* the Grain row's y */
 li_sat:		.space	12			/* the bars as drawn */
 li_cur:		.space	12
 li_buf:		.space	32

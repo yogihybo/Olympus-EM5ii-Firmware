@@ -13,7 +13,7 @@
 	.long	b2_init				/* +16 */
 	.long	wheel_enter			/* +20 the look info panel (lookinfo.s): enter hook of the state 0x0202 */
 	.long	wheel_key			/* +24 and its handler for what stock handler 5 gets */
-	.long	0
+	.long	b2_ev				/* +28 on every GUI message (grain.s) */
 
 	.text
 /* every byte of .work is written here first: no stale line can show */

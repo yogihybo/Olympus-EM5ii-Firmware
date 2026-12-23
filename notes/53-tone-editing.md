@@ -1,6 +1,6 @@
 # 53. Highlights, midtones and shadows for one look, from the look info panel (2026-12-23)
 
-Branch `look-edit` (from `ext-block2`), step L9c (1.3.0-dev; L9a and L9b are its first two builds, never flashed). **Works in om-emu; not flashed.** Whether live view follows on the camera is not seen: om-emu draws no live view picture.
+Branch `look-edit` (from `ext-block2`), step L9c (1.3.0-dev; L9a and L9b are its first two builds, never flashed). **Flashed and working on the camera (2026-12-23), live view included.**
 Tags: X = seen in om-emu, D = from the code, U = the user's decision.
 
 **Decision (U):** make the panel's other fields editable, tones first. Changes are lost at power off, as grain's (notes/52); `LOOKS.BIN` is never written.
@@ -54,3 +54,29 @@ The tone box shows it once another value is set: `+6 (+4)`. The grain list's fir
 2. A photo with a changed tone against one without, and one after LEFT.
 3. Two or three tones and the grain together on one look; the next look unchanged; all gone after a power cycle.
 4. The dials' words over live view: readable, no flicker of the stock pictures on fast turns; slot 0 as stock.
+
+## On the camera (L9c, 2026-12-23, Panasonic 20 mm, f/2)
+
+**Live view follows the Highlights change (user).** SHOT0120-0122: slot 0 with stock's Color / Vivid; 01 Velvia "Look", "Color 0"; BW 01 Acros "Look", "B&W -4"; the dial icons there, readable over live view.
+
+Photos PC230178-0189 (EXIF: Velvia, Velvia, .. Acros). The settings used were not written down; what is in brackets is read from the pictures. Grain = the residual's RMS in the flattest tenth
+of 64 px tiles.
+
+| Photo | ISO | Grain | |
+|---|---|---|---|
+| 178, 179, 182 Velvia | 1000, 1600, 1600 | 1.39, 1.33, 1.33 | (Default or Off: the look's own is Off) |
+| 180 Velvia | 1250 | 6.33 | (Fine) |
+| 181 Velvia | 1250 | 10.93 | (Film) |
+| 186 Acros | 400 | 5.06 | (Default: Fine) |
+| 187 Acros | 320 | 0.62 | (Off) |
+| 188 Acros | 250 | 5.16 | (Fine) |
+| 189 Acros | 250 | 9.72 | (Film) |
+
+| Photo | 1/60 or 1/80, ISO | brightness at 40 / 50 / 60 / 70 / 80 / 90 / 97 % | clipped | |
+|---|---|---|---|---|
+| 183 | 1/60, 200 | 3 / 9 / 33 / 141 / 182 / 234 / 254 | 3.2 % | (Highlights raised) |
+| 184 | 1/60, 200 | 3 / 10 / 35 / 139 / 167 / 207 / 237 | 0 | same exposure as 183, the dark half the same |
+| 185 | 1/80, 250 | 2 / 5 / 29 / 143 / 176 / 212 / 238 | 0 | (Shadows lowered) |
+
+So the tone changes reach photos as well as live view. Hand-held, framing differs a little: no exact curve can be read from these.
+Not reported yet: LEFT putting live view back, flicker on fast turns, another look unchanged, all gone after a power cycle, P-MF and Custom Features; a short movie was recorded (PC230177).

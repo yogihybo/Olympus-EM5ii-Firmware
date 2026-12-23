@@ -81,4 +81,5 @@ of 64 px tiles.
 So the tone changes reach photos as well as live view. Hand-held, framing differs a little: no exact curve can be read from these.
 **User, 2026-12-23:** no flicker of stock's pictures; after a power cycle the looks have their own settings again.
 LEFT puts live view back with the value (user).
-Not reported yet: another look unchanged, P-MF and Custom Features; a short movie was recorded (PC230177).
+Changes stay with their look, the next slot has its own values (user).
+Not reported yet: P-MF and Custom Features; a short movie was recorded (PC230177).

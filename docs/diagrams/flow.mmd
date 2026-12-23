@@ -1,7 +1,7 @@
 flowchart TB
     subgraph DEV["1 · This repository: build and test"]
         direction LR
-        SRC["cc_profiles/<br/>hooks, look engine,<br/>feature block"] --> BUILD["build scripts<br/>assemble, patch,<br/>emulator checks"] --> LADDER["pre-flash checks<br/>+ camera tests (RAM, then flash),<br/>one feature at a time"] -->|"make scripts"| RECIPE["patch/L6o.json<br/>our bytes only"]
+        SRC["cc_profiles/<br/>hooks, look engine,<br/>feature block"] --> BUILD["build scripts<br/>assemble, patch,<br/>emulator checks"] --> LADDER["pre-flash checks<br/>+ camera tests (RAM, then flash),<br/>one feature at a time"] -->|"make scripts"| RECIPE["patch/L10a.json<br/>our bytes only"]
     end
 
     subgraph PC["2 · User's computer: em5ii_patch.py"]
@@ -11,7 +11,7 @@ flowchart TB
 
     subgraph CAM["3 · Camera"]
         direction LR
-        FLASH["Hold OK + power on<br/>firmware flashed<br/>(distance bar, Preset MF)"] --> HALF["First half-press<br/>loads E118MOD/LOOKS.BIN"] --> SHOT["Color Creator slot = look<br/>colour, tone, grain, names"]
+        FLASH["Hold OK + power on<br/>firmware flashed<br/>(distance bar, Preset MF,<br/>Custom Features)"] --> HALF["First half-press<br/>loads E118MOD/LOOKS.BIN"] --> SHOT["Color Creator slot = look<br/>colour, tone, grain, names<br/>INFO: see + change it"]
     end
 
     DEV -->|"recipe"| PC

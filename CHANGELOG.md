@@ -4,6 +4,7 @@ What changed in each version, newest first. Every version was flashed and tested
 
 **To update:** download the [latest release](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases/latest) (*Source code (zip)*), run the builder again and flash the new file
 ([Install](README.md#install), steps 3 to 6). You can go straight from any older version, or from stock 4.1. `LOOKS.BIN` on your card stays as it is.
+Versions with *alpha* in the number are test versions: get them from the [Releases page](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases).
 
 **Which version do I have?** The builder prints the version when it runs. From 1.2.0-alpha.1, the camera shows it under
 *Custom Features › Firmware*. Before that it can't show it: *Setup › Firmware* reads **Body 4.1 CC** for every version. If the AF Mode bar has **P-MF**, you have 1.1 or newer.

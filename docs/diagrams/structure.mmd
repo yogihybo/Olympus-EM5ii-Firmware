@@ -1,7 +1,7 @@
 flowchart TB
     subgraph R0["1 · Live view comes up"]
         direction LR
-        GUI["Stock: GUI events,<br/>AF mode, focus"] -.->|"hooks"| BLOCK["Added: feature block<br/>read + CRC-checked from the camera's flash<br/>distance bar + Preset MF"]
+        GUI["Stock: GUI events,<br/>AF mode, focus"] -.->|"hooks"| BLOCK["Added: feature block<br/>read + CRC-checked from the camera's flash<br/>distance bar, Preset MF,<br/>Custom Features menu"]
     end
     subgraph R1["2 · First half-press"]
         direction LR
@@ -11,12 +11,16 @@ flowchart TB
         direction LR
         POOL["Stock: memory pool choice"] -.->|"hook"| GATE["Added: pool gate<br/>switches once, after the loader"]
     end
-    subgraph R3["4 · Every shot"]
+    subgraph RW["4 · Color Creator wheel"]
+        direction LR
+        WHEEL["Stock: wheel picture,<br/>dials, INFO, arrow buttons"] -.->|"hook + key tables"| PANEL["Added: feature block, second part<br/>look info panel + editor<br/>(changes last until power-off)<br/>grey wheel on a look"]
+    end
+    subgraph R3["5 · Every shot"]
         direction LR
         PIPE["Stock: image pipeline<br/>colour, WB, matrix, tone,<br/>grain, bloom, noise filter"] -.->|"15 hooks"| LOOK["Added: look engine<br/>+ PEN-F colour builder<br/>+ 10 built-in B&W stocks"]
     end
-    subgraph R4["5 · Screens and saved photo"]
+    subgraph R4["6 · Screens and saved photo"]
         direction LR
         UI["Stock: wheel, SCP, menus,<br/>EXIF, Setup › Firmware"] -.->|"4 hooks"| NAMES["Added: name display<br/>names from LOOKS.BIN<br/>+ 4.1 CC marker"]
     end
-    R0 --> R1 --> R2 --> R3 --> R4
+    R0 --> R1 --> R2 --> RW --> R3 --> R4

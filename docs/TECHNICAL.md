@@ -19,9 +19,9 @@ need `LOOKS.BIN`.
 One step adds no code at all: L6j edits three records of the camera's own setting-restriction table so that
 white balance works in Color Creator ([White balance in Color Creator](#white-balance-in-color-creator-l6j-l6n)).
 
-<a href="img/structure.png"><img src="img/structure.png" width="240" alt="Stock firmware steps in time order, each with the hook into the added code: live view to the feature block (distance bar and Preset MF), half-press to loader, memory pool to pool gate, image pipeline (15 hooks) to look engine, screens and EXIF (4 hooks) to name display"></a>
+<a href="img/structure.png"><img src="img/structure.png" width="400" alt="Stock firmware steps in time order, each with the hook into the added code: live view to the feature block (distance bar, Preset MF, Custom Features menu), half-press to loader, memory pool to pool gate, Color Creator wheel to the feature block's second part (look info panel, editor, grey wheel), image pipeline (15 hooks) to look engine, screens and EXIF (4 hooks) to name display"></a>
 
-<sub>Click to enlarge. Source: [`diagrams/structure.mmd`](diagrams/structure.mmd); regenerate the PNG at [mermaid.ink](https://mermaid.ink) at width 962.</sub>
+<sub>Click to enlarge. Source: [`diagrams/structure.mmd`](diagrams/structure.mmd); drawn with [Mermaid](https://mermaid.js.org) 11, 1200 px wide.</sub>
 
 **How the project fits together:** the firmware is built and camera-tested here, published as a recipe of
 this project's own bytes, turned into an update file on the user's computer from the official firmware,
@@ -29,7 +29,7 @@ and flashed. The looks themselves are data the camera reads from the card.
 
 <a href="img/flow.png"><img src="img/flow.png" width="485" alt="Project flow in three stages: this repository builds and camera-tests the firmware and publishes a recipe; the user's computer applies it to the official E-M5 II and PEN-F files to make the update file; the camera is flashed and loads LOOKS.BIN from the Caduceus Control Panel on the first half-press"></a>
 
-<sub>Click to enlarge. Source: [`diagrams/flow.mmd`](diagrams/flow.mmd); regenerate the PNG at [mermaid.ink](https://mermaid.ink) at width 1940.</sub>
+<sub>Click to enlarge. Source: [`diagrams/flow.mmd`](diagrams/flow.mmd); drawn with [Mermaid](https://mermaid.js.org) 11, 1940 px wide.</sub>
 
 ---
 
@@ -662,6 +662,8 @@ Every row of the panel can be changed, for that look and until the camera is tur
 - **Live view:** the stock stage list makes the 12 colours, the matrix and the gamma from the record on every pass. The tone curve is made anew only for a new key, so the key (`P + 3084`) is
   set to -1. WB shift follows as well (seen on the camera). Grain and glow are for photos only.
 - **The wheel's closing time** (GUI timer 500, 8 s in stock) is 60 s while the panel shows.
+- **The dials' words:** with a look the front dial is named *Look* and the rear dial *Color* (*B&W* at −4). Stock's words are pictures (children `0x909`, `0x7d0`, `0x90b`, `0x90c`, `0x90d`
+  of panel 129); they are hidden and two labels of ours stand in their place (`li_dials`). The dial icons are not touched, and slot 0 is stock.
 
 **Checked:** om-emu (`ext/editcheck.mjs`, `tonecheck`, `graincheck`, `dialcheck`, `lookinfocheck`, `holdcheck`, three Preset MF tests), seven engine checks on changed records in `verify_om_emu.mjs`,
 all pre-flash checks, then flashed 2026-12-23 (`4f317dd6…`): live view follows every setting, and photos show the changed glow and saturation.
@@ -960,10 +962,13 @@ The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BI
   - **Focus meter** (AF contrast evaluation; source not yet traced).
 
   The values are all found on 4.1; a zero-flash `memdump` check confirms them. Showing them live is the hard part: the live-view info draws image widgets, so a readout needs an image record, the stock font renderer and a periodic driver. Next step: the GUI event probe (built, not yet run) hooks the event filter at `0x60bb43dc` to see whether live view sends a steady event to drive the redraw. Cheaper interim routes: the readout in a label the GUI already redraws (our `GetString` hook, e.g. the SCP's Picture Mode label), or in the EXIF and playback INFO.
-- **Custom-menu tab or info row** (fenykl): a "Caduceus" row or tab drawn by the stock menu code: pack loaded, pack name and version, later settings such as grain on/off. Row records, cells and labels are mapped ([`notes/27`](../notes/27-button-function-screenshot.md) §4); the tab records and a place to keep settings are still to find.
+- **Custom-menu tab: done** as the [Custom Features](#custom-features-menu-tab-l7a) tab (L7a), with the pack's name and the firmware version.
+- **Saving changed looks:** changes made on the [look info panel](#changing-a-look-l10a) last until power-off. Keeping them needs a safe place to write them; `LOOKS.BIN` itself is not to be written.
+- **Rear dial as a saturation shortcut:** turn a look's saturation up and down without opening the panel (issue 5; an idea, not started). −4 would stay B&W.
+- **Changing a look during a movie** is not checked: whether a movie reads the changed settings while it records is not known.
 - **Boot-region / inter-section free space: closed (2026-12-10).** The 0xFF runs in the boot-loaded head (incl. fenykl's 18,240 B at `0x6005b8c0`) are addressed by the firmware (runtime buffers), and the gaps between sections never load: the updater writes them to flash, but the copy hardware applies its own per-section limits and nothing in block 0 controls them (flash test C1, [`notes/34`](../notes/34-empty-space-load-test-plan.md) §11–12). More space comes from the feature block, which a loader reads from the flash tail.
 - **Wi-Fi upload with a send button** (idea from a photojournalist on Reddit; [`notes/25`](../notes/25-backport-candidates.md) §J): join a phone hotspot or press network as a client and send pictures to a small receiver on a laptop or phone, so two bodies can share one network. The Wi-Fi chip is a Broadcom **BCM43362** (2.4 GHz only, 802.11b/g/n, one antenna); its firmware is built with `apsta` (client mode as well as access point) and `idsup` (WPA2 handled in the chip). The camera has the matching pieces: `wlanapi_connect_infrastructure`, a DHCP client and an HTTP client. Missing: the upload itself (no FTP protocol code; an HTTP POST fits what exists) and a Button Function for "send", set up like Screenshot. First step: a RAM-only test that joins a hotspot (network name and password from a card file) and reports its address.
-- **Feature code outside the firmware: done** as the [feature block](#the-feature-block-l6o) (L6o), in flash instead of a `PLUGIN.BIN` on the card. The screenshot code (≈ 4.5 KB over eight help texts) moves into it when it is next changed, and possibly the look builder later ([`notes/31`](../notes/31-plugin-roadmap.md)). The 16 KB heap block has 3,568 B left (L6w).
+- **Feature code outside the firmware: done** as the [feature block](#the-feature-block-l6o) (L6o), in flash instead of a `PLUGIN.BIN` on the card. The screenshot code (≈ 4.5 KB over eight help texts) moves into it when it is next changed, and possibly the look builder later ([`notes/31`](../notes/31-plugin-roadmap.md)). Room left (L10a): 2,180 B in the first block, 15,228 B in the second.
 
 ---
 

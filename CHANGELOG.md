@@ -12,6 +12,21 @@ Versions with *alpha* in the number are test versions: get them from the [Releas
 **Numbering:** the second number goes up for new features (1.1 → 1.2); a third number is for fixes and small additions (1.1.1). The build name in brackets is the one used in the
 [technical docs](docs/TECHNICAL.md#4-flash-ladder).
 
+## 1.2.0 (2026-12-26, build L10b)
+
+The 1.2 test versions below, finished. The only change from 1.2.0-alpha.3 is the version number.
+
+**New since 1.1.2**
+- **Look info panel:** INFO on the Color Creator wheel shows the selected look's settings.
+- **Change a look on the camera:** every setting on the panel, for colour looks and B&W stocks, until you turn the camera off. `LOOKS.BIN` is never written.
+- **Custom Features**, a sixth menu tab: Distance Bar, Stacking Any Lens and Unlock Movie Time Limit, plus the looks loaded and the firmware version.
+- **A grey wheel** on a look, and the dials named *Look* and *Color* (*B&W* at −4).
+
+**Known limits**
+- Changes to a look are lost at power-off.
+- After a tap to focus, `Fn2` does nothing while the green focus frame is showing. Unmodified firmware 4.1 does the same in an emulator. Opening and closing MENU should clear it.
+- Changing a look while a movie is recording is not checked.
+
 ## 1.2.0-alpha.3 (2026-12-23, build L10a)
 
 A third test version of 1.2. It includes everything in 1.2.0-alpha.2.

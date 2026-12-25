@@ -178,7 +178,7 @@ Control**, which turns 12 per-colour saturation values into TruePic's 12-sector 
 - **Checked:** `verify_om_emu.mjs` runs the PEN-F's own selector in the emulator on the unmodified PEN-F 3.1
   image with the same saturation values, and requires the E-M5 II's 12-sector records to match it byte for byte
   (plus the Caduceus hue/lightness), for v4 and v3 looks.
-- **How it reaches users:** the bytes are never shipped. `patch/L10a.json` holds copy instructions, and
+- **How it reaches users:** the bytes are never shipped. `patch/L10b.json` holds copy instructions, and
   `em5ii_patch.py` copies them from the user's own official PEN-F file, which is why the install needs it. A
   clean-room replacement would remove that dependency (see Other Planned Work).
 
@@ -583,7 +583,7 @@ except as a constant (2287 only in the Accessory Port's own row code, which this
 | Stacking, Any Lens | 2288 | Off / On | Off | focus stacking for any lens that offers focus bracketing |
 | Unlock Movie Time Limit | 2289 | Off / On | Off | movies past 29 minutes: 32,400 s (4 GB files, at most 5, heat as stock) |
 | Looks Pack | 2290 | status | | the number of looks in `LOOKS.BIN`, or *Not loaded* |
-| Firmware | 2291 | status | | this firmware's version (such as `1.2.0-alpha.3`) |
+| Firmware | 2291 | status | | this firmware's version (such as `1.2.0`) |
 
 **The setting.** One u16, property `0x919` element 2, a spare slot already used for Preset MF's distances
 ([notes/45](../notes/45-preset-mf-backport.md)). The high byte is the tag `0x50`; untagged means the defaults (bit 1 only),
@@ -772,7 +772,7 @@ Not a hook: **L6j** changes data only, the group count of three setting-restrict
 
 ### Verification Status
 - **Offline real-ISA MN103 emulation ([`cc_profiles/verify_om_emu.mjs`](../cc_profiles/verify_om_emu.mjs)):** **`141/141 PASS`** using `om-emu` with the entire firmware mapped `K_ROM` (read-only) against unmodified official `LOOKS.BIN` v4 (`v0.36.1`) and v3 (`v0.33a`) — covering loader frames & CRC rejections, 12-sector H/S/L, 3×3 matrices, WB shifts, all 7 base curves, split toning, tone curves, Live View idempotence, EXIF, SCP/Menu & Wheel OSD, all 10 B&W linear-RGB mono presets (`R == G == B` bit-exact), hardware grain combiners 35/36, composable Grain+Bloom/Halation/Clarity combiners 11/12, grain-aware Noise Filter, the gated pool hook in both boot and post-half-press states, and SDRAM-pool / Live View fail-safe guards. The 141 cases include looks changed between two Live View passes (L10a), the one-shot pool switch and the playback look name (L6g) (`ap_post`). `verify_stubs.mjs` and `verify_pool_hook.mjs` check the entry stubs (3,072 cases each) and the pool hook (133,128 cases per state) against stock; `verify_fwver.mjs` checks the Firmware screen value (7/7); `verify_plugin.mjs` checks the parked plugin layer (24/24).
-- **Flashed on the camera:** every feature group was then flashed one at a time and passed (flash ladder L3–L10a, section 4). The user patch rebuilds the L10a update byte for byte.
+- **Flashed on the camera:** every feature group was then flashed one at a time and passed (flash ladder L3–L10b, section 4). The user patch rebuilds the L10b update byte for byte.
 - **Feature block (L6o):** `verify_flash_ext.mjs` (35/35 then, 65/65 with the second block), `ext/preflash.py` all checks, om-emu with a good, a missing and a damaged block, two camera RAM tests, then the flash ([The Feature Block](#the-feature-block-l6o)).
 - **L6j (data only):** [`cc_profiles/verify_wb_cc_rule.mjs`](../cc_profiles/verify_wb_cc_rule.mjs) runs the camera's own restriction engine (`0x602a2a77`) in `om-emu` on the firmware bytes: stock refuses a non-Auto WB in Color Creator only, the patched image allows it (`PASS`, 8/8 cases). Then om-emu's player (WB cell opens in Color Creator), a RAM test of the 512-B sector with before/after dumps, and the flash.
 - **On-device zero-flash RAM verification (real E-M5 II 4.1):** **100% of Tier 0, Tier 1, and Tier 2 verified live on real hardware** (full log and quantitative JPEG analysis in [`notes/19-caduceus-on-device-verification.md`](../notes/19-caduceus-on-device-verification.md)) — including Wheel OSD, EXIF, B&W Mono (`R == G == B`), Grain-aware NR (`0 / -1 / -2`), Hardware Fine/Film Grain, Red Halation (`CineStill800`), Amber Bloom (`Polaroid`), Clarity (`Atrophy`), and clean Live View across all modes.
@@ -856,8 +856,8 @@ python -I cc_profiles/make_l6m.py --build build/L6m --ram-slices
 python -I cc_profiles/make_l6n.py --build build/L6n --ram-slices
 
 # The feature block (L6o to the current step) on top of the L6n recipe: assembles both parts and the stubs, and
-# writes the image, the recipe L10a.json and the RAM-test slices into build/ext/; then check the loader, build the
-# update file and the two ways back into build/L10a/ and run every pre-flash check:
+# writes the image, the recipe L10b.json and the RAM-test slices into build/ext/; then check the loader, build the
+# update file and the two ways back into build/L10b/ and run every pre-flash check:
 python -I cc_profiles/ext/make_ext.py
 node cc_profiles/verify_flash_ext.mjs
 python -I cc_profiles/ext/preflash.py
@@ -868,8 +868,8 @@ python cc_profiles/make_ram_test_files.py --looks caduceus-ep7/releases/v0.36.1/
 python cc_profiles/make_ram_test_files.py --delta-base cc_profiles/build/ladder/L6f/block0.decoded.bin   --delta-target cc_profiles/build/ladder/L6g/block0.decoded.bin --enable-last 0x60BD9C4D --out <dir>
 ```
 
-### The user patch (`em5ii_patch.py`, `patch/L10a.json`)
-The recipe holds only this project's bytes (451 edits, 30,795 B), seven copies of a stock 88-B image descriptor (the UP arrows), one of an 80-B widget record (in the feature block), five copy instructions for the
+### The user patch (`em5ii_patch.py`, `patch/L10b.json`)
+The recipe holds only this project's bytes (451 edits, 30,787 B), seven copies of a stock 88-B image descriptor (the UP arrows), one of an 80-B widget record (in the feature block), five copy instructions for the
 1,482 B of E-M5 II menu tables the screenshot build extends (picker names and help, row value cells, two
 setting value lists; copied within the user's own E-M5 II file), and two copy instructions for the
 544 B reused from PEN-F 3.1 (the 12-sector table builder, 504 B with one pointer fixed up, and the
@@ -908,7 +908,7 @@ It prints `http://127.0.0.1:PORT/?t=TOKEN` (this computer only). The E-M5 II por
 
 ## 4. Flash Ladder
 
-The features above were first verified in volatile RAM over Wi-Fi `U_SHELL`, then flashed **one feature group at a time**, following upstream Caduceus's incremental rules. L10a is the current build (the test version 1.2.0-alpha.3); the latest release, 1.1.2, is L6z. Full record: [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md).
+The features above were first verified in volatile RAM over Wi-Fi `U_SHELL`, then flashed **one feature group at a time**, following upstream Caduceus's incremental rules. L10b is the current build, version 1.2.0: L10a with the final version number. Full record: [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md).
 
 ### Flash Ladder (main-only SD update, `DCOLYMP/E1184100.BIN` + `OK + Power`)
 Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profiles/flash_ladder.py) before it goes near the camera: region/stock-site audit, byte equality with the RAM-tested image, container round trip, **restore file == official block 0**, the camera's **own updater validator run in om-emu** (accepts; corrupted copies rejected `0x3211` / `0x3202`), static store audit, **boot load-order audit**, and the freed-string audit. It writes an update file only with `--emit Lk --i-understand-brick-risk`.
@@ -949,6 +949,7 @@ Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profile
 | L7a | the Custom Features menu tab: Distance Bar, Stacking Any Lens and Unlock Movie Time Limit rows, Looks Pack and Firmware status rows, our own tab icon ([`notes/49`](../notes/49-custom-features-menu.md)). Pre-release 1.2.0-alpha.1 | **PASS** — om-emu (`fixtest`, the 7 P-MF tests, `followtest` with the bar off, the menu), all pre-flash checks, then flashed 2026-12-22 (update `c129a55c61db1124…`): every row works and is kept after power-off |
 | L7b | the look info panel: INFO on the Color Creator wheel shows the selected look's settings ([`notes/51`](../notes/51-look-info-panel.md)); the tab icon redrawn; only the block changes. Pre-release 1.2.0-alpha.2 | **PASS** — om-emu (`lookinfocheck`, 3 P-MF tests), all pre-flash checks, then flashed twice on 2026-12-23 (update `5642d1a481b33adf…`): panel right for colour looks and B&W stocks |
 | L10a | every setting of a look can be changed on the panel ([`notes/52`](../notes/52-grain-list.md), [`53`](../notes/53-tone-editing.md), [`55`](../notes/55-all-settings-editing.md)); a grey wheel on a look ([`notes/54`](../notes/54-wheel-drawing.md)); the second block. Its parts were flashed first as L8a, L8b (grain), L9c (tones, dial names) and L9d (wheel). Pre-release 1.2.0-alpha.3 | **PASS** — om-emu (six panel tests, three P-MF tests), all pre-flash checks, then flashed 2026-12-23 (update `4f317dd6fcc56c69…`): live view follows every setting, glow and saturation changes in photos, gone after a power cycle, menu and P-MF as before. Panasonic 20mm |
+| L10b | L10a with the version number 1.2.0; only the first block and the calls into it change | @@FLASHTEST@@ |
 | L7 | plugin layer | replaced by L6o's feature block |
 
 The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BIN` loads. Since L6e the first half-press in Color Creator makes the same call stock makes on a Picture Mode change, so grain / bloom get their 196 MB pool with no extra step (notes/24). Powering on in another mode and switching to Color Creator later uses the stock switch. Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).

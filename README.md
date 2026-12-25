@@ -26,29 +26,20 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
 
 ## What's new
 
-**Version 1.2.0-alpha.3 (23 December 2026), a test version**
-- **Change a look on the camera:** every setting on the look info panel can now be changed with the arrow buttons: saturation, grain, glow, white balance shift,
-  highlights, midtones, shadows, tints and the B&W filter ([how to use it](#change-a-look-on-the-camera)). Changes last until you turn the camera off.
-- **Grey wheel on a look:** the Color Creator wheel loses its colours, which only mean something in stock Color Creator (slot 0).
-- Includes everything in 1.2.0-alpha.2.
-
-**Version 1.2.0-alpha.2 (23 December 2026), a test version**
-- **See a look's settings:** press **INFO** on the Color Creator wheel for a panel with the selected look's colours, grain, tones and tints
+**Version 1.2 (26 December 2026)**
+- **See what's in a look:** press **INFO** on the Color Creator wheel for a panel with the selected look's colours, grain, tones and tints
   ([how to use it](#looks)). It follows the dial, so you can compare looks.
-- The Custom Features tab's icon is drawn more cleanly.
-- Includes everything in 1.2.0-alpha.1.
-
-**Version 1.2.0-alpha.1 (22 December 2026), a test version**
+- **Change a look on the camera:** every setting on that panel can be changed with the arrow buttons: saturation, grain, glow, white balance shift,
+  highlights, midtones, shadows, tints and the B&W filter ([how to use it](#change-a-look-on-the-camera)). Changes last until you turn the camera off.
 - **Custom Features:** a new tab at the end of the menu, with this firmware's own settings ([how to use it](#custom-features)).
   Turn the distance bar off, let any lens with Focus BKT do focus stacking, and record movies past 29 minutes. It also shows how many looks are loaded and which version you have.
-- Includes everything in 1.1.2.
+- **Grey wheel on a look:** the Color Creator wheel loses its colours, which only mean something in stock Color Creator (slot 0).
 
 **Version 1.1.2 (22 December 2026)**: Preset MF fixes, mainly for the Panasonic 12-32mm
 - **Panasonic 12-32mm works in P-MF.** In 1.1.1 the lens didn't move, the camera could become slow, and AF-ON could stop working. P-MF now moves it
   the way autofocus does, because this lens ignores the camera's "go to this distance" command.
 - **A second focus move when the lens lands off.** At the wide end the 12-32mm was reported to land about 1.5 times too far (10 m showed about 15 m).
-  P-MF now checks where the lens says it landed and, if that is noticeably off, moves it again. Not yet tried on a 12-32mm: please report in
-  [issue 4](https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues/4).
+  P-MF now checks where the lens says it landed and, if that is noticeably off, moves it again. A user confirmed that this works on the 12-32mm.
 - **Safer with any lens:** P-MF waits for a collapsible lens to extend, never sends a command to a lens that hasn't answered the last one,
   and stops after a lens has dropped out eight times (switch to S-AF and back to restart it).
 - The menu's AF Mode list (Custom Menu A) shows P-MF instead of a blank row, and a half-press on the Preset MF screen can set ∞.
@@ -89,7 +80,7 @@ All versions are in the [changelog](CHANGELOG.md).
     <br>
     <sub>Looks are chosen on the Color Creator wheel, over a live preview — here 01: Velvia.</sub>
   </p>
-- **See and change what's in a look (1.2.0-alpha.3, test version):** **INFO** on the wheel shows the selected look's settings beside it: saturation overall and for
+- **See and change what's in a look:** **INFO** on the wheel shows the selected look's settings beside it: saturation overall and for
   12 colours, grain, glow, white balance shift, highlights, midtones, shadows and tints. The B&W stocks show their colour filter too. Each of them can be
   changed with the arrow buttons, until you turn the camera off ([how](#change-a-look-on-the-camera)).
 
@@ -182,7 +173,7 @@ All versions are in the [changelog](CHANGELOG.md).
     <br>
     <sub>In the Picture Mode bar, the ▲ above Color Creator: press UP to open the wheel.</sub>
   </p>
-- **Custom Features (1.2 test versions):** a sixth menu tab, after Setup, with this firmware's settings: the distance bar,
+- **Custom Features:** a sixth menu tab, after Setup, with this firmware's settings: the distance bar,
   focus stacking with any lens, and movies past 29 minutes, each Off or On. It also shows the looks loaded and the firmware version
   ([how to use it](#custom-features)).
 
@@ -280,20 +271,22 @@ There are two ways, depending on whether you want stock for a moment or for good
 2. Open **Color Creator**: `Fn2`, or in the Super Control Panel choose Color Creator under Picture Mode and press
    **UP** (the ▲ above its icon).
 3. Turn the dial to pick a slot: **1–29** are your looks, **0** is stock Color Creator.
-4. For black and white, turn the rear dial (**Color** on the wheel; **Vivid** before 1.2.0-alpha.3) all the way down (**−4**): slots **1–10** are the B&W stocks. One click up
+4. For black and white, turn the rear dial (**Color** on the wheel; **Vivid** before 1.2) all the way down (**−4**): slots **1–10** are the B&W stocks. One click up
    returns to the colour looks.
-5. *Test versions, from 1.2.0-alpha.2:* press **INFO** on the wheel to show or hide the selected look's settings. The panel stays
+5. Press **INFO** on the wheel to show or hide the selected look's settings. The panel stays
    on until you press INFO again or turn the camera off. A slot without a look has no panel.
 6. Set **white balance** as usual (Super Control Panel or the WB button), including A-B / G-M fine-tune. On
    stock firmware it is fixed to Auto in Color Creator; here it works as in every other mode.
 
 - No `LOOKS.BIN` on the card, or a damaged one: no looks, and photos come out as stock.
+- After you tap the screen to focus, the camera ignores `Fn2` while the green focus frame is showing. Unmodified firmware 4.1 does the same in our
+  emulator tests. Opening and closing **MENU** should clear it.
 - Grain, bloom and halation need a larger image buffer; the camera switches to it on that first half-press in
   Color Creator. If you power on in another mode, it switches when you change to Color Creator.
 
 ### Change a look on the camera
 
-*In the test version 1.2.0-alpha.3.* Choose a look on the Color Creator wheel and press **INFO** for its panel. Then:
+Choose a look on the Color Creator wheel and press **INFO** for its panel. Then:
 
 1. **UP / DOWN** choose a row, **RIGHT** opens it.
 2. **UP / DOWN** change the value. Glow, WB shift and the tints have a second value: **RIGHT** goes on to it, **LEFT** back.
@@ -369,7 +362,7 @@ Tell us how yours does in [Issues](https://github.com/yogihybo/Olympus-EM5ii-Fir
 
 ### Custom Features
 
-*In the 1.2 test versions (from 1.2.0-alpha.1).* Press **MENU** and go to the last tab, the SD card with a lightning bolt, after Setup.
+Press **MENU** and go to the last tab, the SD card with a lightning bolt, after Setup.
 
 | Row | Default | What it does |
 |---|---|---|

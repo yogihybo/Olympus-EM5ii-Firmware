@@ -7,7 +7,7 @@ The firmware is built in layers, each on top of the last:
 
 1. **The look engine** (up to L6h): `cc_stub.s`, built by `build.sh` and checked step by step by `flash_ladder.py`.
 2. **Small steps** (L6i1 to L6n): the distance bar, white balance, UP on Color Creator and the wheel's MENU, one `make_*.py` each.
-3. **The feature block** (L6o to now, L10a): [`ext/`](#the-feature-block-ext) and [`premf/`](premf/README.md), built by `ext/make_ext.py` on the L6n recipe.
+3. **The feature block** (L6o to now, L10b): [`ext/`](#the-feature-block-ext) and [`premf/`](premf/README.md), built by `ext/make_ext.py` on the L6n recipe.
 
 ## Build and check (host only, never flashes)
 

@@ -1,6 +1,6 @@
-# 56. Extra look packs on the rear dial: investigation (2026-12-26, after 1.2.0)
+# 56. Extra look packs on the rear dial (2026-12-26, after 1.2.0)
 
-Static reading of our own code and the notes; nothing built, nothing run. Tags as elsewhere: D = read in the code, X = measured earlier, I = inferred.
+The investigation, by static reading of our own code and the notes; then the prototype's results (last section). Tags as elsewhere: D = read in the code, X = measured earlier, I = inferred.
 
 **The idea** (issue 5, mock-ups `look_packs_mockup_*.webp`): Color Creator's rear dial (Vivid) picks the pack. 0 = `LOOKS.BIN`, -4 = the built-in B&W stocks,
 -3..-1 and +1..+3 = up to six more ordinary Control Panel files. A position without a file shows the normal looks. Off by default.
@@ -57,3 +57,24 @@ Static reading of our own code and the notes; nothing built, nothing run. Tags a
 3. Editing in extra packs.
 4. The sub-page.
 5. On the camera: load time, a burst followed by the dial, photos from each pack, a movie, power off and on.
+
+## Prototype: pack switching (L11a, 2026-12-26; om-emu only, not flashed)
+
+Step 1 above, in `cc_profiles/ext/packs.s` (block 2: 1,024 B of code, one more heap slot when a pack is found).
+
+- **The hook:** `t_find` at `0x603f8304` (`find_look`), entry 19 of block 1, then `pk_look`. The table is in `.text` on cache lines of its own and only used uncached: the image pipeline may run on the
+  other processor.
+- **Loading:** `t_hls` now also calls the block (entry 20) on each event of the half-press task. On a half-press it reads the switch, and only when that has changed, and no photo is in work, are the packs read
+  (once per power-on), or switched on or off. The hook still reads nothing but the state word until live view has been up.
+- **Names:** `premf_str` sends ids 1270 and 2323 to `pk_str`, which makes the text in the block's own memory for an extra pack (trap 1).
+- **The switch** is bit 8 of property 0x919 element 2; no menu row yet, so only the tests turn it on.
+- **A sixth trap:** live view keeps its finished tone curve by slot and Vivid. When packs go on or off that key is cleared, or the old pack's curve would stay.
+- `mulu` is not known to om-emu's processor (trap 1 there); not used.
+
+**Tests (om-emu):** `packcards.mjs` makes the test packs and card; `packscheck.mjs` 44 checks, `packnone.mjs` (no such files on the card) 5, all pass. All 8 positions x 32 slots give the right record; -1 is `LOOKS.BIN` in
+reverse, and the camera's own colour stages give the same bytes there as for the mirrored slot at 0; a damaged, a missing and a too large file fall back to `LOOKS.BIN`; a photo in work delays the switch; off = as 1.2.0;
+all packs in memory unchanged after names, wheel and a photo. The 14 existing tests pass (`postest` failed one check with five emulators running, and passed alone). `preflash.py` passes, with three of its checks
+rewritten for the new start-up hook, its one read per half-press and the longer list of stubs.
+
+**Not covered:** the load time and real photos (camera only). **Known gaps until step 2:** the INFO panel still shows and edits `LOOKS.BIN`'s look at an extra position; the dial's word is still "Color -1"; the wheel turns grey
+by `LOOKS.BIN`'s number of looks, not the extra pack's.

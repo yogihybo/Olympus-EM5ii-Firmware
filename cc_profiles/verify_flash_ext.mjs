@@ -347,7 +347,7 @@ if (fs.existsSync(path.join(REAL, 'image.bin'))) {
     let clear = true; for (let a = S2.work2; a < S2.work2_end; a++) clear &&= M.ld8(E2 + a) === 0;
     check('second block: two neighbouring slots, every byte and relocation right, its .work cleared', same2 && clear && n === moved.size && live.has(SL[2]) && live.has(SL[3]), `${used} B, ${n} relocations`);
   }
-  check('feature block: loads once', !r2.fault && r2.regsOk && r2.calls.length === 0);
+  check('feature block: loads once', !r2.fault && r2.regsOk && r2.d0 === HALF && r2.calls.join() === 'PROP_GET(0x9192)'); // only the extra look packs' switch is read (packs.s): off
   const bad = Buffer.from(real); bad[EXT_PAYLOAD_OFF + 5000] ^= 4;
   setupMem(bad); gui(bad, 0x0108); const l3 = new Set(), r3 = go(bad, { live: l3 });
   check('feature block: one wrong bit in flash: refused, heap given back', !r3.fault && r3.regsOk && r3.d0 === HALF && M.ld32(BSS_EXT_BASE) === EXT_TRIED && l3.size === 0, r3.fault || '');

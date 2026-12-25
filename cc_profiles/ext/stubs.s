@@ -192,6 +192,11 @@ t_set:	GO	7				/* 0x602d6c2e */
 	exthu	d2
 	jmp	SET_BACK
 
+	.global	t_find
+t_find:	GO	19				/* 0x603f8304, find_look: which pack (packs.s) */
+	mov	(0xa1c18afc),a0
+	jmp	FIND_BACK
+
 	.section .s2, "ax"
 	.global	t_lock, t_judge, t_mfs, t_hls, t_touch, t_stack, t_rec
 t_lock:	GO	8				/* 0x6047d4f0 */
@@ -211,17 +216,24 @@ t_mfs:	GO	10				/* 0x6076f662 */
 /* hls_hook's exit, in the HLS event task. Its events start during start-up, when sec4 (the loader, the GUI) may not be in
    RAM yet: this part is in sec2, as the exit's old target was, reads nothing but the state word (.bss, cleared by c_start)
    and goes to sec4 only once t_gui has marked live view as up. So the loader cannot stop the camera from starting. */
-t_hls:	mov	(STATE),d1
-	cmp	2,d1
-	bne	1f
-	add	-12,sp
+t_hls:	add	-12,sp
 	mov	d0,(8,sp)
+	mov	(STATE),a0
+	cmp	2,a0
+	bcs	2f
+	bne	1f
 	clr	d0				/* ext_load runs from 0 only, and sets 1 at once */
 	mov	d0,(STATE)
 	call	ext_load,[],0
+	mov	(STATE),a0
+	cmp	2,a0
+	bcs	2f
 	mov	(8,sp),d0
+1:	add	32+16*20,a0			/* the block's part of this event (ext_hls) */
+	calls	(a0)
+2:	mov	(8,sp),d0
 	add	12,sp
-1:	jmp	HLS_NEXT
+	jmp	HLS_NEXT
 t_touch: GO	13				/* in place of getTouchAction's call of the settings getter, 0x606e80ef */
 	jmp	GETTER_W
 /* 0x60413af3, fcs_check_focus_stacking_enable: the lens wasn't found in Olympus's list (Z) or was (NZ). The block may let any

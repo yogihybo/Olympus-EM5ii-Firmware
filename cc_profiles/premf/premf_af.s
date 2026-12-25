@@ -696,7 +696,20 @@ premf_str:                       # GetString 0x60bc57e0 (entered by call with [d
 	beq 1f
 	cmp STR_CELL,d2
 	beq 2f
+	.ifdef EXT_BLOCK
+	cmp 1270,d2              # the look's name (packs.s)
+	beq 3f
+	cmp 2323,d2
+	beq 3f
+	.endif
 	jmp OSD_NEXT
+	.ifdef EXT_BLOCK
+3:	mov (b2_str),a0
+	cmp 0,a0
+	beq 4f
+	jmp (a0)
+4:	jmp OSD_NEXT
+	.endif
 1:	mov str_label,a0
 	ret [d2],8
 2:	mov str_cell,a0

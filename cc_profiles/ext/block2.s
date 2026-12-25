@@ -15,6 +15,9 @@
 	.long	wheel_key			/* +24 and its handler for what stock handler 5 gets */
 	.long	b2_ev				/* +28 on every GUI message (grain.s) */
 	.long	wheel_grey			/* +32 the wheel's pictures without colours (ring.s); on the other processor */
+	.long	pk_look				/* +36 which pack (packs.s): find_look's entry; on the other processor too */
+	.long	pk_sync				/* +40 on a half-press: the extra packs on or off */
+	.long	pk_str				/* +44 GetString for the look's name */
 
 	.text
 /* every byte of .work is written here first: no stale line can show */

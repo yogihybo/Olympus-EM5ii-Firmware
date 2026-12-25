@@ -81,6 +81,8 @@ ext_entries:
 	ENTRY	ext_stack			/* 16 focus stacking: Olympus's lens list */
 	ENTRY	ext_rec				/* 17 a movie's time limit */
 	ENTRY	ext_ring			/* 18 the Color Creator wheel's pictures: the second block's (ring.s) */
+	ENTRY	ext_find			/* 19 find_look: the second block's (packs.s) */
+	PLAIN	ext_hls				/* 20 an event of the half-press task */
 
 	.text
 /* the second block's wheel_grey, or what the site did. On the other processor: the word is written and read uncached */
@@ -96,6 +98,33 @@ ext_ring:
 	jmp	RING_BACK
 	.balign	4
 ring_at:	.long	0
+find_at:	.long	0
+
+/* the second block's pk_look, or what the site did. On the other processor too: as ext_ring. a0 and a1 are free here */
+ext_find:
+	mov	find_at + 0x40000000,a1
+	mov	(a1),a1
+	cmp	0,a1
+	beq	1f
+	jmp	(a1)
+1:	mov	(0xa1c18afc),a0
+	jmp	FIND_BACK
+
+/* called on every event (d0) of the half-press task, after LOOKS.BIN's loader: on a half-press, the extra packs on or off */
+ext_hls:
+	cmp	0x02000100,d0
+	beq	1f
+	retf	[],0
+1:	add	-4,sp
+	mov	(b2_sync),d0
+	cmp	0,d0
+	beq	2f
+	call	cf_bits,[d2,d3],12
+	lsr	3,d0
+	and	1,d0
+	mov	(b2_sync),a0
+	calls	(a0)
+2:	ret	[],4
 
 /* copy d0 bytes from a1 to a0 (d0 > 0); a0 and a1 end past the data */
 cpy:	movbu	(a1),d1
@@ -325,6 +354,12 @@ ext_init:
 	mov	d0,(b2_msg)
 	mov	(32,a0),d0
 	mov	d0,(ring_at + 0x40000000)
+	mov	(36,a0),d0
+	mov	d0,(find_at + 0x40000000)
+	mov	(40,a0),d0
+	mov	d0,(b2_sync)
+	mov	(44,a0),d0
+	mov	d0,(b2_str)
 	mov	25,d0
 	movhu	d0,(w_ss+4)
 	mov	a3,a0
@@ -456,7 +491,7 @@ ext_rec:
 	jmp	REC_1740
 3:	jmp	REC_7200
 
-/* cf_bits -> d0 = Custom Features' bits: 1 the distance bar, 2 any lens may stack, 4 no movie time limit. Not saved
+/* cf_bits -> d0 = Custom Features' bits: 1 the distance bar, 2 any lens may stack, 4 no movie time limit, 8 extra look packs. Not saved
    yet: 1. call [d2,d3],12 */
 	.global	cf_bits, cf_get, cf_set, cf_area
 cf_bits:
@@ -864,7 +899,9 @@ hud_ptr:	.long	w_hud - 7360		/* the bar's BSS_PACK_PTR: its state no longer sits
 	.balign	4
 work:
 w_hud:		.space	160			/* hud_dof's state + Preset MF's fields (premf_screen.s) */
-	.global	b2_msg
+	.global	b2_msg, b2_str
+b2_sync:	.space	4			/* the same: the extra packs on or off, and the look's name */
+b2_str:		.space	4
 b2_msg:		.space	4			/* the second block's call on every GUI message, 0 = no such block */
 big_ptr:	.space	4				/* the second block, cached: the bar, then B_* */
 w_node:		.space	4

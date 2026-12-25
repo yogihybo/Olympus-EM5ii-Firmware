@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import make_ext as X             # noqa: E402
 import flash_ladder as F         # noqa: E402
 ROOT, OUT = X.ROOT, X.ROOT / "build" / X.STEP
-PREV = "L10a"                    # the step on the camera now
+PREV = "L10b"                    # the step on the camera now
 repack, sha = X.l6j.repack, X.sha
 bad = 0
 
@@ -52,10 +52,10 @@ def main():
     d = [i - tail for i in range(len(img)) if img[i] != prev[i]]
     t2 = X.EXT2_FLASH - X.FLASH_BASE
     d = [i for i in (j + tail for j in d) if not (tail <= i < tail + X.EXT_SIZE or t2 <= i < t2 + X.EXT2_SIZE)]
-    ours = [(X.HUD_JMP, X.hud.CAVE1_STR + X.hud.CAVE1_LEN), (0x60B083A6, 0x60B083AC)] + [(a, a + X.SITE_LEN[a]) for a, _, _ in X.SITES] + \
-        [(a, a + (len(w) // 2 if isinstance(w, str) else len(w))) for a, w, _ in X.MENU_EDITS] + [(X.PANEL_SLOT, X.PANEL_SLOT + 4), (0x60DF5210, 0x60DF5218), (sy["t_hls"], sy["t_touch"])]   # t_hls: its call of ext_load, which moved
+    ours = [(X.HUD_JMP, X.hud.CAVE1_STR + X.hud.CAVE1_LEN), (X.S1A, X.S1A + X.S1_LEN), (X.S1B, X.S1B + X.S1_LEN)] + [(a, a + X.SITE_LEN[a]) for a, _, _ in X.SITES] + \
+        [(a, a + (len(w) // 2 if isinstance(w, str) else len(w))) for a, w, _ in X.MENU_EDITS] + [(X.PANEL_SLOT, X.PANEL_SLOT + 4), (X.TOUCH, X.TOUCH + 5), (0x60DF5210, 0x60DF5218), (sy["t_hls"], X.hud.CAVE3_STR + X.hud.CAVE3_LEN)]   # t_hls and the stubs behind it
     d = [i for i in d if not any(a <= base + i < b for a, b in ours)]
-    chk(f"against {PREV}, outside the two blocks only the stubs, the jumps to them and the wheel's new hook differ", not d, str([hex(base + i) for i in d[:8]]))
+    chk(f"against {PREV}, outside the two blocks only the stubs and the jumps to them differ", not d, str([hex(base + i) for i in d[:8]]))
 
     # every changed byte is one we mean to change
     t = X.EXT_FLASH - X.FLASH_BASE
@@ -79,8 +79,8 @@ def main():
     dis = subprocess.check_output([str(X.MN / "mn10300-elf-objdump.exe"), "-d", str(X.OBJ / "image.elf")], text=True)
     st = {int(m, 16) for m in re.findall(r"\tmov(?:bu|hu)?\t[ad][0-3],\(([0-9a-f]{8}) ?<?", dis)}
     chk("the start-up hook reads only the state word and stays out of sec4 until it is 2", F.load_index(sy["t_hls"]) == 3 and
-        img[off(sy["t_hls"]):][:10].hex() == "fca5" + struct.pack("<I", X.STATE).hex() + "a502c9" + img[off(sy["t_hls"]) + 9:][:1].hex(),
-        img[off(sy["t_hls"]):][:10].hex())
+        img[off(sy["t_hls"]):][:14].hex() == "f8fef44208fca0" + struct.pack("<I", X.STATE).hex() + "b002c4" and     # d0 kept, the word read, below 2: out
+        img[off(sy["t_hls"]) + 13 + img[off(sy["t_hls"]) + 14]:][:6].hex() == "5808f8fe0cdc", img[off(sy["t_hls"]):][:15].hex())
     chk("the stubs and loader store only to the state word", st == {X.STATE}, str([hex(x) for x in st]))
     c, o = node("verify_flash_ext.mjs")
     chk("loader suite, with this image's own loader and flash tail", c == 0 and "feature block: loads once" in o, o.splitlines()[-1])

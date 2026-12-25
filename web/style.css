@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-:root { color-scheme: light dark; --bg: #f7f6f3; --card: #fff; --ink: #22211f; --soft: #62605a; --line: #dcd9d1; --accent: #1b5fa8; --good: #1f7a45; --bad: #b3261e; --warn: #fdf1d8; }
-@media (prefers-color-scheme: dark) { :root { --bg: #191a1c; --card: #232528; --ink: #ecebe7; --soft: #a9a79f; --line: #3b3d41; --accent: #84b8f0; --good: #74cc97; --bad: #ff9a90; --warn: #3a3120; } }
+:root { color-scheme: light dark; --bg: #f7f6f3; --card: #fff; --ink: #22211f; --soft: #62605a; --line: #dcd9d1; --accent: #1b5fa8; --good: #1f7a45; --bad: #b3261e; --warn: #fdecea; }
+@media (prefers-color-scheme: dark) { :root { --bg: #191a1c; --card: #232528; --ink: #ecebe7; --soft: #a9a79f; --line: #3b3d41; --accent: #84b8f0; --good: #74cc97; --bad: #ff9a90; --warn: #3a2220; } }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.55 system-ui, sans-serif; }
 main { max-width: 44rem; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
@@ -27,7 +27,14 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
 #message:empty { display: none; }
 #message, .bad { color: var(--bad); }
 .good { color: var(--good); }
-.warn { background: var(--warn); border-radius: 8px; padding: .9rem 1.1rem; }
+.warn { display: flex; gap: 1rem; background: var(--warn); border: 2px solid var(--bad); }
+.warn h2 { color: var(--bad); font-size: 1.25rem; }
+.warn p:last-child { margin: 0; }
+.warn svg { flex: none; }
+.tri { fill: var(--bad); stroke: var(--bad); stroke-width: 2; stroke-linejoin: round; }
+.bang { stroke: var(--warn); stroke-width: 2.4; stroke-linecap: round; }
+.dot { fill: var(--warn); }
+@media (max-width: 30rem) { .warn { flex-direction: column; gap: .5rem; } }
 .hidden { display: none; }
 .drop { outline: 3px dashed var(--accent); outline-offset: -10px; }
 footer { color: var(--soft); }

@@ -5,7 +5,7 @@ PEN E-P7, ported to the OM-D E-M5 Mark II (firmware 4.1).** The camera reads the
 E-P7, selects them from its Color Creator dial, and renders them with its own image processor, straight into the
 JPEG.
 
-It is a small patch to firmware 4.1 that you build on your own computer from the official Olympus files, flash
+It is a small patch to firmware 4.1 that you build [in your browser](https://yogihybo.github.io/Olympus-EM5ii-Firmware/) from the official Olympus files, flash
 from an SD card, and can remove at any time. Looks are files on the card that you make and share in your browser
 with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/).
 
@@ -34,6 +34,7 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
 - **Custom Features:** a new tab at the end of the menu, with this firmware's own settings ([how to use it](#custom-features)).
   Turn the distance bar off, let any lens with Focus BKT do focus stacking, and record movies past 29 minutes. It also shows how many looks are loaded and which version you have.
 - **Grey wheel on a look:** the Color Creator wheel loses its colours, which only mean something in stock Color Creator (slot 0).
+- **Build it in your browser:** the new [online builder](https://yogihybo.github.io/Olympus-EM5ii-Firmware/) makes the update without installing anything ([how](#install)).
 
 **Version 1.1.2 (22 December 2026)**: Preset MF fixes, mainly for the Panasonic 12-32mm
 - **Panasonic 12-32mm works in P-MF.** In 1.1.1 the lens didn't move, the camera could become slow, and AF-ON could stop working. P-MF now moves it
@@ -53,7 +54,7 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
 - **Preset MF (P-MF):** a new AF mode that keeps the lens at a distance you saved ([how to use it](#preset-mf)).
 - The focus distance bar is there straight after power-on, with or without looks on the card.
 
-Already have an older version? Download the [latest release](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases/latest) again, then repeat [steps 3 to 6](#3-build-the-update-on-your-computer).
+Already have an older version? Build the update again with the [online builder](https://yogihybo.github.io/Olympus-EM5ii-Firmware/), then repeat [steps 4 and 5](#4-copy-to-the-sd-card).
 All versions are in the [changelog](CHANGELOG.md).
 
 ## What you get
@@ -189,19 +190,11 @@ All versions are in the [changelog](CHANGELOG.md).
 ## Install
 
 You need: an E-M5 Mark II on firmware **4.1** (check *Setup › Firmware*), a **fully charged battery**, an SD card,
-and a computer with [Python 3.10 or newer](https://www.python.org/downloads/) (Windows, macOS or Linux).
+and a computer with an up-to-date browser.
 
-### 1. Get this project
+### 1. Download the two official firmware files
 
-Open the [latest release](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases/latest), download
-**Source code (zip)** under *Assets*, and unzip it. Each release is the exact version that was flashed and tested.
-Don't use **Code › Download ZIP** or a clone of a branch: those can hold work in progress. Test versions are listed on the
-[Releases](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases) page as *Pre-release*; use one only if you want to help test it.
-
-### 2. Download the two official firmware files
-
-This project can't share Olympus firmware, so you download the official update files yourself. Put both in the
-unzipped folder (or leave them in your Downloads folder):
+This project can't share Olympus firmware, so you download the official update files yourself:
 
 | File | What it is | SHA-256 |
 |---|---|---|
@@ -210,35 +203,48 @@ unzipped folder (or leave them in your Downloads folder):
 
 The builder checks both files and refuses anything that isn't the exact official file.
 
-### 3. Build the update on your computer
+### 2. Build the update
 
-- **Windows:** double-click **`Build update (Windows).bat`**
-- **macOS:** double-click **`Build update (Mac).command`** (the first time: right-click › **Open**)
-- **Or in a terminal** in that folder: `python3 em5ii_patch.py` (Windows: `py em5ii_patch.py`)
+Open the **[online builder](https://yogihybo.github.io/Olympus-EM5ii-Firmware/)**, choose both files (and your `LOOKS.BIN`, if you have it already) and press
+**Build and download**. Everything happens in your browser: your files are not uploaded.
 
-It creates a folder **`E-M5II Caduceus`**:
+You get a zip file. Unzip it:
 
 ```
 SD card/DCOLYMP/E1184100.BIN   the patched firmware update          → copy to the SD card
-SD card/E118MOD/LOOKS.BIN      your looks (if a LOOKS.BIN was found) → copy to the SD card
+SD card/E118MOD/LOOKS.BIN      your looks (if you added LOOKS.BIN)  → copy to the SD card
 restore/E1184100.BIN           the original stock firmware          → keep it on your computer
 ```
 
 The builder only finishes if the result is byte-for-byte the build that was tested on the camera.
 
-### 4. Get your looks
+<details>
+<summary><b>Or build it on your computer, with Python</b></summary>
+
+This needs [Python 3.10 or newer](https://www.python.org/downloads/) (Windows, macOS or Linux) and makes exactly the same files.
+
+1. Open the [latest release](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases/latest), download **Source code (zip)** under *Assets*, and unzip it.
+   Don't use **Code › Download ZIP** or a clone of a branch: those can hold work in progress.
+2. Put the two official files in the unzipped folder, or leave them in your Downloads folder.
+3. **Windows:** double-click **`Build update (Windows).bat`**. **macOS:** double-click **`Build update (Mac).command`** (the first time: right-click › **Open**).
+   Or in a terminal in that folder: `python3 em5ii_patch.py` (Windows: `py em5ii_patch.py`).
+
+It creates a folder **`E-M5II Caduceus`** with the same folders as the zip.
+</details>
+
+### 3. Get your looks
 
 Open the **[Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)**, choose **Olympus OM-D E-M5
 Mark II** in its camera chooser, pick or edit your looks and export **`LOOKS.BIN`**. Put it on the card as
-**`E118MOD/LOOKS.BIN`**. (Or put `LOOKS.BIN` next to the builder
-before step 3 and it is copied for you.)
+**`E118MOD/LOOKS.BIN`**. (Or give `LOOKS.BIN` to the
+builder in step 2 and it is put there for you.)
 
-### 5. Copy to the SD card
+### 4. Copy to the SD card
 
 Copy the **`DCOLYMP`** and **`E118MOD`** folders to the top level of the SD card (next to `DCIM`).
 `DCOLYMP` must contain only `E1184100.BIN`. Eject the card properly.
 
-### 6. Flash the camera
+### 5. Flash the camera
 
 1. Card in the camera, **battery fully charged**, camera **off**.
 2. **Hold the OK button** and switch the camera **on**.
@@ -258,7 +264,7 @@ There are two ways, depending on whether you want stock for a moment or for good
    Put the file back to turn the looks on again. *Setup › Firmware* still shows **Body 4.1 CC**, because the
    modified firmware stays installed.
 2. **Remove the firmware (flash back to stock):** copy `restore/E1184100.BIN` to the card as
-   `DCOLYMP/E1184100.BIN` (the only file in `DCOLYMP`) and flash it exactly as in step 6. The camera is then
+   `DCOLYMP/E1184100.BIN` (the only file in `DCOLYMP`) and flash it exactly as in step 5. The camera is then
    completely stock 4.1 again and *Setup › Firmware* shows **4.1**. Set any button that uses **Screenshot** to
    another function first: stock firmware shows that button's function as empty and the button does nothing.
    If the AF mode was P-MF, stock firmware uses S-AF.
@@ -392,7 +398,7 @@ tested in the camera's memory over Wi-Fi first, then flashed one group at a time
 - **[notes/](notes/):** the full reverse-engineering and test record.
 - **[tools/download_fw.py](tools/download_fw.py):** optional one-command helper that fetches an official firmware
   file from OM's public catalog into `firmware/` and verifies its SHA-256 — `python tools/download_fw.py 1180`
-  for the E-M5 II, `1220` for the PEN-F. It's just the automated form of install step 2 (nothing is installed,
+  for the E-M5 II, `1220` for the PEN-F. It's just the automated form of install step 1 (nothing is installed,
   no camera is touched); the manual download works equally well.
 
 ## Credits & License

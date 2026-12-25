@@ -977,6 +977,7 @@ The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BI
 
 - **`cc_profiles/`** ([README](../cc_profiles/README.md), which lists every file) — the firmware source, its build and checks: the look engine (`cc_stub.s`), the steps on top of it, the feature block (`ext/`), Preset MF ([`premf/`](../cc_profiles/premf/README.md)), the flash ladder, the emulator checks and the camera test tools.
 - **`em5ii_patch.py`, `patch/`, `Build update (*)`** — the user patcher, the recipes of the flashed steps since L6f (it uses the one named at its top), and double-click launchers.
+- **`web/`** — the [online builder](https://yogihybo.github.io/Olympus-EM5ii-Firmware/): `builder.mjs` does what `em5ii_patch.py` does, in the browser; `test_builder.mjs` checks it against the recipe. `tools/make_site.py` puts the page together with the current recipe; the result is published from the `gh-pages` branch.
 - **`docs/`** — this reference.
 - **`plugin/`** ([README](../plugin/README.md)) — the test plugin that `build.sh` uses to check the parked plugin layer.
 - **`tools/`** — `download_fw.py` (with `om_firmware_catalog.py`); reverse-engineering helpers (`mn103_calls.py`, `xref_strings.py`, `find_caves.py`, `panel10_children.py`, `gui_sheets.py`); our own artwork (`make_cf_icon.py`, `make_hud_bar_data.py`, `make_hud_bin.py`); and `om-emu-winpath.mjs` (om-emu on Windows).

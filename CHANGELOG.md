@@ -2,8 +2,7 @@
 
 What changed in each version, newest first. Every version was flashed and tested on a real E-M5 Mark II.
 
-**To update:** download the [latest release](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases/latest) (*Source code (zip)*), run the builder again and flash the new file
-([Install](README.md#install), steps 3 to 6). You can go straight from any older version, or from stock 4.1. `LOOKS.BIN` on your card stays as it is.
+**To update:** build the new file with the [online builder](https://yogihybo.github.io/Olympus-EM5ii-Firmware/) and flash it ([Install](README.md#install)). You can go straight from any older version, or from stock 4.1. `LOOKS.BIN` on your card stays as it is.
 Versions with *alpha* in the number are test versions: get them from the [Releases page](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases).
 
 **Which version do I have?** The builder prints the version when it runs. From 1.2.0-alpha.1, the camera shows it under
@@ -14,12 +13,13 @@ Versions with *alpha* in the number are test versions: get them from the [Releas
 
 ## 1.2.0 (2026-12-26, build L10b)
 
-The 1.2 test versions below, finished. The only change from 1.2.0-alpha.3 is the version number.
+The 1.2 test versions below, finished. The only change to the firmware from 1.2.0-alpha.3 is the version number.
 
 **New since 1.1.2**
 - **Look info panel:** INFO on the Color Creator wheel shows the selected look's settings.
 - **Change a look on the camera:** every setting on the panel, for colour looks and B&W stocks, until you turn the camera off. `LOOKS.BIN` is never written.
 - **Custom Features**, a sixth menu tab: Distance Bar, Stacking Any Lens and Unlock Movie Time Limit, plus the looks loaded and the firmware version.
+- **An [online builder](https://yogihybo.github.io/Olympus-EM5ii-Firmware/)**, so building the update needs no Python.
 - **A grey wheel** on a look, and the dials named *Look* and *Color* (*B&W* at −4).
 
 **Known limits**

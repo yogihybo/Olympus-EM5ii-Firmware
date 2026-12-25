@@ -25,8 +25,8 @@ import make_wb_unlock as l6j   # noqa: E402
 import build_hud_dof as hud    # noqa: E402
 MN = Path(r"C:\msys64\opt\mn10300\bin")
 OUT, OBJ = ROOT / "build/ext", CC / "build/ext"
-BASE_STEP, STEP = "L6n", "L10a"
-VERSION = "1.2.0-alpha.3"                 # shown in Custom Features > Firmware; em5ii_patch.py follows once this passed on the camera
+BASE_STEP, STEP = "L6n", "L10b"
+VERSION = "1.2.0"                         # shown in Custom Features > Firmware; em5ii_patch.py follows once this passed on the camera
 FLASH_BASE, EXT_FLASH, EXT_SIZE = 0x40300020, 0x41418000, 16384
 EXT2_FLASH, EXT2_SIZE = 0x41420000, 32768      # the second block (block2.s): not 0x4141c000, Olympus has data at 0x4141d800
 RAM_SRC2 = 0x60400000                          # blank gap too: om-emu only

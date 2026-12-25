@@ -49,7 +49,7 @@ bitmaps and from a new 64 B line, as the icon is written uncached and the tables
 
 **Checks:** `preflash.py` ALL PASS; `verify_flash_ext.mjs` 41/41, with new checks of every moved table against the stock bytes, our additions
 and each pointer. om-emu: `levertest`, `taketest`, `followtest` ALL PASS; P-MF in the AF Mode menu, the Custom Features tab and its icon.
-**Not tested on the camera.**
+Not tested on the camera by itself; flashed as part of L7b (§4), 2026-12-23: PASS.
 
 ## 4. The panel (`ext/lookinfo.s`)
 

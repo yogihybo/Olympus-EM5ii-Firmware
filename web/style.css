@@ -30,6 +30,9 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outlin
 .warn { display: flex; gap: 1rem; background: var(--warn); border: 2px solid var(--bad); }
 .warn h2 { color: var(--bad); font-size: 1.25rem; }
 .warn p:last-child { margin: 0; }
+.stop { margin: .5rem 0; padding: .6rem .8rem; background: var(--warn); border-left: 4px solid var(--bad); }
+ol { margin: 0 0 .9rem; padding-left: 1.4rem; }
+section > :last-child { margin-bottom: 0; }
 .warn svg { flex: none; }
 .tri { fill: var(--bad); stroke: var(--bad); stroke-width: 2; stroke-linejoin: round; }
 .bang { stroke: var(--warn); stroke-width: 2.4; stroke-linecap: round; }

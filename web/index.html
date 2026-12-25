@@ -45,14 +45,29 @@
     <p id="result" role="status">Choose the two firmware files first.</p>
   </section>
 
-  <section aria-labelledby="h-flash">
-    <h2 id="h-flash">3. Copy it to the card and flash</h2>
+  <section aria-labelledby="h-copy">
+    <h2 id="h-copy">3. Copy it to the SD card</h2>
     <ol>
       <li>Unzip the download.</li>
-      <li>Copy the folders inside <b>SD card</b> to the top of the camera's SD card. <code>DCOLYMP</code> must contain only <code>E1184100.BIN</code>.</li>
+      <li>Copy the folders inside <b>SD card</b> to the top of the camera's SD card, next to <code>DCIM</code>. <code>DCOLYMP</code> must contain only <code>E1184100.BIN</code>.</li>
+      <li>Eject the card properly before you take it out.</li>
       <li>Keep the <b>restore</b> folder on your computer. It holds the stock firmware, for going back.</li>
-      <li>Follow <a href="https://github.com/yogihybo/Olympus-EM5ii-Firmware#5-flash-the-camera">Flash the camera</a> in the README. Your camera needs to be on firmware 4.1, with a full battery.</li>
     </ol>
+  </section>
+
+  <section aria-labelledby="h-flash">
+    <h2 id="h-flash">4. Flash the camera</h2>
+    <p><b>Before you start:</b> the camera must be an E-M5 Mark II on firmware 4.1 (see <i>Setup › Firmware</i>), with a <b>fully charged battery</b>.</p>
+    <ol>
+      <li>Put the card in the camera, with the camera <b>off</b>.</li>
+      <li><b>Hold the OK button</b> and switch the camera <b>on</b>.</li>
+      <li>The light stays <b>steady</b> for about 20 seconds while the update is written.
+        <p class="stop"><strong>While the light is steady, do not switch the camera off, open the battery door or remove the card.</strong> Interrupting the update could leave the camera unusable.</p></li>
+      <li>When the light <b>blinks about twice a second</b>, it's done. Switch the camera off.</li>
+      <li>Switch it on normally. <i>Setup › Firmware</i> shows <b>Body 4.1 CC</b>.</li>
+      <li>Delete <code>DCOLYMP/E1184100.BIN</code> from the card. Keep <code>E118MOD</code>: that's where your looks live.</li>
+    </ol>
+    <p><b>To go back to stock,</b> copy <code>restore/E1184100.BIN</code> to the card as <code>DCOLYMP/E1184100.BIN</code> and flash it the same way. The README has <a href="https://github.com/yogihybo/Olympus-EM5ii-Firmware#back-to-stock">more about going back</a> and <a href="https://github.com/yogihybo/Olympus-EM5ii-Firmware#using-it">how to use the looks</a>.</p>
   </section>
 
   <footer><a href="https://github.com/yogihybo/Olympus-EM5ii-Firmware">Project page</a> · <a href="https://github.com/yogihybo/Olympus-EM5ii-Firmware/blob/main/CHANGELOG.md">What's new</a> · <a href="https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues">Problems and questions</a></footer>

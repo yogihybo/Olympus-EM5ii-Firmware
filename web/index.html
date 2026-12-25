@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Build the Caduceus firmware update for the Olympus OM-D E-M5 Mark II in your browser, from your own official firmware files.">
+<title>Caduceus builder for the E-M5 Mark II</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <header>
+    <h1>Caduceus builder for the Olympus OM-D E-M5 Mark II</h1>
+    <p>Makes the firmware update from your own official Olympus files, here in your browser. <span id="version"></span></p>
+  </header>
+
+  <p class="note"><strong>Your files stay on your computer.</strong> Nothing is uploaded: this page does all the work itself, and has no server to send them to.</p>
+
+  <section aria-labelledby="h-files">
+    <h2 id="h-files">1. Choose the files</h2>
+    <p>Choose them one by one or all together, or drop them anywhere on this page. This project can't share Olympus's firmware, so you need to have the first two already.</p>
+    <ul id="files">
+      <li data-key="em5ii"><span class="mark" aria-hidden="true"></span><div><b>E-M5 Mark II firmware 4.1</b><code>OLY_E_118_4100_0000_0000.BIN</code><span class="state" role="status">Needed</span></div></li>
+      <li data-key="penf"><span class="mark" aria-hidden="true"></span><div><b>PEN-F firmware 3.1</b><code>OLY_E_122_3101_0000_0000.BIN</code><span class="state" role="status">Needed: 544 bytes of its colour code are reused</span></div></li>
+      <li data-key="looks"><span class="mark" aria-hidden="true"></span><div><b>Your looks</b><code>LOOKS.BIN</code><span class="state" role="status">Optional: export it from the <a href="https://cakelesscoder.github.io/caduceus-ep7/">Caduceus Control Panel</a>, now or later</span></div></li>
+    </ul>
+    <input id="pick" type="file" multiple accept=".bin,.BIN" class="hidden">
+    <button id="choose" type="button">Choose files</button>
+    <p id="message" role="alert"></p>
+  </section>
+
+  <section aria-labelledby="h-build">
+    <h2 id="h-build">2. Build the update</h2>
+    <button id="build" type="button" class="main" disabled>Build and download</button>
+    <p id="result" role="status">Choose the two firmware files first.</p>
+  </section>
+
+  <section aria-labelledby="h-flash">
+    <h2 id="h-flash">3. Copy it to the card and flash</h2>
+    <ol>
+      <li>Unzip the download.</li>
+      <li>Copy the folders inside <b>SD card</b> to the top of the camera's SD card. <code>DCOLYMP</code> must contain only <code>E1184100.BIN</code>.</li>
+      <li>Keep the <b>restore</b> folder on your computer. It holds the stock firmware, for going back.</li>
+      <li>Follow <a href="https://github.com/yogihybo/Olympus-EM5ii-Firmware#5-flash-the-camera">Flash the camera</a> in the README. Your camera needs to be on firmware 4.1, with a full battery.</li>
+    </ol>
+  </section>
+
+  <p class="warn"><strong>Modified camera firmware: use at your own risk.</strong> The page only gives you a file that is byte for byte the one tested on a real E-M5 Mark II, but flashing modified firmware can still fail. There is no warranty. Not affiliated with OM Digital Solutions.</p>
+  <footer><a href="https://github.com/yogihybo/Olympus-EM5ii-Firmware">Project page</a> · <a href="https://github.com/yogihybo/Olympus-EM5ii-Firmware/blob/main/CHANGELOG.md">What's new</a> · <a href="https://github.com/yogihybo/Olympus-EM5ii-Firmware/issues">Problems and questions</a></footer>
+</main>
+<script type="module" src="page.mjs"></script>
+</body>
+</html>

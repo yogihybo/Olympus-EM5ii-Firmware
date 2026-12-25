@@ -45,7 +45,7 @@ async function make() {
     if (link) URL.revokeObjectURL(link.href);
     link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob(zip(files), { type: 'application/zip' }));
-    link.download = `E-M5II Caduceus ${recipe.version}.zip`;
+    link.download = `E-M5II custom firmware ${recipe.version}.zip`;
     link.click();
     say('result', `Done: ${link.download}. The update matches the camera-tested build (${recipe.update_sha256.slice(0, 16)}…).${have.looks ? '' : ' It has no LOOKS.BIN yet: put yours in the E118MOD folder.'}`, 'good');
   } catch (e) { say('result', `${e.message} Nothing was made.`, 'bad'); }

@@ -82,7 +82,7 @@ def main():
     ap.add_argument("--em5ii", help="path to OLY_E_118_4100_0000_0000.BIN")
     ap.add_argument("--penf", help="path to OLY_E_122_3101_0000_0000.BIN")
     ap.add_argument("--looks", help="LOOKS.BIN from the Caduceus Control Panel (optional)")
-    ap.add_argument("--out", default="E-M5II Caduceus", help="output folder (default: 'E-M5II Caduceus')")
+    ap.add_argument("--out", default="E-M5II custom firmware", help="output folder (default: 'E-M5II custom firmware')")
     a = ap.parse_args()
 
     r = json.loads(RECIPE.read_text())

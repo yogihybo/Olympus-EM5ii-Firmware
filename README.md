@@ -1,6 +1,6 @@
 # Custom firmware for the Olympus OM-D E-M5 Mark II
 
-With support for Caduceus film looks, plus Preset MF, a focus distance bar and more.
+With support for Caduceus film looks that you can change on the camera, plus Preset MF, a focus distance bar and more.
 
 **The film looks are [Caduceus](https://github.com/cakelesscoder/caduceus-ep7), cakelesscoder's open firmware mod for the Olympus
 PEN E-P7, ported to the OM-D E-M5 Mark II (firmware 4.1).** The camera reads the same Caduceus look packs as the
@@ -182,7 +182,7 @@ All versions are in the [changelog](CHANGELOG.md).
 
   <p align="center">
     <img src="docs/img/custom_features_menu.webp" width="480"
-         alt="E-M5 Mark II menu with a sixth tab, an SD card with a lightning bolt, after Setup: Custom Features, with Distance Bar Off, Stacking, Any Lens Off, Unlock Movie Time Limit Off, Looks Pack 32 looks and Firmware 1.2.0-alpha.1">
+         alt="E-M5 Mark II menu with a sixth tab, an SD card with a lightning bolt, after Setup: Custom Features, with Distance Bar On, Stacking, Any Lens On, Unlock Movie Time Limit Off, Looks Pack 32 looks and Firmware 1.2.0">
     <br>
     <sub>The Custom Features tab, last in the menu, on the camera.</sub>
   </p>
@@ -231,7 +231,7 @@ This needs [Python 3.10 or newer](https://www.python.org/downloads/) (Windows, m
 3. **Windows:** double-click **`Build update (Windows).bat`**. **macOS:** double-click **`Build update (Mac).command`** (the first time: right-click › **Open**).
    Or in a terminal in that folder: `python3 em5ii_patch.py` (Windows: `py em5ii_patch.py`).
 
-It creates a folder **`E-M5II Caduceus`** with the same folders as the zip.
+It creates a folder **`E-M5II custom firmware`** with the same folders as the zip.
 </details>
 
 ### 3. Get your looks

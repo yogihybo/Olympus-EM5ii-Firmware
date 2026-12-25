@@ -1,0 +1,33 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+:root { color-scheme: light dark; --bg: #f7f6f3; --card: #fff; --ink: #22211f; --soft: #62605a; --line: #dcd9d1; --accent: #1b5fa8; --good: #1f7a45; --bad: #b3261e; --warn: #fdf1d8; }
+@media (prefers-color-scheme: dark) { :root { --bg: #191a1c; --card: #232528; --ink: #ecebe7; --soft: #a9a79f; --line: #3b3d41; --accent: #84b8f0; --good: #74cc97; --bad: #ff9a90; --warn: #3a3120; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.55 system-ui, sans-serif; }
+main { max-width: 44rem; margin: 0 auto; padding: 2rem 1.25rem 3rem; }
+h1 { font-size: 1.6rem; line-height: 1.25; margin: 0 0 .5rem; }
+h2 { font-size: 1.15rem; margin: 0 0 .5rem; }
+p { margin: 0 0 .9rem; }
+a { color: var(--accent); }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 1.1rem 1.25rem; margin: 1rem 0; }
+code { font: .87em ui-monospace, Consolas, monospace; overflow-wrap: anywhere; }
+ul { list-style: none; margin: 0 0 1rem; padding: 0; }
+li { margin: .3rem 0; }
+#files li { display: flex; gap: .75rem; padding: .65rem 0; margin: 0; border-top: 1px solid var(--line); }
+#files div { display: flex; flex-direction: column; min-width: 0; }
+.mark { flex: none; width: 1.3rem; height: 1.3rem; margin-top: .15rem; border: 2px solid var(--line); border-radius: 50%; font-size: .85rem; line-height: 1rem; text-align: center; }
+.ok .mark { border-color: var(--good); color: var(--good); }
+.ok .mark::before { content: "✓"; }
+.state, header p { color: var(--soft); }
+.ok .state { color: var(--good); }
+button { font: inherit; padding: .55rem 1.1rem; border: 1px solid var(--accent); border-radius: 6px; background: transparent; color: var(--accent); cursor: pointer; }
+button.main { background: var(--accent); color: var(--card); font-weight: 600; }
+button:disabled { opacity: .45; cursor: default; }
+button:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#message, #result { margin: .8rem 0 0; }
+#message:empty { display: none; }
+#message, .bad { color: var(--bad); }
+.good { color: var(--good); }
+.warn { background: var(--warn); border-radius: 8px; padding: .9rem 1.1rem; }
+.hidden { display: none; }
+.drop { outline: 3px dashed var(--accent); outline-offset: -10px; }
+footer { color: var(--soft); }

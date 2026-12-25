@@ -247,10 +247,11 @@ Copy the **`DCOLYMP`** and **`E118MOD`** folders to the top level of the SD card
 ### 5. Flash the camera
 
 1. Card in the camera, **battery fully charged**, camera **off**.
-2. **Hold the OK button** and switch the camera **on**.
-3. The light stays **steady** for about 20 seconds while the update is written. **Do not switch off, open the
-   battery door or remove the card.**
-4. When the light **blinks about twice a second**, it's done. Switch the camera off.
+2. **Hold the OK button** and switch the camera **on**. Keep holding OK until the **orange light is on solid**: the update
+   has started. Then let go of OK.
+3. **Wait about 30 seconds** while the update is written. The orange light stays solid. **While it is solid, do not switch the
+   camera off, open the battery door or remove the card.** Interrupting the update could leave the camera unusable.
+4. When the **orange light is flashing**, the update is done. Turn the camera **off**.
 5. Switch on normally. *Setup › Firmware* shows **Body 4.1 CC**.
 6. Delete `DCOLYMP/E1184100.BIN` from the card (keep `E118MOD`: that's where your looks live).
 

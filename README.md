@@ -1,6 +1,8 @@
-# Caduceus for the Olympus OM-D E-M5 Mark II
+# Custom firmware for the Olympus OM-D E-M5 Mark II
 
-**[Caduceus](https://github.com/cakelesscoder/caduceus-ep7), cakelesscoder's open firmware mod for the Olympus
+With support for Caduceus film looks, plus Preset MF, a focus distance bar and more.
+
+**The film looks are [Caduceus](https://github.com/cakelesscoder/caduceus-ep7), cakelesscoder's open firmware mod for the Olympus
 PEN E-P7, ported to the OM-D E-M5 Mark II (firmware 4.1).** The camera reads the same Caduceus look packs as the
 E-P7, selects them from its Color Creator dial, and renders them with its own image processor, straight into the
 JPEG.

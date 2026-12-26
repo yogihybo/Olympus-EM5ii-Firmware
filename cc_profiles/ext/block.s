@@ -84,6 +84,7 @@ ext_entries:
 	ENTRY	ext_find			/* 19 find_look: the second block's (packs.s) */
 	PLAIN	ext_hls				/* 20 an event of the half-press task */
 	ENTRY	ext_act				/* 21 the menu's list of actions */
+	ENTRY	ext_subitems			/* 22 a menu page's rows, or a picker's choices */
 
 	.text
 /* the second block's wheel_grey, or what the site did. On the other processor: the word is written and read uncached */
@@ -361,6 +362,8 @@ ext_init:
 	mov	d0,(b2_sync)
 	mov	(44,a0),d0
 	mov	d0,(b2_str)
+	mov	(48,a0),d0
+	mov	d0,(b2_page)
 	mov	25,d0
 	movhu	d0,(w_ss+4)
 	mov	a3,a0
@@ -431,8 +434,16 @@ ext_bar:
    d3 = the group. Group 15, AF Mode, gets our copy. Then the 5 bytes the jmp replaced */
 ext_afmenu:
 	cmp	15,d3
-	bne	1f
+	bne	2f
 	mov	w_afm_rec,d1
+	bra	1f
+2:	cmp	PAGE_NO,d3			/* a page no stock menu opens: Extra Look Packs (packpage.s) */
+	bne	1f
+	mov	(b2_page),a0
+	cmp	0,a0
+	beq	1f
+	calls	(a0)
+	mov	a0,d1
 1:	mov	(8,sp),a0
 	mov	d1,(a0)
 	mov	d1,(16,sp)
@@ -548,16 +559,92 @@ cf_set:
 9:	ret	[d2,d3],12
 
 /* 0x60c68827(a0 = the page, a1 = its actions, d0 = how many) looks a chosen row or value up. Our tab's record still has the Accessory
-   Port's list, which nothing else uses: ours instead (its place in the image is too small) */
+   Port's list, which nothing else uses: ours instead (its place in the image is too small). The page Extra Look Packs has none */
 ext_act:
 	cmp	ACT_STOCK,a1
-	bne	1f
+	bne	2f
 	mov	cf_acts,a1
-	mov	8,d0
+	mov	7,d0
+	bra	1f
+2:	mov	(72,a0),a2			/* the page's record; a2 is set below */
+	cmp	PAGE_KEY,a2
+	bne	1f
+	mov	cf_acts2,a1
+	mov	2,d0
 1:	mov	a0,a2				/* the five bytes the jmp replaced */
 	mov	a1,(20,sp)
 	mov	a0,(8,sp)
 	jmp	ACT_BACK
+/* 0x60c6cf67(a0 = a new list; 60(a0) = a setting, or a page's list of rows): fills in how many (68), which are grey (72), their ids or
+   values (76), the current one (70), the first and last not grey (80, 82). Ours: the four pickers' [0 = Off, 1 = On] and the page Extra
+   Look Packs. The site's frame is free but for (0) and its registers are saved */
+ext_subitems:
+	mov	(60,a0),d0
+	cmp	PAGE_ROWS,d0
+	beq	2f
+	add	-CF_FIRST,d0
+	cmp	4,d0
+	bcs	1f
+8:	mov	a0,(4,sp)			/* what the jmp replaced */
+	mov	a0,d0
+	add	70,d0
+	jmp	SUBITEMS_CONT
+1:	mov	mdr,d0
+	mov	d0,(4,sp)
+	mov	a0,a2
+	mov	4,d0
+	call	GMALLOC,[],4
+	clr	d0
+	mov	d0,(a0)
+	mov	a0,(72,a2)
+	mov	4,d0
+	call	GMALLOC,[],4
+	mov	0x00010000,d0
+	mov	d0,(a0)
+	mov	a0,(76,a2)
+	mov	2,d0
+	movhu	d0,(68,a2)
+	mov	(60,a2),d0
+	call	GETTER_W,[],4
+	movhu	d0,(70,a2)
+	clr	d0
+	movhu	d0,(80,a2)
+	mov	1,d0
+	movhu	d0,(82,a2)
+	bra	7f
+2:	mov	(b2_page),d1
+	cmp	0,d1
+	beq	8b
+	mov	mdr,d0
+	mov	d0,(4,sp)
+	mov	a0,a2
+	mov	d1,a0
+	calls	(a0)				/* a0 = the page, a1 = which rows are grey */
+	mov	a0,d2
+	mov	a1,d3
+	mov	16,d0
+	call	GMALLOC,[],4
+	mov	a0,(72,a2)
+	mov	d3,a1
+	mov	16,d0
+	call	cpy,[],0
+	mov	16,d0
+	call	GMALLOC,[],4
+	mov	a0,(76,a2)
+	mov	d2,a1
+	add	20,a1
+	mov	16,d0
+	call	cpy,[],0
+	mov	8,d0
+	movhu	d0,(68,a2)
+	clr	d0				/* the first and the last row are never grey */
+	movhu	d0,(70,a2)
+	movhu	d0,(80,a2)
+	mov	7,d0
+	movhu	d0,(82,a2)
+7:	mov	(4,sp),d0
+	mov	d0,mdr
+	jmp	SUBITEMS_RET
 /* an action, called by it with a2 = the entry found: the setting to its value. d0 = 0: the menu goes on as usual */
 cf_act:
 	add	-4,sp
@@ -848,10 +935,14 @@ cf_pick:
 	.hword	CF_FIRST+5, 1
 	.long	cf_c4
 cf_acts:	/* what a choice does: (level 2, row, value, cf_act), as the stock lists (24 B each) */
-	.irp	k, 0, 1, 2, 3
+	.irp	k, 0, 1, 2
 	.long	2, CF_FIRST+\k, cf_act, 15, 2, 0
 	.long	2, CF_FIRST+\k + 0x10000, cf_act, 15, 2, 0
 	.endr
+	.long	1, CF_SW, 0, 14, PAGE_ST, 0	/* a row that opens a page */
+cf_acts2:	/* and on that page */
+	.long	2, CF_SW, cf_act, 15, 2, 0
+	.long	2, CF_SW + 0x10000, cf_act, 15, 2, 0
 cf_offon:	.long	0, 5, s_off, 1, 5, s_on
 cf_c3:		.long	0, 5, cf_lbuf
 cf_c4:		.long	0, 5, s_build
@@ -919,6 +1010,7 @@ w_hud:		.space	160			/* hud_dof's state + Preset MF's fields (premf_screen.s) */
 	.global	b2_msg, b2_str
 b2_sync:	.space	4			/* the same: the extra packs on or off, and the look's name */
 b2_str:		.space	4
+b2_page:	.space	4			/* the page Extra Look Packs (packpage.s) */
 b2_msg:		.space	4			/* the second block's call on every GUI message, 0 = no such block */
 big_ptr:	.space	4				/* the second block, cached: the bar, then B_* */
 w_node:		.space	4

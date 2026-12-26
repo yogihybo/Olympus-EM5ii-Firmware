@@ -1,5 +1,5 @@
 // packsmenu.mjs T B LOOKS.BIN PACKS [shots dir] : Custom Features' six rows (notes/49, 56) in om-emu, on packcards.mjs's card: all four switches by the keys,
-// and what Extra Look Packs does: the packs load with the next half-press, and go again.
+// the page Extra Look Packs (packpage.s), and what its switch does: the packs load with the next half-press, and go again.
 import fs from 'node:fs';
 const [T,B,F,D,DIR]=process.argv.slice(2), H={'X-Token':T,'Content-Type':'application/json'};
 const {block:S,block2:S2}=JSON.parse(fs.readFileSync(new URL('../../build/ext/symbols.json',import.meta.url)));
@@ -50,10 +50,17 @@ const menu=async()=>{await key('menu',1200);for(let i=0;i<5;i++)await key('down'
 await menu();await shot('menu0');
 await key('down',400);await flip(1);chk('row 2 on: Stacking',await opts(),[1,1,0,0]);await key('down',400);await flip(1);chk('row 3 on: Movie Time Limit',await opts(),[1,1,1,0]);
 await key('down',400);await key('right',700);chk('Looks Pack: nothing to choose',await opts(),[1,1,1,0]);await shot('menu1');
-await key('down',400);await shot('menu3');await flip(1);await shot('menu4');chk('row 5 on: Extra Look Packs',await opts(),[1,1,1,1]);
+// the page: its texts and which rows are grey, +3 .. -3
+const page=async()=>{const t=await rd(b2+S2.pp_txt,72),g=await rd(b2+S2.pp_grey,16);return [...Array(6).keys()].map(i=>(g.readUInt16LE(2+2*i)?'~':'')+t.subarray(12*i,12*i+12).toString('latin1').replace(/\0.*$/s,''));},pn=async()=>(await st()).panel;
+await key('down',400);await shot('menu3');await key('right',900);chk('row 5 opens its page',await pn(),219);chk('no pack is loaded yet',await page(),Array(6).fill('~Not loaded'));
+await flip(1);await shot('menu4');chk('Use Rear Dial on',await opts(),[1,1,1,1]);await key('down',400);await shot('page-4');await key('right',600);await key('ok',600);chk('Pack -4: nothing to choose, OK goes back to the row',[await opts(),await pn()],[[1,1,1,1],211]);
+await key('ok',900);chk('OK opens the page too',await pn(),219);await key('menu',700);chk('MENU: back in Custom Features',await pn(),211);
 for(let i=0;i<4;i++)await key('up',400);await flip(0);chk('row 1 off: Distance Bar',await opts(),[0,1,1,1]);await flip(1);await key('down',400);await flip(0);await key('down',400);await flip(0);chk('1 on, 2 and 3 off again',await opts(),[1,0,0,1]);
 await key('menu',900);if((await st()).gui!=='0x0108')await key('menu',900);chk('back in live view',(await st()).gui,'0x0108');
 chk('nothing is loaded yet',await tab(),'00000000');await key('s1',2500);chk('after a half-press: -1, -2, +1',await tab(),'01000011');
-await key('menu',1200);for(let i=0;i<2;i++)await key('down',400);await shot('menu5');await flip(0);chk('off again by the menu (it opens on the row left last)',await opts(),[1,0,0,0]);await key('menu',900);if((await st()).gui!=='0x0108')await key('menu',900);await key('s1',2000);
+await key('menu',1200);await key('down',400);await key('down',400);await shot('menu5');await key('right',900);await shot('page');
+chk('the page: what is known of each file',await page(),['~Not valid','~No file','32 looks','32 looks','5 looks','~Not valid']);
+await key('down',400);await key('ok',600);chk('a pack\'s row: nothing to choose',await opts(),[1,0,0,1]);if(await pn()===211)await key('right',900);await flip(0);
+chk('off again on the page',[await opts(),await page()],[[1,0,0,0],['~Not valid','~No file','32 looks','32 looks','5 looks','~Not valid']]);await key('menu',700);await key('menu',900);if((await st()).gui!=='0x0108')await key('menu',900);await key('s1',2000);
 chk('the table is empty',await tab(),'00000000');
 chk('running',(await st()).phase,'running');console.log(bad?`${bad} FAILED`:'ALL PASS');process.exitCode=bad?1:0;

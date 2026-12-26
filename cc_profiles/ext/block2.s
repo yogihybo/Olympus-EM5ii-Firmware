@@ -18,6 +18,7 @@
 	.long	pk_look				/* +36 which pack (packs.s): find_look's entry; on the other processor too */
 	.long	pk_sync				/* +40 on a half-press: the extra packs on or off */
 	.long	pk_str				/* +44 GetString for the look's name */
+	.long	pk_page				/* +48 the menu page Extra Look Packs (packpage.s) */
 
 	.text
 /* every byte of .work is written here first: no stale line can show */

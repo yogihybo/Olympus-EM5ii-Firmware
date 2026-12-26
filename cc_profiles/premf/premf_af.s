@@ -197,10 +197,14 @@ premf_get:                       # the getter wrapper 0x602d6bcd (d0 = setting i
 	cmp CF_FIRST,d1          # (Custom Features' rows, 2287-2292: block.s; only the stock Accessory Port rows read them)
 	bcs 5f
 	cmp CF_FIRST+6,d1
-	bcc 5f
+	bcc 6f
 	mov d1,d0
 	call cf_get,[d2,d3],12
 	ret [d2,d3,a2],20
+6:	cmp PK_ROW,d1            # the page Extra Look Packs: rows that only show a text (ext/packpage.s)
+	bcs 5f
+	cmp PK_ROW+7,d1
+	bcs 0f
 5:	cmp FLAG_ID,d1           # is not S-AF, so the camera's temporary MF (an Fn button; notes/45 §29) reads as MF and
 	beq 2f                   # not as a mix no mode has
 	cmp FLAG_ID+1,d1

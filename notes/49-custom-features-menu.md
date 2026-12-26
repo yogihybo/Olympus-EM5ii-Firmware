@@ -11,7 +11,7 @@ icon. Its rows:
 | Looks Pack | 2290 | status | | LOOKS.BIN's look count, or "Not loaded" |
 | Firmware | 2291 | status | | "1.2.0-alpha.1" (the build name was dropped from it) |
 
-(1.3.0-alpha.1: a sixth row, Extra Look Packs = 2290; Looks Pack is 2291, Firmware 2292, and list C below is in the block: notes/56.)
+(1.3.0-alpha.1: a sixth row, Extra Look Packs = 2290; Looks Pack is 2291, Firmware 2292, and list C below is in the block; 1.3.0-alpha.2: Extra Look Packs opens a page of its own, and list B has three entries: notes/56.)
 
 It replaces the other agent's `custom-menu` branch. That branch's design is reused, and its review issues are fixed
 here (below). Everything was tested in om-emu E118 (Panasonic 14-42 II emulated) and has not yet been flashed.

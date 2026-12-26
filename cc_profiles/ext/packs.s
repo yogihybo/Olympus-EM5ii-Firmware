@@ -236,7 +236,13 @@ pk_load:
 	mov	a2,(a3)
 	mov	1,d0
 	mov	d0,(4,sp)
-2:	inc4	a3
+	clr	d0
+	mov	d0,(pk_err)
+2:	mov	(pk_err),d0			/* for the menu */
+	mov	pk_why,a0
+	add	d2,a0
+	movbu	d0,(a0)
+	inc4	a3
 	add	PK_MAX,a2
 	inc	d2
 	cmp	NPK,d2
@@ -253,6 +259,8 @@ pk_read:
 	movm	[d2,d3,a2,a3],(sp)
 	add	-24,sp				/* (0) return slot (8) size, high (12) size (16) path */
 	mov	a0,(16,sp)
+	mov	1,d0				/* until its size is known: no such file */
+	mov	d0,(pk_err)
 	mov	sp,a1
 	mov	a1,d0
 	add	8,a1
@@ -260,6 +268,8 @@ pk_read:
 	call	FILEIF_FSIZE,[d2,d3,a2,a3],0x2c
 	cmp	0,d0
 	bne	.Lpr_no
+	mov	2,d0				/* there: from here on, not valid */
+	mov	d0,(pk_err)
 	mov	(8,sp),d0
 	cmp	0,d0
 	bne	.Lpr_no
@@ -390,11 +400,13 @@ pk_names:
 
 	.section .work, "aw", @nobits
 	.balign	4
-	.global	pk_on, pk_num, pk_tried, pk_at
+	.global	pk_on, pk_num, pk_tried, pk_at, pk_why
 pk_on:	.space	4
 pk_num:	.space	4				/* how many are on */
 pk_tried: .space 4
 pk_at:	.space	4 * NPK
+pk_err:	.space	4
+pk_why:	.space	8				/* a byte per file: 0 read, 1 no such file, 2 not valid */
 pk_name: .space	64
 pk_name2: .space 64
 	.text

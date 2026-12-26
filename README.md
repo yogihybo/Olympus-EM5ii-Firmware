@@ -358,7 +358,7 @@ You need a lens with electronic focus; it works for stills (movie mode has its o
 
 | Lens | Result |
 |---|---|
-| Olympus 12-40mm | Not tested |
+| Olympus 12-40mm F2.8 PRO | Works (reported by a user) |
 | Olympus 12mm | Works. Pulling the focus ring back gives normal manual focus |
 | Olympus 45mm | Works |
 | Panasonic 14-42mm (not the power zoom) | Works. After zooming, give the lens a moment to return to the preset distance (same behaviour as in S-AF) |

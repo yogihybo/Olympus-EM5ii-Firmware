@@ -122,5 +122,6 @@ If anything freezes: switch off, take the battery out for a moment, and leave th
 
 **Result (2026-12-26):** flashed; the user: "all went well". Panasonic 20mm. No delay noticed with the packs on; switched off, every position is back to `LOOKS.BIN`'s look (step 10). Six screenshots (SHOT0126-0131, slot 05) show on the camera: four packs load from the card; "Pack -2" to "Pack +2" and "Empty +3" with the right names; the
 panel's values are the pack's own (Provia 400 saturation -3.4 / -1.4 / +0.6 / +3.6 at -2 / -1 / 0 / +1; P2 = Vision3 250D with its tones and tints); the bar and arrow only at 0 and at the empty position; the wheel is grey.
-**No photos or movies of this test are on the card** (the newest, PC260199-0204, are from the 1.2.0 test), so still open: a photo per pack, the burst with a turn of the dial (step 7), and a movie (8).
+**No photos or movies of this test are on the card** (the newest, PC260199-0204, are from the 1.2.0 test), so still open: a photo per pack and a movie (8).
+Step 7 (burst, then the dial) is dropped (the user): the camera itself does not open Color Creator while the buffer is busy, stock behaviour seen in earlier tests, so the dial cannot change the pack then. Each photo also carries its own Vivid.
 Names longer than 9 letters are cut in these test packs ("M1 Provia 40") because of the added prefix; a pack from the Control Panel keeps its 12.

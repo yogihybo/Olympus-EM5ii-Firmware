@@ -7,7 +7,7 @@
 	.am33_2
 	.equ	NPK,		6
 	.equ	TXT,		12
-	.equ	ROWS,		8
+	.equ	ROWS,		7			/* one screen; -4, always the built-in B&W looks, has no row */
 	.equ	NOSTR,		0x60f8dae4		/* the stock records' empty string */
 
 	.text
@@ -16,7 +16,7 @@
 pk_page:
 	movm	[d2,d3,a2,a3],(sp)
 	add	-4,sp
-	mov	pp_grey,a0			/* the switch and the B&W row stay 0 */
+	mov	pp_grey,a0			/* 16 B, as the first block copies; the switch's stays 0 */
 	clr	d0
 	mov	d0,(a0)
 	mov	d0,(4,a0)
@@ -84,21 +84,20 @@ pk_page:
 
 	.balign	4
 pp_rec:	.long	0x10, pp_rows, ROWS, pp_title, 0x60f93e48	/* as the stock records at 0x60f94328; the last: the page's bottom line */
-	.hword	CF_SW, PK_ROW, PK_ROW+1, PK_ROW+2, PK_ROW+3, PK_ROW+4, PK_ROW+5, PK_ROW+6
+	.hword	CF_SW, PK_ROW, PK_ROW+1, PK_ROW+2, PK_ROW+3, PK_ROW+4, PK_ROW+5, 0
 pp_title: .long	5, pp_s
 	.macro	ROW id, name, vals, n
 	.long	\id, 5, \name, \vals, \n, 0, NOSTR, \vals, \n
 	.endm
 pp_rows:
 	ROW	CF_SW, pp_n, pp_vsw, 2
-	.irp	k, 0, 1, 2, 3, 4, 5, 6
+	.irp	k, 0, 1, 2, 3, 4, 5
 	ROW	PK_ROW+\k, pp_n\k, pp_v\k, 1
 	.endr
 pp_vsw:	.long	0, 5, pp_off, 1, 5, pp_on
 	.irp	k, 0, 1, 2, 3, 4, 5
 pp_v\k:	.long	0, 5, pp_txt + TXT * \k
 	.endr
-pp_v6:	.long	0, 5, pp_bw
 pp_file: .byte	5, 4, 3, 0, 1, 2		/* +3, +2, +1, -1, -2, -3 in pk_names */
 pp_s:	.asciz	"Extra Look Packs"
 pp_n:	.asciz	"Use Rear Dial"
@@ -108,10 +107,8 @@ pp_n2:	.asciz	"Pack +1"
 pp_n3:	.asciz	"Pack -1"
 pp_n4:	.asciz	"Pack -2"
 pp_n5:	.asciz	"Pack -3"
-pp_n6:	.asciz	"Pack -4"
 pp_off:	.asciz	"Off"
 pp_on:	.asciz	"On"
-pp_bw:	.asciz	"B&W"
 pp_looks: .asciz	" looks"
 pp_notyet: .asciz	"Not loaded"
 pp_nofile: .asciz	"No file"
@@ -121,4 +118,4 @@ pp_bad:	.asciz	"Not valid"
 	.balign	4
 	.global	pp_txt, pp_grey
 pp_txt:	.space	TXT * NPK
-pp_grey: .space	2 * ROWS
+pp_grey: .space	16

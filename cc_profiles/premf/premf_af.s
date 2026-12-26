@@ -203,7 +203,7 @@ premf_get:                       # the getter wrapper 0x602d6bcd (d0 = setting i
 	ret [d2,d3,a2],20
 6:	cmp PK_ROW,d1            # the page Extra Look Packs: rows that only show a text (ext/packpage.s)
 	bcs 5f
-	cmp PK_ROW+7,d1
+	cmp PK_ROW+6,d1
 	bcs 0f
 5:	cmp FLAG_ID,d1           # is not S-AF, so the camera's temporary MF (an Fn button; notes/45 §29) reads as MF and
 	beq 2f                   # not as a mix no mode has

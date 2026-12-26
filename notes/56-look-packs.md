@@ -128,7 +128,7 @@ Names longer than 9 letters are cut in these test packs ("M1 Provia 40") because
 
 ## The menu page (L11b = 1.3.0-alpha.2, 2026-12-26; om-emu only, not flashed)
 
-Custom Features > Extra Look Packs now opens a page, as in the mock-up: "Use Rear Dial" Off / On, then "Pack +3" to "Pack -3" and "Pack -4". The row itself still shows On or Off.
+Custom Features > Extra Look Packs now opens a page, as in the mock-up: "Use Rear Dial" Off / On, then "Pack +3" to "Pack -3": seven rows, one screen. The row itself still shows On or Off.
 
 | Text | Meaning |
 |---|---|
@@ -136,11 +136,10 @@ Custom Features > Extra Look Packs now opens a page, as in the mock-up: "Use Rea
 | No file | the card had none when the packs were read |
 | Not valid | there is a file, but it failed a check |
 | Not loaded | the packs have not been read since power-on: they load at the first half-press with the switch on |
-| B&W | -4, the built-in black and white looks |
 
-All but the first and the last are grey, and the cursor skips grey rows. The page never reads the card itself. Files stay as they were at the first read, until the camera is switched off.
+All but the first are grey, and the cursor skips grey rows. The page never reads the card itself. Files stay as they were at the first read, until the camera is switched off.
 
-**Two differences from the mock-up.** The stock page holds 7 rows, so Pack -4 is alone on a second screen. It is not grey, as the cursor could then never get there and the row would never show. A selected pack's row also shows the small arrow of a row with choices, though it has none.
+**Two differences from the mock-up.** Pack -4 (B&W, greyed) has no row (the user, 2026-12-26): the stock page holds 7 rows, so it stood alone on a second screen, and could not be grey, as the cursor skips grey rows. The wheel says "B&W -4" there. A selected pack's row also shows the small arrow of a row with choices, though it has none.
 
 ### How a settings page works (panel 219)
 
@@ -148,13 +147,13 @@ All but the first and the last are grey, and the cursor skips grey rows. The pag
 - **Ours** is number 0x1f: key 0x21, page 0x10, rows list 0x20. No menu record and no code found opens it in stock, and its record has no actions.
 - **Class 0x30** is the constructor `0x60cdda97`. It finds the page's record at `0x60f94328` (47 of 20 B: page, rows, count, title, bottom line). `ext_afmenu`, already there for AF Mode, hands over our record for page 0x10.
 - **A row** is 36 B: id, name (kind, string), its values and count, a second name, the choices and count. A value is `{value, 5, string}`; kind 5 is a plain ASCII string.
-- **Which rows exist and which are grey** comes from `0x60c6cf67`, through the list at `0x60f537f8`. `ext_subitems` answers for list 0x20 with our ids, 2290 and 30000-30006.
+- **Which rows exist and which are grey** comes from `0x60c6cf67`, through the list at `0x60f537f8`. `ext_subitems` answers for list 0x20 with our ids, 2290 and 30000-30005. It must also give the last row that is not grey (+82).
 - **What a choice does:** `ext_act` answers for the page with key 0x21.
 
 ### Code
 
 - `packpage.s` (block 2): the page's record, rows and texts. `pk_why` in `packs.s` keeps why a file was not taken.
 - `ext_subitems` (block 1, entry 22) replaces the stub's own body in the image. The image needed one more table entry (`0x60f5028c`, the page's picker row) and a different entry for the row itself (`cf_none`).
-- Left: block 1 1336 B, block 2 12652 B. Image stubs 948 of 981 B, and 48 of 103 B in `.s1a` (was 96).
+- Left: block 1 1336 B, block 2 12716 B. Image stubs 948 of 981 B, and 48 of 103 B in `.s1a` (was 96).
 
-**Checked:** all 18 emulator tests, `campackscheck` and `preflash.py` pass (`packsmenu.mjs` now walks the page). Update file `354025cf4ec7d015...`, way back = 1.3.0-alpha.1.
+**Checked:** all 18 emulator tests, `campackscheck` and `preflash.py` pass (`packsmenu.mjs` now walks the page). Update file `e45cf198a6ab9291...`, way back = 1.3.0-alpha.1.

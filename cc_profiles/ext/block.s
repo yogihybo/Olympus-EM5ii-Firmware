@@ -635,13 +635,21 @@ ext_subitems:
 	add	20,a1
 	mov	16,d0
 	call	cpy,[],0
-	mov	8,d0
+	mov	7,d0
 	movhu	d0,(68,a2)
-	clr	d0				/* the first and the last row are never grey */
+	clr	d0				/* the first row, the switch, is never grey */
 	movhu	d0,(70,a2)
 	movhu	d0,(80,a2)
-	mov	7,d0
-	movhu	d0,(82,a2)
+	mov	6,d1				/* the last that is not */
+	mov	(72,a2),a0
+	add	12,a0
+3:	movhu	(a0),d0
+	cmp	0,d0
+	beq	4f
+	add	-2,a0
+	add	-1,d1
+	bne	3b
+4:	movhu	d1,(82,a2)
 7:	mov	(4,sp),d0
 	mov	d0,mdr
 	jmp	SUBITEMS_RET

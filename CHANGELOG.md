@@ -11,6 +11,26 @@ Versions with *alpha* in the number are test versions: get them from the [Releas
 **Numbering:** the second number goes up for new features (1.1 → 1.2); a third number is for fixes and small additions (1.1.1). The build name in brackets is the one used in the
 [technical docs](docs/TECHNICAL.md#4-flash-ladder).
 
+## 1.3.0-alpha.2 (2026-12-26, build L11b)
+
+A first test version of 1.3. It includes everything in 1.2.0. (Alpha 1 was only tested on our own camera.)
+
+**New: extra look packs.** The Color Creator wheel's rear dial can switch between up to six more look packs. Off by default.
+- Packs are ordinary `LOOKS.BIN` files from the Control Panel, renamed: `LOOKS_P1.BIN` to `LOOKS_P3.BIN` for +1 to +3, `LOOKS_M1.BIN` to `LOOKS_M3.BIN` for −1 to −3. They go in `E118MOD`, next to `LOOKS.BIN`.
+- 0 stays `LOOKS.BIN` and −4 stays the B&W stocks. A position without a valid file shows your normal looks.
+- **Custom Features › Extra Look Packs** has the On / Off switch and each pack's status.
+- The wheel names the pack (*Pack +1*, or *Empty +3* without a file), and photos record the look's name as usual.
+
+**Fixed**
+- The look info panel could show the filter of a B&W look in slots 1–29 as *Green* when the look has none.
+
+**Known limits**
+- The settings of looks in extra packs can be seen on the look info panel, but not changed there yet.
+- Pack files are read once, at the first half-press with the option on. After changing them, turn the camera off and on.
+- With the packs on, the grey wheel needs 29 looks in every pack; otherwise the wheel stays coloured.
+- On the Extra Look Packs page a selected pack shows a small arrow, but there is nothing to open.
+- Changing a look or a pack while a movie is recording is not checked.
+
 ## 1.2.0 (2026-12-26, build L10b)
 
 The 1.2 test versions below, finished. The only change to the firmware from 1.2.0-alpha.3 is the version number.

@@ -7,7 +7,7 @@ The firmware is built in layers, each on top of the last:
 
 1. **The look engine** (up to L6h): `cc_stub.s`, built by `build.sh` and checked step by step by `flash_ladder.py`.
 2. **Small steps** (L6i1 to L6n): the distance bar, white balance, UP on Color Creator and the wheel's MENU, one `make_*.py` each.
-3. **The feature block** (L6o to now, L10b): [`ext/`](#the-feature-block-ext) and [`premf/`](premf/README.md), built by `ext/make_ext.py` on the L6n recipe.
+3. **The feature block** (L6o to now, L11b): [`ext/`](#the-feature-block-ext) and [`premf/`](premf/README.md), built by `ext/make_ext.py` on the L6n recipe.
 
 ## Build and check (host only, never flashes)
 
@@ -36,6 +36,7 @@ Code that stays in the camera's own flash and is read into memory once live view
 | `lookinfo.s` | The look info panel, and the dials' names on the wheel |
 | `edit.s`, `grain.s` | Changing a look's settings on the panel; the grain list |
 | `ring.s` | The grey wheel on a look |
+| `packs.s`, `packpage.s` | Extra look packs on the rear dial (L11b): loading and choosing; their menu page |
 | `cf_icon.inc` | The Custom Features tab icon, our own drawing (`tools/make_cf_icon.py`) |
 | `make_ext.py` | Builds both parts, the image and the recipe |
 | `preflash.py` | Writes the update file and the ways back, and runs every pre-flash check |
@@ -47,6 +48,7 @@ Emulator tests. They need a running om-emu (`<test> TOKEN BASE`, its token and a
 | File | Checks |
 | --- | --- |
 | `editcheck.mjs` | Changing every setting on the panel |
+| `packscheck.mjs`, `packnone.mjs`, `packsmenu.mjs`, `packspanel.mjs` | Extra look packs: choosing and loading, no files, the menu page, the panel (`packcards.mjs` makes the test cards) |
 | `tonecheck.mjs`, `graincheck.mjs` | Highlights, midtones and shadows; the grain list |
 | `lookinfocheck.mjs` | The panel's values for every colour look and B&W stock, against `LOOKS.BIN` |
 | `dialcheck.mjs` | The dials' names |

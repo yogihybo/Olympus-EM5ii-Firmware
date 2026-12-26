@@ -28,6 +28,10 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
 
 ## What's new
 
+**Version 1.3 test version (1.3.0-alpha.2, 26 December 2026)**
+- **Extra look packs:** put up to six more look packs on the card and switch between them with the rear dial on the Color Creator wheel
+  ([how to use it](#extra-look-packs)). Off by default.
+
 **Version 1.2 (26 December 2026)**
 - **See what's in a look:** press **INFO** on the Color Creator wheel for a panel with the selected look's colours, grain, tones and tints
   ([how to use it](#looks)). It follows the dial, so you can compare looks.
@@ -207,6 +211,10 @@ The builder checks both files and refuses anything that isn't the exact official
 
 ### 2. Build the update
 
+> [!NOTE]
+> **For the 1.3 test version, build on your computer with Python** (below), using the *Source code (zip)* from its own page under
+> [Releases](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases). The online builder makes 1.2.0.
+
 Open the **[online builder](https://yogihybo.github.io/Olympus-EM5ii-Firmware/)**, choose both files (and your `LOOKS.BIN`, if you have it already) and press
 **Build and download**. Everything happens in your browser: your files are not uploaded.
 
@@ -318,6 +326,43 @@ Choose a look on the Color Creator wheel and press **INFO** for its panel. Then:
 - A grey value with a `*` is waiting: the camera is still working on photos, and uses the change when they are done.
 - Don't change a look while recording a movie: that hasn't been checked.
 
+### Extra look packs
+
+*From 1.3.0-alpha.2, a test version.* The rear dial on the Color Creator wheel can switch between look packs: softer copies of your looks, a portrait set, a travel set or a friend's looks.
+
+1. Make each pack in the [Control Panel](https://cakelesscoder.github.io/caduceus-ep7/) and export it as usual. Then rename the file and put it in **`E118MOD`**, next to `LOOKS.BIN`:
+
+   | Rear dial | File |
+   |---|---|
+   | +3, +2, +1 | `LOOKS_P3.BIN`, `LOOKS_P2.BIN`, `LOOKS_P1.BIN` |
+   | 0 | `LOOKS.BIN`, your normal looks |
+   | −1, −2, −3 | `LOOKS_M1.BIN`, `LOOKS_M2.BIN`, `LOOKS_M3.BIN` |
+   | −4 | the built-in B&W stocks |
+
+2. In the menu, open **Custom Features › Extra Look Packs** and set **Use Rear Dial** to **On**. Leave the menu and half-press the shutter once: that loads the packs.
+3. On the Color Creator wheel, the front dial picks the look and the rear dial picks the pack.
+
+<p align="center">
+  <img src="docs/img/look_packs_menu.webp" width="400"
+       alt="Extra Look Packs menu page: Use Rear Dial On; Pack +3 No file; Pack +2 29 looks; Pack +1, Pack -1 and Pack -2 32 looks; Pack -3 Not valid">
+  <img src="docs/img/look_packs_wheel.webp" width="400"
+       alt="Color Creator with a grey wheel, the rear dial named Pack +2, and the look info panel for 01: P2 Atrophy">
+  <br>
+  <sub>The menu page with each pack's status, and the wheel on Pack +2.</sub>
+</p>
+
+- Use as many as you like. A position without a file, or with a damaged one, shows your normal looks, and the wheel says *Empty*.
+- Tip: keep the same looks in the same slots in each pack, and the rear dial compares versions of one look.
+- **INFO** shows the settings of a look in an extra pack, but they can't be changed there yet.
+- The files are read once after power-on. If you change them, turn the camera off and on.
+
+| Status | Meaning |
+|---|---|
+| 29 looks | loaded and ready (the number depends on the file) |
+| No file | there is no file for this position |
+| Not valid | there is a file, but it is damaged or not a look pack |
+| Not loaded | the packs haven't been read yet: half-press the shutter once with the option on |
+
 ### Preset MF
 
 Preset MF works like zone focusing on an old rangefinder: you set the distance first, then shoot without waiting for autofocus. A half-press
@@ -378,6 +423,7 @@ Press **MENU** and go to the last tab, the SD card with a lightning bolt, after 
 | Distance Bar | On | Off hides the focus distance bar in live view. The Preset MF screen keeps its scale either way |
 | Stacking, Any Lens | Off | On lets any lens that offers Focus BKT do focus stacking (*Shooting Menu 2 › Bracketing › Focus BKT › Focus Stacking*). Off keeps Olympus's list of lenses |
 | Unlock Movie Time Limit | Off | On lets a movie run past 29 minutes. The camera still splits files at 4 GB, stops after 5 files, and can stop when it gets hot |
+| Extra Look Packs | Off | On lets the rear dial on the Color Creator wheel switch between look packs ([how to use it](#extra-look-packs)) |
 | Looks Pack | | How many looks are loaded from `LOOKS.BIN`, or *Not loaded*. Looks load at the first half-press after power-on |
 | Firmware | | This firmware's version |
 

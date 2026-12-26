@@ -58,7 +58,7 @@ The investigation, by static reading of our own code and the notes; then the pro
 4. The sub-page.
 5. On the camera: load time, a burst followed by the dial, photos from each pack, a movie, power off and on.
 
-## Prototype: pack switching (L11a, 2026-12-26; om-emu only, not flashed)
+## Prototype: pack switching (L11a, 2026-12-26; flashed the same day)
 
 Step 1 above, in `cc_profiles/ext/packs.s` (block 2: 1,024 B of code, one more heap slot when a pack is found).
 
@@ -78,7 +78,7 @@ rewritten for the new start-up hook, its one read per half-press and the longer 
 
 **Not covered:** the load time and real photos (camera only).
 
-## On screen: the menu row, the dial's word, the panel, the grey wheel (L11a again, 2026-12-26; om-emu only, not flashed)
+## On screen: the menu row, the dial's word, the panel, the grey wheel (L11a again, 2026-12-26; flashed the same day)
 
 - **Menu row "Extra Look Packs"**, Off / On, between Looks Pack and Firmware: id 2290, bit 8. Looks Pack and Firmware moved to 2291 and 2292. (2292 = 0x8f4 occurs in the image only as a line number of
   error messages and by chance in other data, never as a setting.)
@@ -126,7 +126,7 @@ panel's values are the pack's own (Provia 400 saturation -3.4 / -1.4 / +0.6 / +3
 Step 7 (burst, then the dial) is dropped (the user): the camera itself does not open Color Creator while the buffer is busy, stock behaviour seen in earlier tests, so the dial cannot change the pack then. Each photo also carries its own Vivid.
 Names longer than 9 letters are cut in these test packs ("M1 Provia 40") because of the added prefix; a pack from the Control Panel keeps its 12.
 
-## The menu page (L11b = 1.3.0-alpha.2, 2026-12-26; om-emu only, not flashed)
+## The menu page (L11b = 1.3.0-alpha.2, 2026-12-26; flashed the same day)
 
 Custom Features > Extra Look Packs now opens a page, as in the mock-up: "Use Rear Dial" Off / On, then "Pack +3" to "Pack -3": seven rows, one screen. The row itself still shows On or Off.
 
@@ -157,3 +157,20 @@ All but the first are grey, and the cursor skips grey rows. The page never reads
 - Left: block 1 1336 B, block 2 12716 B. Image stubs 948 of 981 B, and 48 of 103 B in `.s1a` (was 96).
 
 **Checked:** all 18 emulator tests, `campackscheck` and `preflash.py` pass (`packsmenu.mjs` now walks the page). Update file `e45cf198a6ab9291...`, way back = 1.3.0-alpha.1.
+
+**Camera test (2026-12-26, Panasonic 20mm):** flashed over 1.3.0-alpha.1. SHOT0132: the page shows On, +3 "No file", +2 "29 looks", +1 / -1 / -2 "32 looks", -3 "Not valid" (the damaged test file); +3 and -3 grey. SHOT0133: "Pack +2" with P2 Atrophy and its own values.
+Photos PC260206-0212, slot 01, one per position from +2 down to -4. The look name in each photo's EXIF:
+
+| Position | Name in the photo | Mean saturation of the JPEG |
+|---|---|---|
+| +2 | P2 Atrophy | 43 |
+| +1 | P1 Velvia | 118 |
+| 0 | Velvia | 108 |
+| -1 | M1 Velvia | 97 |
+| -2 | M2 Velvia | 69 |
+| -3 (damaged file) | Velvia | 95 |
+| -4 | Acros | 0 |
+
+Every position took its own pack, and the damaged file fell back to `LOOKS.BIN`. The framing drifted between shots, so the saturation figures are only a guide (0 and -3 are the same look).
+Movie PC260213 (7.2 s, whole and readable): strong colours, the same in frames at 1, 3.5 and 6.5 s, as expected of +1. A movie does not carry the look's name, so the position is not proven by the file.
+**Not reported:** switching off on the new page, and P-MF on this build.

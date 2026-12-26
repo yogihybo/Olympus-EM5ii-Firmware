@@ -173,4 +173,4 @@ Photos PC260206-0212, slot 01, one per position from +2 down to -4. The look nam
 
 Every position took its own pack, and the damaged file fell back to `LOOKS.BIN`. The framing drifted between shots, so the saturation figures are only a guide (0 and -3 are the same look).
 Movie PC260213 (7.2 s, whole and readable): strong colours, the same in frames at 1, 3.5 and 6.5 s, as expected of +1. A movie does not carry the look's name, so the position is not proven by the file.
-**P-MF on this build:** the user switched from AF and the lens went to the set distance. **Not reported:** switching off on the new page.
+**P-MF on this build:** the user switched from AF and the lens went to the set distance. **Two more by the user, same day, both good:** a card with only `LOOKS.BIN` and the switch on ("it failed gracefully"), then the switch turned off on the new page ("everything was fine"). Every check of this build is done.

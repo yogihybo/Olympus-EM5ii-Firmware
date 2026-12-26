@@ -97,3 +97,25 @@ does not show at -1 and is kept, an open list closed by the dial). `verify_flash
 
 **Left for later:** the menu page with each file's state, editing in extra packs. **Camera only:** the load time at the first half-press, a burst and then the dial, photos per pack, movies, a power cycle, the grey wheel. `docs/TECHNICAL.md`
 still describes 1.2.0 and moves with the release.
+
+## Camera test 1.3.0-alpha.1 (prepared 2026-12-26, not flashed yet)
+
+All 18 emulator tests and `preflash.py` pass on the final build; `campackscheck.mjs` (10 checks) passes with the very packs below.
+
+1.3.0-alpha.1 on the camera (build L11a, update `5668d312832d38a9...`; way back = 1.2.0, `8d45bb38ff5c6494...`). Say which lens is on. JPEG, or RAW + JPEG.
+
+Test packs (`campacks.mjs`, in `E118MOD`): -1 weaker colours, -2 almost none, +1 strong colours, +2 the 29 colour looks in reverse order, -3 a damaged file on purpose, +3 no file.
+
+1. **Before switching it on:** Custom Features shows six rows, Firmware 1.3.0-alpha.1, Extra Look Packs Off. The wheel says "Color 0", "Color -1" as in 1.2.0.
+2. **Switch Extra Look Packs on**, leave the menu, half-press. Is there a wait or a hiccup, and how long? (The packs load now.)
+3. **Turn the wheel's rear dial** on look 01: "Pack 0" Velvia, "Pack -1" M1 Velvia, "Pack -2" M2 Velvia, "Empty -3" Velvia, "B&W -4", "Pack +1" P1 Velvia, "Pack +2" P2 Atrophy, "Empty +3" Velvia. Live view follows each time: weak, almost none, strong.
+4. **The wheel is grey** on a look, also after closing it at Pack -1 and opening it again. Slot 0 is coloured.
+5. **INFO at Pack -1:** the panel shows M1 Velvia, no arrow; the arrow keys do nothing. At Pack 0 the arrow is back: change Highlights, go to -1 and back, the change is still there.
+6. **Photos, same scene, look 01:** one each at Pack 0, -1, -2, +1, +2. Then one at B&W -4.
+7. **Burst, then the dial:** at Pack +1 shoot about 10 in a row and turn to Pack -2 while the card light is on. All 10 must be strong. Take one more at -2: almost no colour.
+8. **A short movie** at Pack +1, and play it back.
+9. **Power off and on:** Extra Look Packs is still On. Half-press: is it on Pack 0 or the one left last, and is the look right?
+10. **Switch it Off**, half-press: "Color -1" again, and position -1 looks like 0.
+11. Menu, a P-MF photo and autofocus as usual.
+
+If anything freezes: switch off, take the battery out for a moment, and leave the option off, or remove the `LOOKS_*.BIN` files from the card.

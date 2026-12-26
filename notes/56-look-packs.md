@@ -98,7 +98,7 @@ does not show at -1 and is kept, an open list closed by the dial). `verify_flash
 **Left for later:** the menu page with each file's state, editing in extra packs. **Camera only:** the load time at the first half-press, a burst and then the dial, photos per pack, movies, a power cycle, the grey wheel. `docs/TECHNICAL.md`
 still describes 1.2.0 and moves with the release.
 
-## Camera test 1.3.0-alpha.1 (prepared 2026-12-26, not flashed yet)
+## Camera test 1.3.0-alpha.1 (flashed 2026-12-26)
 
 All 18 emulator tests and `preflash.py` pass on the final build; `campackscheck.mjs` (10 checks) passes with the very packs below.
 
@@ -119,3 +119,8 @@ Test packs (`campacks.mjs`, in `E118MOD`): -1 weaker colours, -2 almost none, +1
 11. Menu, a P-MF photo and autofocus as usual.
 
 If anything freezes: switch off, take the battery out for a moment, and leave the option off, or remove the `LOOKS_*.BIN` files from the card.
+
+**Result (2026-12-26):** flashed; the user: "all went well". Lens not noted. Six screenshots (SHOT0126-0131, slot 05) show on the camera: four packs load from the card; "Pack -2" to "Pack +2" and "Empty +3" with the right names; the
+panel's values are the pack's own (Provia 400 saturation -3.4 / -1.4 / +0.6 / +3.6 at -2 / -1 / 0 / +1; P2 = Vision3 250D with its tones and tints); the bar and arrow only at 0 and at the empty position; the wheel is grey.
+**No photos or movies of this test are on the card** (the newest, PC260199-0204, are from the 1.2.0 test), so still open: a photo per pack, the burst with a turn of the dial (step 7), a movie (8), and the load time.
+Names longer than 9 letters are cut in these test packs ("M1 Provia 40") because of the added prefix; a pack from the Control Panel keeps its 12.

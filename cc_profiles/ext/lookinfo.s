@@ -264,9 +264,27 @@ li_update:
 	call	GETTER_W,[],4
 	extb	d0
 	mov	d0,d3
+	clr	d0
+	mov	d0,(li_ro)
 	cmp	0,d2
 	beq	5f
-	mov	d2,d0
+	mov	d3,d0
+	call	pk_of,[],0
+	cmp	0,a0
+	beq	3f
+	mov	1,d0				/* an extra pack (packs.s): from its record, and only to look at */
+	mov	d0,(li_ro)
+	mov	d2,d1
+	add	-1,d1
+	movhu	(24,a0),d0
+	cmp	d0,d1
+	bcc	5f
+	asl	6,d1
+	mov	a0,a2
+	add	64,a2
+	add	d1,a2
+	bra	5f
+3:	mov	d2,d0
 	add	-1,d0
 	mov	d0,d1
 	asl	6,d1
@@ -314,8 +332,12 @@ li_update:
 	call	li_vis,[],0
 	mov	(li_mode),d0			/* (the wheel's own label keeps its name: the camera rewrites it on its own) */
 	cmp	d0,d2
+	bne	8f
+	mov	(li_ro),d0
+	mov	(li_rod),d1
+	cmp	d0,d1
 	beq	7f
-	call	li_layout,[],0
+8:	call	li_layout,[],0
 7:	cmp	0,d2
 	beq	99f
 	call	li_fill,[],0
@@ -392,7 +414,18 @@ li_dials:
 	call	li_text,[],0
 	mov	li_buf,a3
 	mov	s_colw,a1
-	cmp	-4,d3
+	mov	(pk_num),d0			/* with extra packs on: "Pack 0", "Pack -1".. */
+	cmp	0,d0
+	beq	2f
+	mov	s_packw,a1
+	cmp	0,d3
+	beq	2f
+	mov	d3,d0
+	call	pk_of,[],0
+	cmp	0,a0
+	bne	2f
+	mov	s_nopack,a1			/* no file for this position: LOOKS.BIN's looks */
+2:	cmp	-4,d3
 	bne	1f
 	mov	s_bww,a1
 1:	movbu	(a1),d0
@@ -427,6 +460,8 @@ li_layout:
 	movm	[d2,d3,a2,a3],(sp)
 	add	-8,sp
 	mov	d2,(li_mode)
+	mov	(li_ro),d0
+	mov	d0,(li_rod)
 	clr	d3
 1:	mov	d3,d0
 	clr	d1
@@ -479,6 +514,9 @@ li_layout:
 5:	movhu	(a3),d0				/* rows: {y, kind, offset, name} */
 	cmp	0,d0
 	beq	6f
+	mov	(li_ro),d0
+	cmp	0,d0
+	bne	2f
 	movbu	(5,a3),d0			/* the bar and its arrow: on the chosen row */
 	mov	(li_sel),d1
 	cmp	d0,d1
@@ -955,8 +993,16 @@ k_tint:	/* split toning at the offset: colour in the low nibble, strength -5..5 
 	mov	1,d0
 	ret	[],4
 
-k_filter: /* what the B&W mix does, by its red weight (of 128): the built-in stocks have 24, 38, 58 or 96 */
+k_filter: /* what the B&W mix does, by its red weight (of 128): the built-in stocks have 24, 38, 58 or 96. A B&W look in a colour slot may have
+   none (the three weights do not add up to 128): cc_mtx_mono takes 38, 76, 14 then, the mix without a filter */
 	add	-4,sp
+	movbu	(a2),d1
+	movbu	(1,a2),d0
+	add	d0,d1
+	movbu	(2,a2),d0
+	add	d0,d1
+	cmp	128,d1
+	bne	k_none
 	movbu	(a2),d1
 	cmp	38,d1
 	beq	k_none
@@ -1150,6 +1196,9 @@ s_arrow:	.asciz	"@A02B@"
 s_look:		.asciz	"Look"
 s_colw:		.asciz	"Color "
 s_bww:		.asciz	"B&W "
+s_packw:	.asciz	"Pack "
+s_nopack:	.asciz	"Empty "
+	.balign	2
 dial_ids:	.hword	0x909, 0x7d0, 0x90b, 0x90c, 0x90d, 0	/* stock's pictures: Color, its swatch, Vivid, the sign, the figure */
 s_up:		.asciz	"@A027@"
 s_down:		.asciz	"@A029@"
@@ -1165,6 +1214,9 @@ li_panel:	.space	4			/* the panel our widgets are on */
 li_mode:	.space	4			/* the layout showing */
 li_rows:	.space	4
 li_slot:	.space	4
+li_ro:		.space	4			/* 1 = the look is an extra pack's: nothing to change */
+li_rod:		.space	4			/* li_ro as laid out */
+	.global	li_ro
 li_gy:		.space	4			/* the Grain row's y */
 li_sat:		.space	12			/* the bars as drawn */
 li_cur:		.space	12

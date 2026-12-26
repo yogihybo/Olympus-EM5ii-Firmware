@@ -105,7 +105,15 @@ gr_key:
 1:	mov	(li_mode),d0
 	cmp	0,d0
 	beq	.Lgk_not
-	mov	(gr_open),d3
+	mov	(li_ro),d0			/* an extra pack's look: the arrows do nothing */
+	cmp	0,d0
+	beq	1f
+	cmp	EV_UP,d2
+	bcs	.Lgk_not
+	cmp	EV_RIGHT + 1,d2
+	bhi	.Lgk_not
+	bra	.Lgk_took
+1:	mov	(gr_open),d3
 	cmp	EV_RIGHT,d2
 	beq	2f
 	cmp	EV_UP,d2

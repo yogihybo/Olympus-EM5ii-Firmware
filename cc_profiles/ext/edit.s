@@ -91,7 +91,12 @@ ed_cur:	mov	(li_rows),a0
 
 /* ed_diff(a0 = row): d0 = 1 if the slot's setting there is not the look's own. ed_reset(a0 = row): its own again */
 ed_diff:
-	clr	d1
+	mov	(li_ro),d1			/* (the copies are LOOKS.BIN's) */
+	cmp	0,d1
+	beq	3f
+	clr	d0
+	retf	[],0
+3:	clr	d1
 	bra	1f
 ed_reset:
 	mov	1,d1

@@ -194,9 +194,9 @@ premf_save:                      # d0 = a side, d1 = its new distance. call [d2]
 premf_get:                       # the getter wrapper 0x602d6bcd (d0 = setting id): PreMF's flags, settings 2001 and 2002, a fourth
 	mov d0,d1                # AF-group member after 290 / 1019 / 1024 and 537 / 538 / 539 (the store has neither), from
 	exthu d1                 # premf_word. PreMF is S-AF's own {0, 0, 0} plus this flag, which reads 0 while 290 (537)
-	cmp CF_FIRST,d1          # (Custom Features' rows, 2287-2291: block.s; only the stock Accessory Port rows read them)
+	cmp CF_FIRST,d1          # (Custom Features' rows, 2287-2292: block.s; only the stock Accessory Port rows read them)
 	bcs 5f
-	cmp CF_FIRST+5,d1
+	cmp CF_FIRST+6,d1
 	bcc 5f
 	mov d1,d0
 	call cf_get,[d2,d3],12
@@ -231,7 +231,7 @@ premf_set:                       # the setter 0x602d6c2e (d0 = id, d1 = value): 
 	exthu d2
 	cmp CF_FIRST,d2          # Custom Features' pickers (block.s)
 	bcs 5f
-	cmp CF_FIRST+5,d2
+	cmp CF_FIRST+6,d2
 	bcc 5f
 	mov d2,d0
 	call cf_set,[d2,d3],12

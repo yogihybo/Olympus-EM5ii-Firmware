@@ -37,7 +37,7 @@
 	.equ	BIG_SIZE,	B_LVL + 96
 	.global	B_PDESC, B_SCPL, B_LVL, big_ptr, s_off
 	.equ	TABS_WORDS,	(BIG_SIZE - B_TABS) / 4
-	.equ	CF_FIRST,	2287			/* Custom Features' rows: 2287-2291 (notes/49) */
+	.equ	CF_FIRST,	2287			/* Custom Features' rows: 2287-2292 (notes/49) */
 	.equ	CF_PROP,	0x9192			/* their store: property 0x919 element 2, u16, "P" + bits */
 
 	.section .header, "ax"
@@ -83,6 +83,7 @@ ext_entries:
 	ENTRY	ext_ring			/* 18 the Color Creator wheel's pictures: the second block's (ring.s) */
 	ENTRY	ext_find			/* 19 find_look: the second block's (packs.s) */
 	PLAIN	ext_hls				/* 20 an event of the half-press task */
+	ENTRY	ext_act				/* 21 the menu's list of actions */
 
 	.text
 /* the second block's wheel_grey, or what the site did. On the other processor: the word is written and read uncached */
@@ -323,7 +324,7 @@ ext_init:
 	.endr
 
 	/* Custom Features: the main menu's tab names, help and row descriptors (6 each), tab 4 (Accessory Port, which the
-	   E-M5 II hides) ours. Its rows: cf_names, cf_helps; three Off/On pickers, then two of status (notes/49) */
+	   E-M5 II hides) ours. Its rows: cf_names, cf_helps; four Off/On pickers and two of status (notes/49) */
 	BCOPY	B_M_TABS, 0x60f6fa5c, 72 + 72		/* the names, then the help: one after the other in the camera too */
 	BCOPY	B_M_TABS+48, cf_tab, 12
 	BCOPY	B_M_HELP+48, cf_tabhelp, 12
@@ -512,23 +513,13 @@ cf_get:
 	mov	d0,d2
 	call	cf_bits,[d2,d3],12
 	add	-CF_FIRST,d2
-	cmp	0,d2
-	beq	1f
-	cmp	1,d2
-	beq	2f
-	cmp	2,d2
-	beq	3f
-	cmp	3,d2				/* Looks Pack: its text again, as LOOKS.BIN may have loaded since the menu */
-	bne	4f				/* was built (the builder runs once: opened before the first half-press, */
-	call	cf_looks,[d2,d3],12		/* the row kept "Not loaded") */
-4:	clr	d0
+	cmp	4,d2
+	bcs	1f
+	bne	4f				/* Looks Pack: its text again, as LOOKS.BIN may have loaded since the menu */
+	call	cf_looks,[d2,d3],12		/* was built (the builder runs once: opened before the first half-press, */
+4:	clr	d0				/* the row kept "Not loaded") */
 	ret	[d2,d3],12
-1:	and	1,d0				/* Distance Bar: On = bit 1 */
-	ret	[d2,d3],12
-2:	lsr	1,d0				/* Stacking, any lens: On = bit 2 */
-	and	1,d0
-	ret	[d2,d3],12
-3:	lsr	2,d0				/* Unlock Movie Time Limit: On = bit 4 (no 29-minute stop) */
+1:	lsr	d2,d0				/* a picker: On = its bit */
 	and	1,d0
 	ret	[d2,d3],12
 /* cf_set(d0 = a picker row's setting, d1 = 0 / 1). call [d2,d3],12 */
@@ -537,7 +528,7 @@ cf_set:
 	mov	d1,d3
 	call	cf_bits,[d2,d3],12
 	add	-CF_FIRST,d2
-	cmp	3,d2
+	cmp	4,d2
 	bcc	9f
 	mov	1,d1
 	asl	d2,d1
@@ -555,6 +546,26 @@ cf_set:
 	mov	0,a0
 	call	PROP_WRITE,[d2],28
 9:	ret	[d2,d3],12
+
+/* 0x60c68827(a0 = the page, a1 = its actions, d0 = how many) looks a chosen row or value up. Our tab's record still has the Accessory
+   Port's list, which nothing else uses: ours instead (its place in the image is too small) */
+ext_act:
+	cmp	ACT_STOCK,a1
+	bne	1f
+	mov	cf_acts,a1
+	mov	8,d0
+1:	mov	a0,a2				/* the five bytes the jmp replaced */
+	mov	a1,(20,sp)
+	mov	a0,(8,sp)
+	jmp	ACT_BACK
+/* an action, called by it with a2 = the entry found: the setting to its value. d0 = 0: the menu goes on as usual */
+cf_act:
+	add	-4,sp
+	movhu	(4,a2),d0
+	movhu	(6,a2),d1
+	call	cf_set,[d2,d3],12
+	clr	d0
+	ret	[],4
 
 /* cf_looks: the Looks Pack row's value, from LOOKS.BIN's block (0xa1c18afc: "EP7B", the number of looks at +24), rebuilt
    when the menu is built and each time the row's value is read (cf_get). call [d2,d3],12 */
@@ -823,20 +834,24 @@ scpy:	movbu	(a1),d0
 	.balign	4
 cf_tab:		.long	4, 5, s_title
 cf_tabhelp:	.long	4, 5, s_tabhelp
-cf_items:	.hword	4, 5				/* tab 4, 5 rows */
-	.long	cf_names, cf_helps, 5, cf_pick, 3, cf_pick	/* every row's choices; the 3 pickers shown with their value */
-cf_names:	.long	CF_FIRST, 5, s_r0, CF_FIRST+1, 5, s_r1, CF_FIRST+2, 5, s_r2, CF_FIRST+3, 5, s_r3, CF_FIRST+4, 5, s_r4
-cf_helps:	.long	CF_FIRST, 5, s_h0, CF_FIRST+1, 5, s_h1, CF_FIRST+2, 5, s_h2, CF_FIRST+3, 5, s_h3, CF_FIRST+4, 5, s_h4
-cf_pick:	.hword	CF_FIRST, 2
+cf_items:	.hword	4, 6				/* tab 4, 6 rows */
+	.long	cf_names, cf_helps, 6, cf_pick, 4, cf_pick	/* every row's choices; the 4 pickers shown with their value */
+cf_names:	.long	CF_FIRST+0, 5, s_r0, CF_FIRST+1, 5, s_r1, CF_FIRST+2, 5, s_r2, CF_FIRST+4, 5, s_r4, CF_FIRST+3, 5, s_r3, CF_FIRST+5, 5, s_r5
+cf_helps:	.long	CF_FIRST+0, 5, s_h0, CF_FIRST+1, 5, s_h1, CF_FIRST+2, 5, s_h2, CF_FIRST+4, 5, s_h4, CF_FIRST+3, 5, s_h3, CF_FIRST+5, 5, s_h5
+cf_pick:
+	.irp	k, 0, 1, 2, 3
+	.hword	CF_FIRST+\k, 2
 	.long	cf_offon
-	.hword	CF_FIRST+1, 2
-	.long	cf_offon
-	.hword	CF_FIRST+2, 2
-	.long	cf_offon
-	.hword	CF_FIRST+3, 1
-	.long	cf_c3
+	.endr
 	.hword	CF_FIRST+4, 1
+	.long	cf_c3
+	.hword	CF_FIRST+5, 1
 	.long	cf_c4
+cf_acts:	/* what a choice does: (level 2, row, value, cf_act), as the stock lists (24 B each) */
+	.irp	k, 0, 1, 2, 3
+	.long	2, CF_FIRST+\k, cf_act, 15, 2, 0
+	.long	2, CF_FIRST+\k + 0x10000, cf_act, 15, 2, 0
+	.endr
 cf_offon:	.long	0, 5, s_off, 1, 5, s_on
 cf_c3:		.long	0, 5, cf_lbuf
 cf_c4:		.long	0, 5, s_build
@@ -845,13 +860,15 @@ s_tabhelp:	.asciz	"Features of this firmware."
 s_r0:		.asciz	"Distance Bar"
 s_r1:		.asciz	"Stacking, Any Lens"
 s_r2:		.asciz	"Unlock Movie Time Limit"
-s_r3:		.asciz	"Looks Pack"
-s_r4:		.asciz	"Firmware"
+s_r3:		.asciz	"Extra Look Packs"
+s_r4:		.asciz	"Looks Pack"
+s_r5:		.asciz	"Firmware"
 s_h0:		.asciz	"The focus distance bar in live view."
 s_h1:		.asciz	"Focus stacking with any lens."
 s_h2:		.asciz	"On: movies past 29 minutes."
-s_h3:		.asciz	"LOOKS.BIN on the card."
-s_h4:		.asciz	"This firmware's version."
+s_h3:		.asciz	"On: more looks on the rear dial."
+s_h4:		.asciz	"LOOKS.BIN on the card."
+s_h5:		.asciz	"This firmware's version."
 s_off:		.asciz	"Off"
 s_on:		.asciz	"On"
 s_nlooks:	.asciz	" looks"

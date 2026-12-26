@@ -76,5 +76,24 @@ reverse, and the camera's own colour stages give the same bytes there as for the
 all packs in memory unchanged after names, wheel and a photo. The 14 existing tests pass (`postest` failed one check with five emulators running, and passed alone). `preflash.py` passes, with three of its checks
 rewritten for the new start-up hook, its one read per half-press and the longer list of stubs.
 
-**Not covered:** the load time and real photos (camera only). **Known gaps until step 2:** the INFO panel still shows and edits `LOOKS.BIN`'s look at an extra position; the dial's word is still "Color -1"; the wheel turns grey
-by `LOOKS.BIN`'s number of looks, not the extra pack's.
+**Not covered:** the load time and real photos (camera only).
+
+## On screen: the menu row, the dial's word, the panel, the grey wheel (L11a again, 2026-12-26; om-emu only, not flashed)
+
+- **Menu row "Extra Look Packs"**, Off / On, between Looks Pack and Firmware: id 2290, bit 8. Looks Pack and Firmware moved to 2291 and 2292. (2292 = 0x8f4 occurs in the image only as a line number of
+  error messages and by chance in other data, never as a setting.)
+- **The rows' actions come from the block now.** The menu looks a chosen value up in the tab's list C with `0x60c68827` (page, list, count); without an entry the choice is not stored. The stock list has room for six entries, and
+  eight are needed. `t_act` at its entry goes to block entry 21, which gives our list (`cf_acts`) when the caller has the Accessory Port's (`0x60f4df94`, stock bytes again). One routine, `cf_act`, serves every
+  entry, as the menu calls it with a2 = the entry. The six `t_tog` stubs are gone from the image.
+- **The dial's word** (`li_dials`): with at least one extra pack on, "Pack 0", "Pack -1", ..; "Empty +2" at a position without a valid file (`LOOKS.BIN`'s looks); "B&W -4". With none, "Color -1" as in 1.2.0. "No pack +2" is too
+  wide for the label.
+- **The panel** shows an extra pack's look from that pack's record, and only shows it (`li_ro`): no bar, no arrow, the arrow keys do nothing, no "changed" marks. Edits belong to `LOOKS.BIN`'s looks and are still there back at 0.
+- **The grey wheel** needs 29 looks in `LOOKS.BIN` and in every extra pack that is on: the camera reads the wheel's picture only when it opens, not when the rear dial turns.
+- **Two faults found on the way.** (1) `dial_ids` lay behind text without `.balign`; a word of another length put it on an odd address, and the wheel crashed. (2) The panel called the filter of a B&W look in a colour slot "Green" when
+  the look has no weights of its own; the photo is made with 38, 76, 14, no filter, so it now says "None". 1.2.0 has this too, for a B&W look in `LOOKS.BIN`'s slots 1-29.
+
+**Tests (om-emu):** new `packsmenu.mjs` (13 checks: the four switches by the keys, loading and unloading) and `packspanel.mjs` (38: the eight words, 14 looks at six positions against their files, no key changes anything there, an edit at 0
+does not show at -1 and is kept, an open list closed by the dial). `verify_flash_ext.mjs` has three more for the grey wheel, 68 in all. All 18 emulator tests and `preflash.py` pass.
+
+**Left for later:** the menu page with each file's state, editing in extra packs. **Camera only:** the load time at the first half-press, a burst and then the dial, photos per pack, movies, a power cycle, the grey wheel. `docs/TECHNICAL.md`
+still describes 1.2.0 and moves with the release.

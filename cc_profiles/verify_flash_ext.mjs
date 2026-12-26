@@ -376,11 +376,12 @@ if (fs.existsSync(path.join(REAL, 'image.bin'))) {
     const want = Buffer.from(sheet);
     for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) { const i = at(x, y), o = at(x, y + 256), g = (2 * sheet[i + 3] + 5 * sheet[i + 2] + sheet[i + 1]) >> 3; want[o] = sheet[i]; want[o + 1] = want[o + 2] = want[o + 3] = g; }
     const off = a => M.DRAM_OFF + (a & 0x1fffffff), get = (a, n) => Buffer.from(M.U8.subarray(off(a), off(a) + n));
-    const ring = (name, img, grey, { type = 2, looks = 29, magic = 0x42375045, pack = PK, size = N, load = true } = {}) => {
+    const ring = (name, img, grey, { type = 2, looks = 29, magic = 0x42375045, pack = PK, size = N, load = true, extra = [] } = {}) => {
       setupMem(img); if (load) { gui(img, 0x0108); go(img, { live: new Set(), heapState: { n: 0 } }); }
       // the other processor's view: what only the first one's cache may hold (both blocks' .work) is rubbish
       const b = M.ld32(BSS_EXT_BASE); if (load) { M.U8.fill(0xc5, off(b + S.work), off(b + S.work_end)); if (!img.b2off) M.U8.fill(0xc5, off(E2 + S2.work2), off(E2 + S2.work2_end)); }
       M.U8.set(sheet, off(SHEET)); M.markDirty(off(SHEET), N); M.st32(BSS_EXT_BASE + 8, pack); M.st32(PK, magic); M.st16(PK + 24, looks); M.st8(0x61b9ca38, type);
+      if (load && !img.b2off) for (let v = 0; v < 8; v++) M.st32(E2 + S2.pk_tab + 4 * v, extra[v] ? PK + 0x4000 * v : 0); extra.forEach((c, v) => { if (c) M.st16(PK + 0x4000 * v + 24, c); });
       M.st32(REC, SHEET); M.st32(REC + 4, size); M.st32(SP0 + 8, DATA); M.st32(SP0 + 12, SIZE);
       const before = get(RAM_BASE, RAM_SIZE), x = runCall(0x60b083a6, { img, argA0: REC, stopPc: 0x60b083ac }), after = get(RAM_BASE, RAM_SIZE);
       const sh = SHEET - 0x40000000 - RAM_BASE, ok = after.subarray(sh, sh + N).equals(grey ? want : sheet), sp = C.R[C.SP] >>> 0;
@@ -392,6 +393,7 @@ if (fs.existsSync(path.join(REAL, 'image.bin'))) {
     ring('Partial Color keeps its colours', real, false, { type: 1 });
     ring('no LOOKS.BIN: stock', real, false, { pack: 0 }); ring('not a pack: stock', real, false, { magic: 0x5a5a5a5a }); ring('28 looks: stock', real, false, { looks: 28 });
     ring('another size of sheet: stock', real, false, { size: 0x80000 });
+    ring('extra packs of 29 and 32 looks: grey', real, true, { extra: [0, 32, 0, 0, 0, 0, 29, 29] }); ring('one of them with 28: stock', real, false, { extra: [0, 32, 0, 0, 0, 0, 28, 29] }); ring('extra packs, but LOOKS.BIN with 28: stock', real, false, { looks: 28, extra: [0, 0, 0, 0, 0, 0, 0, 29] });
     ring('before the blocks have loaded: stock', real, false, { load: false });
     const no2 = Buffer.from(real); no2.fill(255, B2OFF, B2OFF + 32768); no2.b2off = true; ring('without the second block: stock', no2, false);
   }

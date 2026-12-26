@@ -56,7 +56,7 @@ FW = dict(
     IS_MFS=0x6076F047, GET_BACK=0x602D6BD2, SET_BACK=0x602D6C35, BAR_BACK=0x60C7DF27, AFM_BACK=0x60CDDB28,
     MENU_CONT=0x60C8D56F, STACK_YES=0x60413AF9, STACK_NO=0x60413AFC, REC_OTHER=0x60555890, REC_DONE=0x605558AC, REC_1740=0x60555885,
     REC_7200=0x6055588B, TIMER_START=0x60CEDBB0, RING_BACK=0x60B083AC,
-    FIND_BACK=0x603F830A, FILEIF_FOPEN=0x6058C531, FILEIF_FREAD=0x6058C6C3, FILEIF_FSIZE=0x6058CE3B, FILEIF_FCLOSE=0x6058C53A)
+    ACT_BACK=0x60C6882C, ACT_STOCK=0x60F4DF94, FIND_BACK=0x603F830A, FILEIF_FOPEN=0x6058C531, FILEIF_FREAD=0x6058C6C3, FILEIF_FSIZE=0x6058CE3B, FILEIF_FCLOSE=0x6058C53A)
 # constants used as immediates: known to the assembler, so no relocation
 CONST = dict(CF_FIRST=2287, CF_ICON=4402, EXT_BLOCK=1, PMF_ID=4400, STR_LABEL=3300, STR_CELL=3301, FLAG_ID=2001, FLAG_IX=4, PROP_DESC=0xE224, PROP_IX=3)
 ALIAS = dict(BSS_PACK_PTR="hud_ptr", RENDER="render", COLOUR="colour", POS_OF="pos_of", CREATE_W="create_hud_widget",
@@ -68,7 +68,7 @@ IMG_FW = dict(STATE=STATE, GETTER_W=0x602D6BC4, EVENT_FILTER=0x60CEC1D1, ARROW_P
               MFS_BACK=0x6076F667, SCHEAP_PHYALLOC=0x60023452, SCHEAP_PHYFREE=0x60023491, AFM_BACK=0x60CDDB28,
               MENU_CONT=0x60C8D56F, MALLOC=0x60960A58, SUBITEMS_CONT=0x60C6CF6D, SUBITEMS_RET=0x60C6D08A, SUBSTYLE_CONT=0x60C8E0E6,
               SUBSTYLE_HIT=0x60C8E100, SUBSTYLE_TBL=0x60F6FE38, STACK_YES=0x60413AF9, STACK_NO=0x60413AFC, REC_BACK=0x6055587D,
-              REC_1740=0x60555885, RING_BACK=0x60B083AC, FIND_BACK=0x603F830A)
+              REC_1740=0x60555885, RING_BACK=0x60B083AC, FIND_BACK=0x603F830A, ACT_BACK=0x60C6882C)
 # hook sites: address, stub, bytes expected there in L6n (the 5 a jmp replaces, no more)
 SITES = [(0x60BB43DC, "t_gui", jmp(0x60BB43DC, HUD_JMP)), (0x60BC57A3, "t_img", "811da500c9"), (0x60BC57E0, "t_str", jmp(0x60BC57E0, 0x605F6440)),
          (0x60CD8FA0, "t_idx", "8292ba00c8"), (0x60C53A6C, "t_lvcode", "f04392a000"), (0x60C7DF22, "t_bar", "9000040c1c"),
@@ -81,7 +81,8 @@ SITES = [(0x60BB43DC, "t_gui", jmp(0x60BB43DC, HUD_JMP)), (0x60BC57A3, "t_img", 
          # the wheel without its colours on a look (ring.s, notes/54): the end of the picture sheet's loader; its ret at 0x60b083ac stays
          (0x60B083A6, "t_ring", "f800045c0c60"),
          # find_look's first instruction: which look pack (packs.s, notes/56)
-         (0x603F8304, "t_find", "fca0fc8ac1a1")]
+         (0x603F8304, "t_find", "fca0fc8ac1a1"),
+         (0x60C68827, "t_act", "9247144308")]   # the menu's action lookup (notes/56)
 SITE_LEN = {a: (5 if isinstance(b, bytes) else len(b) // 2) for a, _, b in SITES}
 
 for _a, _, _b in SITES:                        # nothing may return into the middle of a site: the jmp's bytes are there
@@ -92,7 +93,7 @@ for _a, _, _b in SITES:                        # nothing may return into the mid
 MENU_EDITS = [
     (0x60C6BCCB, "04", "05"), (0x60C6BCD0, "90", "a2"),   # Custom Menu hidden: 5 tabs from 0x60f51ca2 (was 4 from 0x60f51c90)
     (0x60C6BCDB, "05", "06"), (0x60C6BCE0, "98", "ac"),   # Custom Menu shown: 6 tabs from 0x60f51cac (was 5 from 0x60f51c98)
-    (0x60F53BD8, struct.pack("<II", 0x30000, 0x60F53BA2), lambda s: struct.pack("<II", 0x50000, s["cf_ids"])),  # tab 4's row ids: 5 of ours (were 3: 0x8ef-0x8f1)
+    (0x60F53BD8, struct.pack("<II", 0x30000, 0x60F53BA2), lambda s: struct.pack("<II", 0x60000, s["cf_ids"])),  # tab 4's row ids: 6 of ours (were 3: 0x8ef-0x8f1)
     # the tab icon list (15 equal copies, 0x144 B apart; entry 5 / 11 / 17 = tab 4's normal / current / dim image, 31 /
     # 37 / 25): our images, CF_ICON (bright, both) and CF_ICON+1 (dim)
     *[(0x60E41E34 + 0x144 * k + 16 * e + 12, struct.pack("<I", old), struct.pack("<I", new))
@@ -100,12 +101,11 @@ MENU_EDITS = [
     (0x60F51CA8, "04000500", "05000400"),                 # ... {0, 1, 2, 5, 4} (was {0, 1, 2, 4, 5}): Custom Features last
     (0x60F51CB4, "04000500", "05000400"),                 # ... {0, 1, 2, 3, 5, 4} (was {0, 1, 2, 3, 4, 5}): the same
     (0x60C8DB51, "04", "09"), (0x60C8DDF2, "04", "09"),   # tab 4's rows by the generic code, as tabs 0-2 and 5, not the Accessory Port's
-    # tab 4's handler lists (record 0x60f51098): pickers (A) = cf_style, B = the status rows (type 0), actions (C) = six entries (row, value) -> t_tog
-    (0x60F510A8, bytes(8), lambda s: struct.pack("<II", s["cf_style"], 3)),
+    # tab 4's handler lists (record 0x60f51098): pickers (A) = cf_style, B = the status rows (type 0)
+    (0x60F510A8, bytes(8), lambda s: struct.pack("<II", s["cf_style"], 4)),
     (0x60F510B0, struct.pack("<II", 0x60F4DF4C, 3), lambda s: struct.pack("<II", s["cf_none"], 2)),
-    (0x60F510B8, struct.pack("<II", 0x60F4DF94, 3), struct.pack("<II", 0x60F4DF4C, 6)),
-] + [(0x60F4DF4C + 24 * k, struct.pack("<III", 1, 0x8EF + k % 3, 0), lambda s, k=k: struct.pack("<III", 2, (k & 1) << 16 | (2287 + k // 2), s[f"t_tog{k}"]))
-     for k in range(6)]
+    # actions (C) stay the Accessory Port's in the record: the block puts its own in their place (ext_act)
+]
 REC_AT = 0x60E161B8
 TOUCH = 0x606E80EF                             # getTouchAction: call GETTER_W,[],4 (7 B), sent to t_touch
 

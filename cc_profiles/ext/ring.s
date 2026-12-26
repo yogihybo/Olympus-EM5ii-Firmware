@@ -41,6 +41,18 @@ wheel_grey:
 	movhu	(24,a0),d0
 	cmp	29,d0
 	bcs	9f
+	mov	pk_tab + 0x40000000,a0		/* and every extra pack too (packs.s): the sheet is for all of the rear dial's positions */
+	mov	8,d1
+1:	mov	(a0),d0
+	inc4	a0
+	cmp	0,d0
+	beq	2f
+	mov	d0,a1
+	movhu	(24,a1),d0
+	cmp	29,d0
+	bcs	9f
+2:	add	-1,d1
+	bne	1b
 	mov	a2,a3
 	add	HALF,a3				/* where the lower wheel starts, and the upper half ends */
 	mov	a3,a1

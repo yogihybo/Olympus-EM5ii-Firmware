@@ -58,6 +58,14 @@ pk_look:
 9:	mov	0,a1
 	ret	[],4
 
+/* a0 = the extra pack at Vivid d0, 0 = none there. Uses d0 */
+	.global	pk_of
+pk_of:	and	7,d0
+	asl2	d0
+	mov	pk_tab + UC,a0
+	mov	(d0,a0),a0
+	retf	[],0
+
 /* GetString (entered by call [d2],8; d0 = d2 = the id) for 1270 and 2323, the look's name: osd_name_hook writes it behind the pack it
    gets from find_look, which with a pack of ours would be the next pack. So these are made here; all else goes on to it */
 	.global	pk_str
@@ -173,6 +181,8 @@ pk_sync:
 	mov	d0,(pk_tried)
 	call	pk_load,[],0
 1:	mov	d2,(pk_on)
+	clr	d0
+	mov	d0,(pk_num)
 	mov	pk_at,a0
 	mov	pk_pos,a1
 	mov	NPK,d3
@@ -187,6 +197,12 @@ pk_sync:
 	bne	3f
 	clr	d1
 3:	mov	d1,(a2)
+	cmp	0,d1
+	beq	4f
+	mov	(pk_num),d0
+	inc	d0
+	mov	d0,(pk_num)
+4:
 	add	-1,d3
 	bne	2b
 	mov	(PACK),a0			/* live view's tone curve may be of this slot and Vivid, from the other pack */
@@ -374,8 +390,9 @@ pk_names:
 
 	.section .work, "aw", @nobits
 	.balign	4
-	.global	pk_on, pk_tried, pk_at
+	.global	pk_on, pk_num, pk_tried, pk_at
 pk_on:	.space	4
+pk_num:	.space	4				/* how many are on */
 pk_tried: .space 4
 pk_at:	.space	4 * NPK
 pk_name: .space	64

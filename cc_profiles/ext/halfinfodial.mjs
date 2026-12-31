@@ -52,7 +52,7 @@ await dial('sub');await s1('down');await sleep(500);v=await widgets();chk(`${nam
 await free();
 // the press itself clears a click made long before, whether or not live view has redrawn since (ext_hls, called with a press)
 const S=JSON.parse(fs.readFileSync(new URL('../../build/ext/symbols.json',import.meta.url))).block,base=await u32(0xa1c18af4),left=()=>u32(base+S.half_left);
-await sleep(6000);await dial('sub');await sleep(500);const w=await left();await dbg({op:'call',fn:hx(base+S.ext_hls),frame:[0,0],regs:{d0:0x02000100}});const q=await left();chk(`${name}: a press clears an idle click`,w>0&&q===0,`${w} ${q}`);
+await sleep(6000);await dial('sub');await sleep(500);const w=await left();await dbg({op:'call',fn:hx(base+S.ext_hls),space:'runtime',frame:[0,0],regs:{d0:0x02000100}});const q=await left();chk(`${name}: a press clears an idle click`,w>0&&q===0,`${w} ${q}`);
 // how long, and not for a change of light
 await hold(0);
 await dial('sub');let end=0;for(const t0=Date.now();Date.now()-t0<1800;await sleep(20))if(await widgets()!=='000')end=Date.now()-t0;

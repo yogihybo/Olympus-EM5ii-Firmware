@@ -27,9 +27,12 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
 
 ## What's new
 
-**Experimental: [1.4.0-alpha.1](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases/tag/v1.4.0-alpha.1) (29 December 2026)**, a test version for autofocus with the Panasonic 20mm f/1.7
-- **Reduce AF Hunting:** a new switch, Off by default. With it On, the lens hunts less in S-AF, and a quick full press waits until the lens has stopped.
-  What it does, how much faster it is and what still goes wrong are on its [release page](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases/tag/v1.4.0-alpha.1). The online builder makes 1.3.0.
+**Experimental: [1.4.0-alpha.3](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases/tag/v1.4.0-alpha.3) (2 January 2027)**, a test version
+- **Hide Info on Half-Press:** a clear view for composing while you half-press the shutter, on the *Image Only* screen or on every INFO screen. By [LocalToasty](https://github.com/LocalToasty). Off by default ([how to use it](https://github.com/yogihybo/Olympus-EM5ii-Firmware/blob/v1.4.0-alpha.3/README.md#hide-info-on-half-press)).
+- **Reduce AF Hunting** (since 1.4.0-alpha.1): less hunting in S-AF with the Panasonic 20mm f/1.7. Off by default. What it does and what still goes wrong are on [the page for 1.4.0-alpha.1](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases/tag/v1.4.0-alpha.1).
+- **Fixed:** the distance bar follows INFO now. It shows on the standard screen only, no longer over Image Only, the histogram or the level gauge.
+
+The online builder makes 1.3.0. For the test version, see [Build the update](https://github.com/yogihybo/Olympus-EM5ii-Firmware/blob/v1.4.0-alpha.3/README.md#2-build-the-update).
 
 **Version 1.3 (29 December 2026): a major overhaul of how you choose, change and keep looks**
 - **A list of looks instead of the colour wheel:** every look by name over live view, with its settings beside it ([how to use it](#looks)).

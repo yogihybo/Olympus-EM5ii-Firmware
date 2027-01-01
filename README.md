@@ -462,7 +462,7 @@ Press **MENU** and go to the last tab, the SD card with a lightning bolt, after 
 | Unlock Movie Time Limit | Off | On lets a movie run past 29 minutes. The camera still splits files at 4 GB, stops after 5 files, and can stop when it gets hot |
 | Reduce AF Hunting | Off | *Test version 1.4.0-alpha.1.* On makes S-AF turn back sooner when the picture gets blurrier. With the Panasonic 20mm f/1.7 it also starts in a better direction, and a quick full press waits until the lens has stopped. Off is Olympus's own autofocus |
 | Extra Look Packs | Off | On adds slots 2 and 3 to the list of looks ([how to use it](#extra-look-packs)) |
-| Hide Info on Half-Press | Off | *Not in a release yet.* Off, In Image Only or In All Screens: where a half-press hides the shooting info. Turn a dial to see the exposure ([below](#hide-info-on-half-press)) |
+| Hide Info on Half-Press | Off | *Not in a release yet.* Off, In Image Only or In All Screens: where a half-press hides the shooting info. While half-pressing, turn a dial to show the exposure ([below](#hide-info-on-half-press)) |
 | Firmware | | This firmware's version |
 
 Settings are kept when the camera is off. With everything at its default, the distance bar, focus stacking and movies work as in 1.1.2, and the list has slots B&W, 1 and My Looks.
@@ -477,7 +477,7 @@ Settings are kept when the camera is off. With everything at its default, the di
 | **In Image Only** | *Image Only* stays clean, while you half-press and after you let go. The other INFO screens aren't changed. |
 | **In All Screens** | Every INFO screen turns into a clean picture while you half-press, the distance bar too. Let go, and the info is back. |
 
-Turn a dial while half-pressing, and the exposure appears for about a second:
+While half-pressing, turn a dial to show the exposure for about a second:
 
 <p align="center">
   <img src="docs/img/hide_info_on_half_press.webp" width="840"

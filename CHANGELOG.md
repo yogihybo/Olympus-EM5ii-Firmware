@@ -16,7 +16,7 @@ Versions with *alpha* in the number are test versions: get them from the [Releas
 **New: *Custom Features › Hide Info on Half-Press*,** by [LocalToasty](https://github.com/LocalToasty), Off by default ([how to use it](README.md#hide-info-on-half-press)). A clear view for composing while you half-press the shutter:
 - *In Image Only* keeps INFO's *Image Only* screen clean, where stock firmware brings the exposure back. The other INFO screens aren't changed.
 - *In All Screens* hides the info on every INFO screen while you half-press. Let go, and it is back.
-- With either, turn a dial and the exposure shows for about a second.
+- With either, turn a dial while half-pressing to show the exposure for about a second.
 
 **Fixed**
 - The distance bar follows INFO: it shows on the standard screen only. Before, it stayed on over Image Only, the histogram and the level gauge.

@@ -6,7 +6,7 @@ First built on 1.3.0 as *Info by half-pressing* with the values Normal, Off (now
 
 > **Since L17g (2027-01-02) the row has three choices: Off, In Image Only, In All Screens** (bits `0x20` / `0x40` = values 0, 1, 2). LocalToasty, on PR 13: sets up with the exposure or the level gauge on screen, then half-presses for a clear view to compose, so wants every screen cleared;
 > the user wants Image Only alone. In Image Only is L17f's On. In All Screens is L17e's On: `ext_half` goes on without looking at INFO, picks layout 0 itself in state 3, and `half_bar` (back again) hides the distance bar on the standard screen. The Preset MF screen keeps its scale.
-> The wording: "Image Only" alone could be read as "show only the image", so each choice starts with "In"; "Image Only Screen" is cut off in the picker and the row (some 14 letters fit). Help: "Choose where a half-press / hides info. Turn a dial / to see the exposure.", 70 letters, all drawn.
+> The wording: "Image Only" alone could be read as "show only the image", so each choice starts with "In"; "Image Only Screen" is cut off in the picker and the row (some 14 letters fit). Help: "Half-press to hide info. / Hold and turn a dial / to see the exposure.", 66 letters (user: it must be clear on the feature and on the dial).
 > Bit `0x40`, No change in the L15 test builds, now reads as In All Screens. Not on a camera yet.
 
 > **L17f (2027-01-01): On affects Image Only alone.** The user, after testing L17e: the fault is that information comes back on a screen meant to be clean; the other screens were chosen for their information and stay stock.

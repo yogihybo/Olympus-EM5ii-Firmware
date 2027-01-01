@@ -1118,7 +1118,7 @@ cf_rows:	/* Custom Features' rows in the menu's order, {number, text}: the names
 	ROW	2, "Lets movies run past\n29 minutes. The camera\nmay get warm."
 	ROW	CF_AF - CF_FIRST, "Makes S-AF turn back sooner\ninstead of hunting.\nHelps slow lenses."
 	ROW	3, "Adds slots 2 and 3, with\nlooks from LOOKS_2.BIN\nand LOOKS_3.BIN."
-	ROW	CF_HALF - CF_FIRST, "Choose where a half-press\nhides info. Turn a dial\nto see the exposure."
+	ROW	CF_HALF - CF_FIRST, "Half-press to hide info.\nHold and turn a dial\nto see the exposure."
 	ROW	5, "Custom firmware version."
 	.byte	0x00, 0x40, 0x01, 0x41, 0x02, 0x42, 0x0b, 0x4b, 0x1e, 0x5e, 0x9e, 0x03, 0x03, 0x43
 s_off:		.asciz	"Off"

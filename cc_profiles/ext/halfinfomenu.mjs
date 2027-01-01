@@ -24,7 +24,7 @@ chk('the other rows as before',await Promise.all([2287,2288,2289,2290,2291,2292,
 const B1=await u32(0xa1c18af4),B2=await u32(B1+S.big_ptr);
 const name=async n=>(await rd(n,90)).toString('latin1').replace(/\0.*$/s,'');
 chk('name',await name(await u32(B2+S.cf_names+5*12+8)),'Hide Info on Half-Press');
-chk('help',await name(await u32(B2+S.cf_helps+5*12+8)),'Choose where a half-press\nhides info. Turn a dial\nto see the exposure.');
+chk('help',await name(await u32(B2+S.cf_helps+5*12+8)),'Half-press to hide info.\nHold and turn a dial\nto see the exposure.');
 // each value by the keys, the other bits kept: the picker opens at the current one
 const pick=async(way,n)=>{await key('right',600);await frame('picker');for(let i=0;i<n;i++)await key(way,400);await key('ok',700);};
 for(const [name,way,n,v,p] of [['Image Only','down',1,1,0x5021],['All Screens','down',1,2,0x5041],['Image Only again','up',1,1,0x5021],['Off','up',1,0,0x5001],['All Screens from Off','down',2,2,0x5041],['Off from All Screens','up',2,0,0x5001]]){

@@ -57,6 +57,7 @@
 	.equ	PANEL10_VTABLE, 0x60eb5ba0
 	.equ	EVT_LV_TICK,    0xf001
 	.equ	C_MARK,         4                    /* palette: white (as the firmware's pointer box) */
+	.equ	INFO_SCREEN,    28                   /* setting: live view's INFO screen */
 	.equ	C_EDGE,         16                   /* black */
 	.equ	C_TRACK,        17                   /* black, 140 alpha */
 	.equ	C_DOF,          51                   /* blue (20, 116, 248) */
@@ -216,11 +217,16 @@ hud_update:
 
 .Lwidgets_ok:
 	.ifdef	EXT_BLOCK
-	call	cf_bits,[d2,d3],12           /* Custom Features > Distance Bar Off: hidden in live view (block.s). The */
-	btst	1,d0                         /* Preset MF screen's scale is this bar too, and keeps its focus and depth */
-	bne	1f                           /* of field whatever the setting */
-	movhu	(0x615f7be0),d0
-	cmp	240,d0
+	movhu	(0x615f7be0),d0              /* the Preset MF screen's scale is this bar too: it keeps its focus and */
+	cmp	240,d0                       /* depth of field whatever the settings below */
+	beq	1f
+	call	cf_bits,[d2,d3],12           /* Custom Features > Distance Bar Off: hidden in live view (block.s) */
+	btst	1,d0
+	beq	.Lno_dist
+	mov	INFO_SCREEN,d0               /* as the camera's own readouts: on INFO's standard screen only, not on */
+	call	GETTER_W,[],4                /* Image Only (0), the histogram (17), the level gauge (18) or keystone (16) */
+	exthu	d0
+	cmp	1,d0
 	bne	.Lno_dist
 1:	call	half_bar,[],4                /* Hide Info on Half-Press: hidden while half-pressed */
 	cmp	0,d0

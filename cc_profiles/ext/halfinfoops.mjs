@@ -12,7 +12,8 @@ const press=(id,action)=>post('/api/input?sync=1',{type:'key',id,action}),key=as
 const gui=async()=>(await(await fetch(B+'/api/status?after=-1',{headers:H})).json()).gui;
 const pictures=async()=>(JSON.stringify(await(await fetch(B+'/api/card',{headers:H})).json()).match(/\w+\.JPG/gi)??[]).length;
 const BAR=[156,372,574,410],bar=f=>{let n=0;for(let y=BAR[1];y<BAR[3];y++)for(let x=BAR[0];x<BAR[2];x++)n+=f.p[(y*f.w+x)*f.c+2]>150;return n>200;};
-const blank=(f,[x0,y0,x1,y1])=>{const p=Buffer.from(f.p);for(let y=y0;y<y1;y++)p.fill(f.p.subarray(0,f.c),(y*f.w+x0)*f.c,(y*f.w+x1)*f.c);return {...f,p};},noBar=f=>blank(f,BAR),SECS=[672,205,718,250];   // SECS: the countdown's seconds
+const blank=(f,[x0,y0,x1,y1])=>{const p=Buffer.from(f.p);for(let y=y0;y<y1;y++)p.fill(f.p.subarray(0,f.c),(y*f.w+x0)*f.c,(y*f.w+x1)*f.c);return {...f,p};},noBar=f=>blank(f,BAR),SECS=[672,205,718,250],   // SECS: the countdown's seconds
+  LEFT=[640,440,714,472];   // the number of pictures left: a series takes as many as it takes
 let bad=0;const chk=(n,ok,x='')=>{bad+=!ok;console.log(`[${ok?'PASS':'FAIL'}] ${n}  ${x}`);};
 function raw(png){let o=8,w,h,c,d=[];while(o<png.length){const n=png.readUInt32BE(o),t=png.toString('latin1',o+4,o+8),b=png.subarray(o+8,o+8+n);if(t==='IHDR'){w=b.readUInt32BE(0);h=b.readUInt32BE(4);c={2:3,6:4,0:1}[b[9]];}if(t==='IDAT')d.push(b);o+=12+n;}
   const z=zlib.inflateSync(Buffer.concat(d)),s=w*c,p=Buffer.alloc(s*h);
@@ -40,7 +41,7 @@ if(OP==='series'||OP==='timer'){
     for(const [k,w] of [['before','before'],['after','1.5 s after letting go'],['end','at the end']]){if(OP==='series'&&k==='after')continue;   // the camera may still show the last picture then, with any value
       if(!v){f0[k]=f[k];continue;}
       // the camera counts as half-pressed all through the countdown and hides its own information: On hides our bar with it
-      const cd=v===1&&OP==='timer'&&k==='after',s=q=>OP==='timer'&&k==='after'?blank(q,SECS):q,x=diff(s(f[k]),s(cd?noBar(f0[k]):f0[k]));chk(`${NAMES[v]}, ${OP}: ${w} as Off${cd?', without the bar, but for the seconds':''}`,!x,x);}
+      const cd=v===1&&OP==='timer'&&k==='after',s=q=>OP==='timer'&&k==='after'?blank(q,SECS):OP==='series'&&k==='end'?blank(q,LEFT):q,x=diff(s(f[k]),s(cd?noBar(f0[k]):f0[k]));chk(`${NAMES[v]}, ${OP}: ${w} as Off${cd?', without the bar, but for the seconds':''}`,!x,x);}
   }
 }
 // MENU does nothing while S1 is held, on the stock camera too (the lab); just after letting go it opens the menu

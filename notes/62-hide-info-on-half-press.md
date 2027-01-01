@@ -76,4 +76,6 @@ kept after switching off and on.
 
 **L17b**, 2026-12-31: seems to work. Not recorded: the exposure line after a dial, a power cycle.
 
-**Not tried:** L17c itself; a half-press with AF-ON; On together with Reduce AF Hunting.
+**L17d** (L17c as 1.4.0-alpha.3), flashed 2027-01-01 by the maintainer: "generally ok"; which steps and lenses were tried is not recorded. Found: the distance bar doesn't follow INFO, an old fault of the bar (notes/29), fixed in L17e.
+
+**Not recorded as tried:** a half-press with AF-ON; On together with Reduce AF Hunting.

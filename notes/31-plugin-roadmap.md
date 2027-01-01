@@ -93,6 +93,8 @@ the gap between firmware sections, which boot never loads (flash-ladder canary L
 
 ### Known issue to fix with the plugin work: INFO display modes
 
+**Fixed in L17e (2027-01-01), notes/29 §INFO.** The variable is setting 28.
+
 **L6i (flashed):** pressing INFO to change the live-view display mode does not hide or show the distance
 bar. The camera shows and hides its own Panel 10 readouts per mode, but `hud_dof.s` sets the bar's 12
 widgets visible whenever there is lens data (`set_vis_all`), so the bar stays on in modes that hide the

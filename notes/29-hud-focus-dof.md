@@ -348,3 +348,13 @@ it). om-emu on the booted firmware: shown, hidden on "No lens", shown again. RAM
 `0xa064ae00`, `0xa0d94a00` / `c00` / `e00`; `PH0U`–`PH4U`): before-dumps equal flashed L6n, after-dumps equal the
 build; user: no "P" on the first half-press, the lens gate still works. PASS. Updater 0x0000. L6n update `8920666cdbf98f5e…`.
 Flashed 2026-12-16 as L6n with the lens gate: PASS (user: flashed and working).
+
+## INFO: the bar on the standard screen only (L17e, 2027-01-01)
+
+The user, testing L17d: the bar stayed on over the histogram, the level gauge and Image Only. Known since L6i (notes/31), with the rule the user set on 2026-12-09: the standard screen only.
+
+- **The variable:** setting 28 (getter `0x602d6bc4`). The INFO key goes round 1 = standard, 0 = Image Only, 17 = histogram, 18 = level gauge (om-emu, by the key); 16 draws keystone compensation. Live view's builder `0x60ca0a39` reads the same
+  setting for stills (844 when setting 44 = 1, movie). Movie mode is panel 11, where the bar never showed.
+- **The change:** `hud_update` (`hud_dof.s`) shows the bar in live view only while setting 28 is 1, after the Distance Bar switch. The Preset MF screen (panel 240) comes before both tests and keeps its scale.
+- **Checked in om-emu:** the whole set and `ext/infobar.mjs`. With the INFO key round twice, each of the other three screens is pixel for pixel the one with Distance Bar Off; the same in MF and P-MF; the Preset MF screen opened from Image Only keeps its scale.
+- **Not checked:** highlight & shadow and a second custom screen (LV-Info can add them), the EVF, the camera.

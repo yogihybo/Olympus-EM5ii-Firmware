@@ -7,7 +7,7 @@ First built on 1.3.0 as *Info by half-pressing* with the values Normal, Off (now
 > **Since L17g (2027-01-02) the row has three choices: Off, In Image Only, In All Screens** (bits `0x20` / `0x40` = values 0, 1, 2). LocalToasty, on PR 13: sets up with the exposure or the level gauge on screen, then half-presses for a clear view to compose, so wants every screen cleared;
 > the user wants Image Only alone. In Image Only is L17f's On. In All Screens is L17e's On: `ext_half` goes on without looking at INFO, picks layout 0 itself in state 3, and `half_bar` (back again) hides the distance bar on the standard screen. The Preset MF screen keeps its scale.
 > The wording: "Image Only" alone could be read as "show only the image", so each choice starts with "In"; "Image Only Screen" is cut off in the picker and the row (some 14 letters fit). Help: "Half-press to hide info. / Hold and turn a dial / to see the exposure.", 66 letters (user: it must be clear on the feature and on the dial).
-> Bit `0x40`, No change in the L15 test builds, now reads as In All Screens. Not on a camera yet.
+> Bit `0x40`, No change in the L15 test builds, now reads as In All Screens. On the camera since 2027-01-02 (below).
 
 > **L17f (2027-01-01): On affects Image Only alone.** The user, after testing L17e: the fault is that information comes back on a screen meant to be clean; the other screens were chosen for their information and stay stock.
 > `ext_half` leaves everything to stock unless the builder's own INFO value (`(4,sp)`, 3 = Image Only, which stock compares next) is Image Only. It no longer picks the layout itself. `half_bar` is gone: since L17e the bar isn't on Image Only (notes/29),
@@ -86,5 +86,9 @@ kept after switching off and on.
 **L17b**, 2026-12-31: seems to work. Not recorded: the exposure line after a dial, a power cycle.
 
 **L17d** (L17c as 1.4.0-alpha.3), flashed 2027-01-01 by the maintainer: "generally ok"; which steps and lenses were tried is not recorded. Found: the distance bar doesn't follow INFO, an old fault of the bar (notes/29), fixed in L17e.
+
+**L17g** (1.4.0-alpha.3), flashed 2027-01-02 by the maintainer, Panasonic 20 mm: In All Screens works with the histogram and the level gauge, Image Only is clean, the choice is kept after a power cycle.
+First reported as a bug, the information not coming back after the release: INFO was on Image Only, where there is none. While half-pressed all screens look alike with In All Screens, so the README says to press INFO.
+Not reported: the exposure line after a dial, the distance bar on the standard screen.
 
 **Not recorded as tried:** a half-press with AF-ON; On together with Reduce AF Hunting.

@@ -676,12 +676,12 @@ A Custom Features row, Off (default), In Image Only or In All Screens (since L17
 - **Hook** `0x60ca0e41` (`t_half` → `ext_half`): with In All Screens, or with In Image Only if the builder's INFO value (`(4,sp)`) is 3, Image Only, the copy's state becomes 0 and the builder's half-press flag (+936) is cleared. While half-pressed the layout is then Image Only's. In All Screens hides the distance bar too (`half_bar`). L17b to L17e's On was In All Screens, L17f's In Image Only.
   Only the copy changes, so the camera's own state and the dials work as before.
 - **Dials:** a click arrives at `ext_hls` as event `0x02031902` or `0x02031903` and sets a counter, which a press clears; for the next 6 redraws (about 1.1 s in om-emu) `ext_half` lets stock's Image Only readout through.
-- **Distance bar:** not involved. Since L17e `hud_dof` draws it only with INFO (setting 28) on 1, the standard screen, so it is never on Image Only.
+- **Distance bar:** since L17e `hud_dof` draws it only with INFO (setting 28) on 1, the standard screen, so it is never on Image Only. With In All Screens it also asks `half_bar`.
 - **Not covered:** Movie and Photo Story use layouts that never reach the hook.
 - **Room:** the row's texts and actions are a packed list (`cf_rows`) and the table copies a loop (`copies`), both unpacked by `ext_init`. `t_half` and `t_sym` are in the bar's old fourth cave (`0x6064af00`).
 
 **Checked:** om-emu (`halfinfomenu`, `halfinfocheck`, `halfinfoops`, `halfinfodial`; on 1.3.0 Off gave the same frames as L15f) and all pre-flash checks. The setting on the camera (L15g, 2026-12-29), with On: focus frame and mark, viewfinder, touch shutter,
-Bulb, Live Time, HDR, High Res Shot, magnified view and the value after a power cycle. L17f, Image Only alone, 2027-01-01: works.
+Bulb, Live Time, HDR, High Res Shot, magnified view and the value after a power cycle. L17f, Image Only alone, 2027-01-01: works. L17g, three choices, 2027-01-02, Panasonic 20 mm: works; the dial not recorded as tried.
 
 ### Look info panel (L7b, editing since L10a)
 
@@ -1030,7 +1030,7 @@ It prints `http://127.0.0.1:PORT/?t=TOKEN` (this computer only). The E-M5 II por
 
 ## 4. Flash Ladder
 
-The features above were first verified in volatile RAM over Wi-Fi `U_SHELL`, then flashed **one feature group at a time**, following upstream Caduceus's incremental rules. L15f is the current build, version 1.3.0. L16g is the test build 1.4.0-alpha.1. Full record: [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md).
+The features above were first verified in volatile RAM over Wi-Fi `U_SHELL`, then flashed **one feature group at a time**, following upstream Caduceus's incremental rules. L15f is the current build, version 1.3.0. L16g is the test build 1.4.0-alpha.1, L17g 1.4.0-alpha.3. Full record: [`notes/23-flash-ladder.md`](../notes/23-flash-ladder.md).
 
 ### Flash Ladder (main-only SD update, `DCOLYMP/E1184100.BIN` + `OK + Power`)
 Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profiles/flash_ladder.py) before it goes near the camera: region/stock-site audit, byte equality with the RAM-tested image, container round trip, **restore file == official block 0**, the camera's **own updater validator run in om-emu** (accepts; corrupted copies rejected `0x3211` / `0x3202`), static store audit, **boot load-order audit**, and the freed-string audit. It writes an update file only with `--emit Lk --i-understand-brick-risk`.
@@ -1081,7 +1081,7 @@ Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profile
 | L17d | L17c as version 1.4.0-alpha.3 (the version text only) | flashed 2027-01-01: generally ok; the distance bar doesn't follow INFO |
 | L17e | the distance bar on INFO's standard screen only, no longer over Image Only, the histogram or the level gauge ([`notes/29`](../notes/29-hud-focus-dof.md)). Still 1.4.0-alpha.3 | flashed 2027-01-01: **works** |
 | L17f | Hide Info on Half-Press affects Image Only alone; the other INFO screens stay stock. Still 1.4.0-alpha.3 | om-emu and all pre-flash checks: **PASS**; flashed 2027-01-01 on an E-M5 Mark II: works (lens not recorded) |
-| L17g | Hide Info on Half-Press has three choices: Off, In Image Only (as L17f) and In All Screens (as L17e). Still 1.4.0-alpha.3 | om-emu and all pre-flash checks: **PASS**; not flashed yet |
+| L17g | Hide Info on Half-Press has three choices: Off, In Image Only (as L17f) and In All Screens (as L17e). Pre-release 1.4.0-alpha.3 | om-emu and all pre-flash checks: **PASS**; flashed 2027-01-02 on an E-M5 Mark II (Panasonic 20 mm): In All Screens works with the histogram and the level gauge, Image Only is clean, the choice is kept after a power cycle: **PASS** |
 | L7 | plugin layer | replaced by L6o's feature block |
 
 The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BIN` loads. Since L6e the first half-press in Color Creator makes the same call stock makes on a Picture Mode change, so grain / bloom get their 196 MB pool with no extra step (notes/24). Powering on in another mode and switching to Color Creator later uses the stock switch. Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).

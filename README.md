@@ -27,9 +27,12 @@ with the [Caduceus Control Panel](https://cakelesscoder.github.io/caduceus-ep7/)
 
 ## What's new
 
-**Experimental: [1.4.0-alpha.1](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases/tag/v1.4.0-alpha.1) (29 December 2026)**, a test version for autofocus with the Panasonic 20mm f/1.7
-- **Reduce AF Hunting:** a new switch, Off by default. With it On, the lens hunts less in S-AF, and a quick full press waits until the lens has stopped.
-  What it does, how much faster it is and what still goes wrong are on its [release page](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases/tag/v1.4.0-alpha.1). The online builder makes 1.3.0.
+**Experimental: [1.4.0-alpha.3](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases/tag/v1.4.0-alpha.3) (2 January 2027)**, a test version
+- **Hide Info on Half-Press:** a clear view for composing while you half-press the shutter, on the *Image Only* screen or on every INFO screen. By [LocalToasty](https://github.com/LocalToasty). Off by default ([how to use it](#hide-info-on-half-press)).
+- **Reduce AF Hunting** (since 1.4.0-alpha.1): less hunting in S-AF with the Panasonic 20mm f/1.7. Off by default. What it does and what still goes wrong are on [the page for 1.4.0-alpha.1](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases/tag/v1.4.0-alpha.1).
+- **Fixed:** the distance bar follows INFO now. It shows on the standard screen only, no longer over Image Only, the histogram or the level gauge.
+
+The online builder makes 1.3.0. For the test version, see [Build the update](#2-build-the-update).
 
 **Version 1.3 (29 December 2026): a major overhaul of how you choose, change and keep looks**
 - **A list of looks instead of the colour wheel:** every look by name over live view, with its settings beside it ([how to use it](#looks)).
@@ -185,9 +188,9 @@ All versions are in the [changelog](CHANGELOG.md).
 
   <p align="center">
     <img src="docs/img/custom_features_menu.webp" width="480"
-         alt="E-M5 Mark II menu with a sixth tab, an SD card with a lightning bolt, after Setup: Custom Features, with Distance Bar On, Stacking, Any Lens On, Unlock Movie Time Limit Off, Reduce AF Hunting Off, Extra Look Packs On, Hide Info on Half-Press On and Firmware 1.4.0-half2">
+         alt="E-M5 Mark II menu with a sixth tab, an SD card with a lightning bolt, after Setup: Custom Features, with Distance Bar On, Stacking, Any Lens Off, Unlock Movie Time Limit Off, Reduce AF Hunting Off, Extra Look Packs Off, Hide Info on Half-Press In All Screens and Firmware 1.4.0-alpha.3">
     <br>
-    <sub>The Custom Features tab, last in the menu, in the emulator with a test build.</sub>
+    <sub>The Custom Features tab, last in the menu, in the emulator with the test version 1.4.0-alpha.3.</sub>
   </p>
 - **Nothing else changes:** all stock Picture Modes, Art Filters and AF modes are untouched, and with Custom Features at their
   defaults the camera behaves as before. *Setup › Firmware* shows **Body 4.1 CC** so you can tell the camera runs this firmware.
@@ -210,7 +213,7 @@ The builder checks both files and refuses anything that isn't the exact official
 
 ### 2. Build the update
 
-> **For the test version 1.4.0-alpha.1, build on your computer with Python** (below), using the *Source code (zip)* from its [release page](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases/tag/v1.4.0-alpha.1). The online builder makes 1.3.0.
+> **For the test version 1.4.0-alpha.3, build on your computer with Python** (below), using the *Source code (zip)* from its [release page](https://github.com/yogihybo/Olympus-EM5ii-Firmware/releases/tag/v1.4.0-alpha.3). The online builder makes 1.3.0.
 
 Open the **[online builder](https://yogihybo.github.io/Olympus-EM5ii-Firmware/)**, choose both files (and your `LOOKS.BIN`, if you have it already) and press
 **Build and download**. Everything happens in your browser: your files are not uploaded.
@@ -460,22 +463,26 @@ Press **MENU** and go to the last tab, the SD card with a lightning bolt, after 
 | Distance Bar | On | Off hides the focus distance bar in live view. On shows it on the standard INFO screen, not on Image Only, the histogram or the level gauge. The Preset MF screen keeps its scale either way |
 | Stacking, Any Lens | Off | On lets any lens that offers Focus BKT do focus stacking (*Shooting Menu 2 › Bracketing › Focus BKT › Focus Stacking*). Off keeps Olympus's list of lenses |
 | Unlock Movie Time Limit | Off | On lets a movie run past 29 minutes. The camera still splits files at 4 GB, stops after 5 files, and can stop when it gets hot |
-| Reduce AF Hunting | Off | *Test version 1.4.0-alpha.1.* On makes S-AF turn back sooner when the picture gets blurrier. With the Panasonic 20mm f/1.7 it also starts in a better direction, and a quick full press waits until the lens has stopped. Off is Olympus's own autofocus |
+| Reduce AF Hunting | Off | *Test versions 1.4.0-alpha.1 and later.* On makes S-AF turn back sooner when the picture gets blurrier. With the Panasonic 20mm f/1.7 it also starts in a better direction, and a quick full press waits until the lens has stopped. Off is Olympus's own autofocus |
 | Extra Look Packs | Off | On adds slots 2 and 3 to the list of looks ([how to use it](#extra-look-packs)) |
-| Hide Info on Half-Press | Off | *Not in a release yet.* Off, In Image Only or In All Screens: where a half-press hides the shooting info. While half-pressing, turn a dial to show the exposure ([below](#hide-info-on-half-press)) |
+| Hide Info on Half-Press | Off | *Test version 1.4.0-alpha.3.* Off, In Image Only or In All Screens: where a half-press hides the shooting info. While half-pressing, turn a dial to show the exposure ([below](#hide-info-on-half-press)) |
 | Firmware | | This firmware's version |
 
 Settings are kept when the camera is off. With everything at its default, the distance bar, focus stacking and movies work as in 1.1.2, and the list has slots B&W, 1 and My Looks.
 
 ### Hide Info on Half-Press
 
-*Not in a release yet.* A clear view for composing while you half-press the shutter. *Custom Features › Hide Info on Half-Press* has three choices:
+*Test version 1.4.0-alpha.3.* A clear view for composing while you half-press the shutter. *Custom Features › Hide Info on Half-Press* has three choices:
 
 | Choice | On a half-press |
 |---|---|
 | **Off** (default) | As in stock firmware. Even on INFO's *Image Only* screen the exposure comes back, and stays for about 5 seconds. |
 | **In Image Only** | *Image Only* stays clean, while you half-press and after you let go. The other INFO screens aren't changed. |
 | **In All Screens** | Every INFO screen turns into a clean picture while you half-press, the distance bar too. Let go, and the info is back. |
+
+<p align="center">
+  <img src="docs/img/hide_info_menu.webp" width="480" alt="Custom Features with the three choices for Hide Info on Half-Press: Off, In Image Only and In All Screens">
+</p>
 
 While half-pressing, turn a dial to show the exposure for about a second:
 
@@ -487,6 +494,7 @@ While half-pressing, turn a dial to show the exposure for about a second:
 </p>
 
 - **Focus frame and focus mark** still appear.
+- **Nothing comes back when you let go?** You're on the *Image Only* screen, which is clean anyway. Press **INFO** to change screens.
 - **Movie and Photo Story** have screens of their own, which aren't changed.
 
 ## Make and share looks

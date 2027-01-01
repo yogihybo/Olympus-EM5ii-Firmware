@@ -11,12 +11,17 @@ Versions with *alpha* in the number are test versions: get them from the [Releas
 **Numbering:** the second number goes up for new features (1.1 → 1.2); a third number is for fixes and small additions (1.1.1). The build name in brackets is the one used in the
 [technical docs](docs/TECHNICAL.md#4-flash-ladder).
 
-## Not released yet (test build L17c)
+## Not released yet (1.4.0-alpha.3, build L17f)
 
-**New: *Custom Features › Hide Info on Half-Press*,** Off by default ([how to use it](README.md#hide-info-on-half-press)). On hides all information in live view while the shutter button is half-pressed, on every INFO screen.
-Turn a dial while half-pressed, and the exposure shows for about a second.
+**New: *Custom Features › Hide Info on Half-Press*,** by [LocalToasty](https://github.com/LocalToasty), Off by default ([how to use it](README.md#hide-info-on-half-press)). On keeps INFO's *Image Only* screen clean on a half-press, where stock firmware brings the exposure back.
+Turn a dial, and the exposure shows for about a second. The other INFO screens aren't changed.
+
+**Fixed**
+- The distance bar follows INFO: it shows on the standard screen only. Before, it stayed on over Image Only, the histogram and the level gauge.
+- The Picture Mode bar opened with Fn2 shows the Film icon too (1.4.0-alpha.2, which wasn't published).
 
 **Changed**
+- New help texts for every row of *Custom Features* (press INFO in the menu).
 - *Looks Pack* moved: how many looks are loaded from `LOOKS.BIN` is now the row *Slot 1* on the page *Extra Look Packs*. A menu tab has room for seven rows.
 
 ## 1.4.0-alpha.1 (2026-12-29, build L16g)

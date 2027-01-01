@@ -673,15 +673,15 @@ A Custom Features row, Off (default) or On, in bit `0x20` of the same property. 
 
 - **Stock:** a half-press sets the app's state to 3 and, on Image Only, to 4 for 5 s after the release. Live view's builder (`0x60ca0a39`) works on a copy of the app's data made for each build; it picks a
   layout from the INFO setting (0 = Image Only) and shows the exposure on layout 0 only in one of these states.
-- **Hook** `0x60ca0e41` (`t_half` → `ext_half`): with On the copy's state becomes 0, and in state 3 it picks layout 0.
+- **Hook** `0x60ca0e41` (`t_half` → `ext_half`): with On, and only if the builder's INFO value (`(4,sp)`) is 3, Image Only, the copy's state becomes 0 and the builder's half-press flag (+936) is cleared. Any other screen is stock (since L17f; L17b to L17e cleared every INFO screen).
   Only the copy changes, so the camera's own state and the dials work as before.
-- **Dials:** a click arrives at `ext_hls` as event `0x02031902` or `0x02031903` and sets a counter, which a press clears; for the next 6 redraws (about 1.1 s in om-emu) `ext_half` lets stock's Image Only readout through, on every INFO screen.
-- **Distance bar:** `hud_dof` asks `half_bar`: On hides it in state 3, in every focus mode.
+- **Dials:** a click arrives at `ext_hls` as event `0x02031902` or `0x02031903` and sets a counter, which a press clears; for the next 6 redraws (about 1.1 s in om-emu) `ext_half` lets stock's Image Only readout through.
+- **Distance bar:** not involved. Since L17e `hud_dof` draws it only with INFO (setting 28) on 1, the standard screen, so it is never on Image Only.
 - **Not covered:** Movie and Photo Story use layouts that never reach the hook.
 - **Room:** the row's texts and actions are a packed list (`cf_rows`) and the table copies a loop (`copies`), both unpacked by `ext_init`. `t_half` and `t_sym` are in the bar's old fourth cave (`0x6064af00`).
 
 **Checked:** om-emu (`halfinfomenu`, `halfinfocheck`, `halfinfoops`, `halfinfodial`; on 1.3.0 Off gave the same frames as L15f) and all pre-flash checks. The setting on the camera (L15g, 2026-12-29), with On: focus frame and mark, viewfinder, touch shutter,
-Bulb, Live Time, HDR, High Res Shot, magnified view and the value after a power cycle.
+Bulb, Live Time, HDR, High Res Shot, magnified view and the value after a power cycle. L17f, Image Only alone, 2027-01-01: works.
 
 ### Look info panel (L7b, editing since L10a)
 
@@ -1080,7 +1080,7 @@ Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profile
 | L17c | L17b, with the distance bar hidden on a half-press in every focus mode, MF and Preset MF too. Test build, version text `1.4.0-half2` | om-emu and all pre-flash checks: **PASS**; not flashed yet |
 | L17d | L17c as version 1.4.0-alpha.3 (the version text only) | flashed 2027-01-01: generally ok; the distance bar doesn't follow INFO |
 | L17e | the distance bar on INFO's standard screen only, no longer over Image Only, the histogram or the level gauge ([`notes/29`](../notes/29-hud-focus-dof.md)). Still 1.4.0-alpha.3 | flashed 2027-01-01: **works** |
-| L17f | Hide Info on Half-Press affects Image Only alone; the other INFO screens stay stock. Still 1.4.0-alpha.3 | om-emu; not flashed yet |
+| L17f | Hide Info on Half-Press affects Image Only alone; the other INFO screens stay stock. Still 1.4.0-alpha.3 | om-emu and all pre-flash checks: **PASS**; flashed 2027-01-01 on an E-M5 Mark II: works (lens not recorded) |
 | L7 | plugin layer | replaced by L6o's feature block |
 
 The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BIN` loads. Since L6e the first half-press in Color Creator makes the same call stock makes on a Picture Mode change, so grain / bloom get their 196 MB pool with no extra step (notes/24). Powering on in another mode and switching to Color Creator later uses the stock switch. Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).

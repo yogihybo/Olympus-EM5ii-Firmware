@@ -621,7 +621,7 @@ Since L11b Extra Look Packs is 2290, Looks Pack 2291 and Firmware 2292. L16g add
 
 **The setting.** One u16, property `0x919` element 2, a spare slot already used for Preset MF's distances
 ([notes/45](../notes/45-preset-mf-backport.md)). The high byte is the tag `0x50`; untagged means the defaults (bit 1 only),
-so a camera that never opened the tab behaves as 1.1.2. Bits: 1 distance bar, 2 any-lens stacking, 4 no time limit, 8 Extra Look Packs, `0x10` Reduce AF Hunting, `0x20` Hide Info on Half-Press.
+so a camera that never opened the tab behaves as 1.1.2. Bits: 1 distance bar, 2 any-lens stacking, 4 no time limit, 8 Extra Look Packs, `0x10` Reduce AF Hunting, `0x20` and `0x40` Hide Info on Half-Press (0 Off, 1 In Image Only, 2 In All Screens).
 The settings getter and setter hooks (`premf_get`, `premf_set`) send ids 2287-2291 to `cf_get` / `cf_set`; `cf_bits`
 reads the word for the other code.
 
@@ -669,11 +669,11 @@ then three flashes on 2026-12-22, the last (`c129a55c…`) with every row workin
 
 ### Hide Info on Half-Press (L17b)
 
-A Custom Features row, Off (default) or On, in bit `0x20` of the same property. Design and tests: [`notes/62`](../notes/62-hide-info-on-half-press.md).
+A Custom Features row, Off (default), In Image Only or In All Screens (since L17g; before, Off or On), in bits `0x20` and `0x40` of the same property. Design and tests: [`notes/62`](../notes/62-hide-info-on-half-press.md).
 
 - **Stock:** a half-press sets the app's state to 3 and, on Image Only, to 4 for 5 s after the release. Live view's builder (`0x60ca0a39`) works on a copy of the app's data made for each build; it picks a
   layout from the INFO setting (0 = Image Only) and shows the exposure on layout 0 only in one of these states.
-- **Hook** `0x60ca0e41` (`t_half` → `ext_half`): with On, and only if the builder's INFO value (`(4,sp)`) is 3, Image Only, the copy's state becomes 0 and the builder's half-press flag (+936) is cleared. Any other screen is stock (since L17f; L17b to L17e cleared every INFO screen).
+- **Hook** `0x60ca0e41` (`t_half` → `ext_half`): with In All Screens, or with In Image Only if the builder's INFO value (`(4,sp)`) is 3, Image Only, the copy's state becomes 0 and the builder's half-press flag (+936) is cleared. While half-pressed the layout is then Image Only's. In All Screens hides the distance bar too (`half_bar`). L17b to L17e's On was In All Screens, L17f's In Image Only.
   Only the copy changes, so the camera's own state and the dials work as before.
 - **Dials:** a click arrives at `ext_hls` as event `0x02031902` or `0x02031903` and sets a counter, which a press clears; for the next 6 redraws (about 1.1 s in om-emu) `ext_half` lets stock's Image Only readout through.
 - **Distance bar:** not involved. Since L17e `hud_dof` draws it only with INFO (setting 28) on 1, the standard screen, so it is never on Image Only.
@@ -1081,6 +1081,7 @@ Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profile
 | L17d | L17c as version 1.4.0-alpha.3 (the version text only) | flashed 2027-01-01: generally ok; the distance bar doesn't follow INFO |
 | L17e | the distance bar on INFO's standard screen only, no longer over Image Only, the histogram or the level gauge ([`notes/29`](../notes/29-hud-focus-dof.md)). Still 1.4.0-alpha.3 | flashed 2027-01-01: **works** |
 | L17f | Hide Info on Half-Press affects Image Only alone; the other INFO screens stay stock. Still 1.4.0-alpha.3 | om-emu and all pre-flash checks: **PASS**; flashed 2027-01-01 on an E-M5 Mark II: works (lens not recorded) |
+| L17g | Hide Info on Half-Press has three choices: Off, In Image Only (as L17f) and In All Screens (as L17e). Still 1.4.0-alpha.3 | om-emu and all pre-flash checks: **PASS**; not flashed yet |
 | L7 | plugin layer | replaced by L6o's feature block |
 
 The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BIN` loads. Since L6e the first half-press in Color Creator makes the same call stock makes on a Picture Mode change, so grain / bloom get their 196 MB pool with no extra step (notes/24). Powering on in another mode and switching to Color Creator later uses the stock switch. Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).

@@ -341,12 +341,12 @@ if (fs.existsSync(path.join(REAL, 'image.bin'))) {
     const F = 2287, text = a => { let t = ''; for (let c; (c = M.ld8(a++)) && t.length < 120;) t += String.fromCharCode(c); return t; };
     const row = (t, i) => [M.ld32(B2 + t + 12 * i) - F, M.ld32(B2 + t + 12 * i + 4), text(M.ld32(B2 + t + 12 * i + 8))], order = [0, 1, 2, 11, 3, 30, 5];
     const names = order.map((_, i) => row(S.cf_names, i)), helps = order.map((_, i) => row(S.cf_helps, i));
-    check('feature block: Custom Features: seven names and helps', names.every(([k, five, t], i) => k === order[i] && five === 5 && t.length > 5) && helps.every(([k, five, t], i) => k === order[i] && five === 5 && t.endsWith('.') && t.length <= [80, 80, 80, 80, 80, 60, 28][i] && t.split('\n').length <= 3 && t.split('\n').every(l => l.length <= 28)) && names[5][2] === 'Hide Info on Half-Press' && names[6][2] === 'Firmware', names.map(r => r[2]).join(', '));
+    check('feature block: Custom Features: seven names and helps', names.every(([k, five, t], i) => k === order[i] && five === 5 && t.length > 5) && helps.every(([k, five, t], i) => k === order[i] && five === 5 && t.endsWith('.') && t.length <= [80, 80, 80, 80, 80, 70, 28][i] && t.split('\n').length <= 3 && t.split('\n').every(l => l.length <= 28)) && names[5][2] === 'Hide Info on Half-Press' && names[6][2] === 'Firmware', names.map(r => r[2]).join(', '));
     // 2287-2289 are stock's own Accessory Port rows, which the tab replaces
     const ids = order.map((_, i) => M.ld32(B2 + S.cf_names + 12 * i)).filter(id => id > 2289), used = [];
     for (let a = 0x60f40000; a < 0x60fa0000; a += 2) { const v = IMG_STOCK.readUInt16LE(a - BASE); if (ids.includes(v)) used.push(`${v} at 0x${a.toString(16)}`); }
     check('feature block: Custom Features: no row has the id of an Olympus menu row', ids.length === 4 && used.length === 0, used.join(', '));
-    const act = i => [0, 4, 8, 12, 16, 20].map(o => M.ld32(B2 + S.B_CF_ACTS + 24 * i + o)), want = [[0, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2], [0, 11], [1, 11], [0, 30], [1, 30], null, [0, 3], [1, 3]];
+    const act = i => [0, 4, 8, 12, 16, 20].map(o => M.ld32(B2 + S.B_CF_ACTS + 24 * i + o)), want = [[0, 0], [1, 0], [0, 1], [1, 1], [0, 2], [1, 2], [0, 11], [1, 11], [0, 30], [1, 30], [2, 30], null, [0, 3], [1, 3]];
     check('feature block: Custom Features: what each choice does', want.every((w, i) => act(i).join() === (w ? [2, w[0] * 65536 + F + w[1], B + S.cf_act, 15, 2, 0] : [1, F + 3, 0, 14, 31, 0]).join()), '');
   }
   check('feature block: moved tables: the AF icon lists and our panel', same(B2 + S.B_SCPL, 0x60ec0b7c, 80) && own(B2 + S.B_SCPL + 80, 'ent_scp', 16) && same(B2 + S.B_LVL, 0x60f02608, 80) && own(B2 + S.B_LVL + 80, 'ent_lv', 16)

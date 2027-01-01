@@ -36,8 +36,8 @@
 	.equ	B_LVL,		B_SCPL + 96		/* 96 */
 	.equ	B_CF_NAMES,	B_LVL + 96		/* 84: Custom Features' row names, rebuilt in ext_init */
 	.equ	B_CF_HELPS,	B_CF_NAMES + 84		/* 84: their help texts, right after the names */
-	.equ	B_CF_ACTS,	B_CF_HELPS + 84		/* 264 + 48: what their choices do, 24 B each: the tab's 11, then the page's 2 */
-	.equ	B_TABS_END,	B_CF_ACTS + 312
+	.equ	B_CF_ACTS,	B_CF_HELPS + 84		/* 288 + 48: what their choices do, 24 B each: the tab's 12, then the page's 2 */
+	.equ	B_TABS_END,	B_CF_ACTS + 336
 	.equ	B_FILM,		(B_TABS_END + 63) / 64 * 64	/* Film's pictures (film.s): uncached, so from a 64-B line of their own, as the icon */
 	.equ	BIG_SIZE,	B_FILM + 64 + 1344 + 640 + 64 + 832 + 1312	/* film.s FM_* */
 	.global	B_FILM, film_at, b2_film
@@ -381,7 +381,7 @@ ext_init:
 	add	12,a0
 	add	-1,d1
 	bne	1b
-	mov	13,d1				/* a0 = B_CF_ACTS now, a2 = the actions' bytes, which follow the texts */
+	mov	14,d1				/* a0 = B_CF_ACTS now, a2 = the actions' bytes, which follow the texts */
 4:	movbu	(a2),d0
 	inc	a2
 	mov	d0,d2
@@ -583,7 +583,7 @@ ext_rec:
 3:	jmp	REC_7200
 
 /* cf_bits -> d0 = Custom Features' bits: 1 the distance bar, 2 any lens may stack, 4 no movie time limit, 8 extra look packs, 16 less AF hunting (focus.s),
-   32 Hide Info on Half-Press. Not saved
+   32 and 64 Hide Info on Half-Press (0 Off, 1 Image Only, 2 All Screens). Not saved
    yet: 1. call [d2,d3],12 */
 	.global	cf_bits, cf_get, cf_set, cf_area
 cf_bits:
@@ -599,7 +599,7 @@ cf_bits:
 	mov	1,d0
 1:	and	0xff,d0
 	ret	[d2,d3],12
-/* cf_get(d0 = a row's setting) -> d0 = its value: the pickers 0 = Off, 1 = On; the status rows 0. call [d2,d3],12 */
+/* cf_get(d0 = a row's setting) -> d0 = its value: the pickers 0 = Off, 1 = On (CF_HALF: cf_half's); the status rows 0. call [d2,d3],12 */
 cf_get:
 	mov	d0,d2
 	call	cf_bits,[d2,d3],12
@@ -610,8 +610,9 @@ cf_get:
 	beq	5f
 	cmp	CF_HALF - CF_FIRST,d2
 	bne	4f
-	mov	5,d2				/* CF_HALF's bit is the sixth */
-	bra	1f
+	lsr	5,d0				/* CF_HALF's bits are the sixth and seventh */
+	and	3,d0
+	ret	[d2,d3],12
 4:	clr	d0
 	ret	[d2,d3],12
 5:	mov	4,d2				/* CF_AF's bit is the fifth */
@@ -634,6 +635,7 @@ cf_set:
 1:	cmp	CF_HALF - CF_FIRST,d2
 	bne	9f				/* status rows: nothing to store */
 	mov	5,d2
+	mov	3,d1
 3:	and	d1,d3
 	asl	d2,d3
 	asl	d2,d1
@@ -654,12 +656,12 @@ ext_act:
 	cmp	ACT_STOCK,a1
 	bne	2f
 	mov	B_CF_ACTS,a1
-	mov	11,d0
+	mov	12,d0
 	bra	3f
 2:	mov	(72,a0),a2			/* the page's record; a2 is set below */
 	cmp	PAGE_KEY,a2
 	bne	1f
-	mov	B_CF_ACTS + 264,a1
+	mov	B_CF_ACTS + 288,a1
 	mov	2,d0
 3:	mov	(big_ptr),a2
 	add	a2,a1
@@ -668,7 +670,7 @@ ext_act:
 	mov	a0,(8,sp)
 	jmp	ACT_BACK
 /* 0x60c6cf67(a0 = a new list; 60(a0) = a setting, or a page's list of rows): fills in how many (68), which are grey (72), their ids or
-   values (76), the current one (70), the first and last not grey (80, 82). Ours: the pickers' [0 = Off, 1 = On] and the page Extra Look Packs. The site's frame is free but for (0) and its registers are saved */
+   values (76), the current one (70), the first and last not grey (80, 82). Ours: the pickers' [0 = Off, 1 = On, CF_HALF's 2] and the page Extra Look Packs. The site's frame is free but for (0) and its registers are saved */
 	.equ	PG_N,		5			/* rows of the page Extra Look Packs: ROWS in packpage.s */
 ext_subitems:
 	mov	(60,a0),d0
@@ -689,7 +691,11 @@ ext_subitems:
 	mov	d0,(4,sp)
 	mov	a0,a2
 	mov	2,d0
-	movhu	d0,(68,a2)
+	mov	(60,a2),d1
+	cmp	CF_HALF,d1
+	bne	6f
+	inc	d0
+6:	movhu	d0,(68,a2)
 	mov	(60,a2),d0
 	call	GETTER_W,[],4
 	movhu	d0,(70,a2)
@@ -739,7 +745,8 @@ ext_subitems:
 	jmp	SUBITEMS_RET
 /* 0x60ca0e41, where live view's builder (0x60ca0a39, a3 = its object) picks the layout (+1908, a0 = its address) from the INFO screen: (4,sp) = its
    address, 3 = Image Only. (8,sp) = its own copy of the app's data, filled anew for each build: +24 = 3 while the shutter is half-pressed, 4 for 5 s after.
-   On, and Image Only: not half-pressed, for all that is drawn, so no exposure comes up (notes/62). The other screens stay stock. d1 and d2 are free */
+   Setting 1 on Image Only, 2 on every screen: not half-pressed, for all that is drawn, and layout 0, Image Only, so no exposure comes up (notes/62).
+   Else stock. d3 = 1 at HALF_SET, d1 and d2 are free */
 ext_half:
 	mov	(8,sp),a1
 	mov	(24,a1),d0
@@ -749,32 +756,56 @@ ext_half:
 	mov	d1,(half_left + 0x40000000)
 	cmp	4,d0
 	bne	1f
-3:	mov	(4,sp),a1
-	mov	(a1),d0
-	cmp	3,d0
-	bne	1f
-	mov	a0,d2
+3:	mov	a0,d2
 	mov	CF_HALF,d0
 	call	cf_get,[d2,d3],12
 	mov	d2,a0
 	cmp	0,d0
 	beq	1f
-	mov	(8,sp),a1
-	mov	(24,a1),d0
-	cmp	3,d0				/* a click may have come since the clear above */
+	cmp	2,d0
+	beq	7f
+	mov	(4,sp),a1
+	mov	(a1),d0
+	cmp	3,d0
+	bne	1f
+7:	mov	(8,sp),a1
+	mov	(24,a1),a0
+	cmp	3,a0				/* a click may have come since the clear above */
 	bne	6f
 	mov	(half_left + 0x40000000),d1
 	add	-1,d1
 	bcc	6f				/* no carry: it was 0 */
 	mov	d1,(half_left + 0x40000000)
-	bra	1f				/* stock's half-press, its exposure line */
+	bra	5f				/* stock's half-press on Image Only, its exposure line */
 6:	clr	d1
 	mov	d1,(24,a1)
 	mov	d1,(936,a3)			/* set from it further up */
+	cmp	3,a0				/* in the 5 s after a release the screen may be another by now: its own layout */
+	bne	4f
+5:	mov	d2,a0
+	clr	d0
+	jmp	HALF_SET
+4:	mov	d2,a0
 1:	mov	(4,sp),a1			/* the five bytes the jmp replaced */
 	mov	(a1),d0
 	cmp	3,d0
 	jmp	HALF_BACK
+/* half_bar -> d0 = 1: no distance bar now. Hide Info on Half-Press is All Screens and the shutter half-pressed.
+   (0x615e78dc) = the app's data, 0 = not made yet; +48 as in ext_half. call [],4 */
+	.global	half_bar
+half_bar:
+	mov	(0x615e78dc),a0
+	cmp	0,a0
+	beq	8f
+	mov	(48,a0),d0
+	cmp	3,d0
+	bne	8f
+	mov	CF_HALF,d0
+	call	cf_get,[d2,d3],12
+	lsr	1,d0				/* 2 -> 1 */
+	ret	[],4
+8:	clr	d0
+	ret	[],4
 /* an action, called by it with a2 = the entry found: the setting to its value. d0 = 0: the menu goes on as usual */
 cf_act:
 	add	-4,sp
@@ -1058,12 +1089,13 @@ cf_pick:
 	.endr
 	.hword	CF_AF, 2
 	.long	cf_offon
-	.hword	CF_HALF, 2
-	.long	cf_offon
+	.hword	CF_HALF, 3
+	.long	cf_half
 	.hword	CF_FIRST+5, 1
 	.long	cf_c4
 cf_offon:	.long	0, 5, s_off, 1, 5, s_on
-cf_vals:	.hword	0, 1, 0, 0			/* the pickers' values; 16 B are copied, the rest is not looked at */
+cf_half:	.long	0, 5, s_off, 1, 5, s_image, 2, 5, s_all
+cf_vals:	.hword	0, 1, 2, 0			/* the pickers' values; 16 B are copied, the rest is not looked at */
 cf_c4:		.long	0, 5, s_build
 s_title:	.asciz	"Custom Features"
 s_tabhelp:	.asciz	"Settings for the features\nthis firmware adds."
@@ -1086,11 +1118,13 @@ cf_rows:	/* Custom Features' rows in the menu's order, {number, text}: the names
 	ROW	2, "Lets movies run past\n29 minutes. The camera\nmay get warm."
 	ROW	CF_AF - CF_FIRST, "Makes S-AF turn back sooner\ninstead of hunting.\nHelps slow lenses."
 	ROW	3, "Adds slots 2 and 3, with\nlooks from LOOKS_2.BIN\nand LOOKS_3.BIN."
-	ROW	CF_HALF - CF_FIRST, "Keeps Image Only clear.\nTurn a dial to see\nthe exposure."
+	ROW	CF_HALF - CF_FIRST, "Choose where a half-press\nhides info. Turn a dial\nto see the exposure."
 	ROW	5, "Custom firmware version."
-	.byte	0x00, 0x40, 0x01, 0x41, 0x02, 0x42, 0x0b, 0x4b, 0x1e, 0x5e, 0x03, 0x03, 0x43
+	.byte	0x00, 0x40, 0x01, 0x41, 0x02, 0x42, 0x0b, 0x4b, 0x1e, 0x5e, 0x9e, 0x03, 0x03, 0x43
 s_off:		.asciz	"Off"
 s_on:		.asciz	"On"
+s_image:	.asciz	"In Image Only"
+s_all:		.asciz	"In All Screens"
 	.include	"build_str.inc"
 
 	.balign	4

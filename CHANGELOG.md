@@ -11,10 +11,12 @@ Versions with *alpha* in the number are test versions: get them from the [Releas
 **Numbering:** the second number goes up for new features (1.1 → 1.2); a third number is for fixes and small additions (1.1.1). The build name in brackets is the one used in the
 [technical docs](docs/TECHNICAL.md#4-flash-ladder).
 
-## Not released yet (1.4.0-alpha.3, build L17f)
+## Not released yet (1.4.0-alpha.3, build L17g)
 
-**New: *Custom Features › Hide Info on Half-Press*,** by [LocalToasty](https://github.com/LocalToasty), Off by default ([how to use it](README.md#hide-info-on-half-press)). On keeps INFO's *Image Only* screen clean on a half-press, where stock firmware brings the exposure back.
-Turn a dial, and the exposure shows for about a second. The other INFO screens aren't changed.
+**New: *Custom Features › Hide Info on Half-Press*,** by [LocalToasty](https://github.com/LocalToasty), Off by default ([how to use it](README.md#hide-info-on-half-press)). A clear view for composing while you half-press the shutter:
+- *In Image Only* keeps INFO's *Image Only* screen clean, where stock firmware brings the exposure back. The other INFO screens aren't changed.
+- *In All Screens* hides the info on every INFO screen while you half-press. Let go, and it is back.
+- With either, turn a dial and the exposure shows for about a second.
 
 **Fixed**
 - The distance bar follows INFO: it shows on the standard screen only. Before, it stayed on over Image Only, the histogram and the level gauge.

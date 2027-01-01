@@ -1,4 +1,4 @@
-// halfinfomenu.mjs T B [shots dir] : Custom Features' row Hide Info on Half-Press (id 2317, bit 0x20): name, Off / On, store (notes/62).
+// halfinfomenu.mjs T B [shots dir] : Custom Features' row Hide Info on Half-Press (id 2317, bits 0x60): name, Off / In Image Only / In All Screens, store (notes/62).
 import fs from 'node:fs';
 const [T,B,D]=process.argv.slice(2),H={'X-Token':T,'Content-Type':'application/json'};
 const {block:S}=JSON.parse(fs.readFileSync(new URL('../../build/ext/symbols.json',import.meta.url)));
@@ -24,12 +24,12 @@ chk('the other rows as before',await Promise.all([2287,2288,2289,2290,2291,2292,
 const B1=await u32(0xa1c18af4),B2=await u32(B1+S.big_ptr);
 const name=async n=>(await rd(n,90)).toString('latin1').replace(/\0.*$/s,'');
 chk('name',await name(await u32(B2+S.cf_names+5*12+8)),'Hide Info on Half-Press');
-chk('help',await name(await u32(B2+S.cf_helps+5*12+8)),'Keeps Image Only clear.\nTurn a dial to see\nthe exposure.');
+chk('help',await name(await u32(B2+S.cf_helps+5*12+8)),'Choose where a half-press\nhides info. Turn a dial\nto see the exposure.');
 // each value by the keys, the other bits kept: the picker opens at the current one
 const pick=async(way,n)=>{await key('right',600);await frame('picker');for(let i=0;i<n;i++)await key(way,400);await key('ok',700);};
-for(const [name,way,n,v,p] of [['On','down',1,1,0x5021],['Off','up',1,0,0x5001],['On again','down',1,1,0x5021],['Off again','up',1,0,0x5001]]){
+for(const [name,way,n,v,p] of [['Image Only','down',1,1,0x5021],['All Screens','down',1,2,0x5041],['Image Only again','up',1,1,0x5021],['Off','up',1,0,0x5001],['All Screens from Off','down',2,2,0x5041],['Off from All Screens','up',2,0,0x5001]]){
   await pick(way,n);await frame('row-'+v);chk(name,[await get(2317),await prop(0x9192)],[v,p]);}
-await dbg({op:'call',fn:N(0x60076c9d),frame:[0x80,28],regs:{d0:0x9192,d1:2,a0:0,a1:0x5041}});chk('bit 0x40, No change in the 1.3.0 test builds, reads as Off',await get(2317),0);
+await dbg({op:'call',fn:N(0x60076c9d),frame:[0x80,28],regs:{d0:0x9192,d1:2,a0:0,a1:0x5041}});chk('bit 0x40 reads as All Screens',await get(2317),2);await set(2317,1);chk('a value replaces both bits',await prop(0x9192),0x5021);
 await set(2288,0);await prop(0x9192);await dbg({op:'call',fn:N(0x60076c9d),frame:[0x80,28],regs:{d0:0x9192,d1:2,a0:0,a1:0x5001}});await set(2317,1);await set(2288,1);chk('beside another row',[await get(2317),await get(2288),await prop(0x9192)],[1,1,0x5023]);
 await set(2288,0);await set(2317,0);
 await dbg({op:'call',fn:N(0x60076c9d),frame:[0x80,28],regs:{d0:0x9192,d1:2,a0:0,a1:0x5011}});

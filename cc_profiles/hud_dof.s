@@ -228,6 +228,9 @@ hud_update:
 	exthu	d0
 	cmp	1,d0
 	bne	.Lno_dist
+	call	half_bar,[],4                /* Hide Info on Half-Press, All Screens: hidden while half-pressed */
+	cmp	0,d0
+	bne	.Lno_dist
 1:
 	.endif
 	clr	d0                           /* lens record, or 0 when no electronic lens is connected */

@@ -25,7 +25,7 @@ const snap=async n=>{const png=Buffer.from(await(await fetch(B+'/api/frame',{hea
 const live=async()=>{for(let k=0;k<5&&await gui()!=='0x0108';k++)await key('menu',800);await sleep(1200);};
 if(D)fs.mkdirSync(D,{recursive:true});
 await key('s1',6500);await set(28,1);                       // the blocks are loaded by then
-const NAMES=['Off','On'],f0={};
+const NAMES=['Off','Image Only','All Screens'],f0={};
 if(OP==='series'||OP==='timer'){
   // until the camera leaves state 3 (half-pressed), which a series' pictures and the countdown prolong, more so on a busy computer
   const u32=async a=>Buffer.from((await dbg({op:'read',addr:hx(a),size:4})).hex,'hex').readUInt32LE(0),free=async()=>{for(let k=0;k<200&&await u32(await u32(0x615e78dc)+48)===3;k++)await sleep(200);};
@@ -33,24 +33,24 @@ if(OP==='series'||OP==='timer'){
   await key('menu',1200);await key('right',500);for(let k=0;k<6;k++)await key('down');await key('right',800);await key('right',800);
   for(let k=0;k<(OP==='series'?3:8);k++)await key('down');await key('ok',800);await live();await sleep(5000);   // for a few seconds after the menu live view shows more icons
   const [id,want]=OP==='series'?[912,1]:[87,12];chk(`the drive is ${OP}`,await get(id)===want&&await get(0)===(OP==='timer'?1:0)&&await gui()==='0x0108',`${await get(id)} ${await get(0)}`);
-  for(const v of [0,1]){
+  for(const v of [0,1,2]){
     await set(2317,v);await sleep(900);const f={},n=await pictures();f.before=await snap(v+'-before');
     await press('s1','down');await sleep(500);await press('s2','down');await sleep(OP==='series'?900:150);await press('s2','up');await press('s1','up');
     if(OP==='series')await free();await sleep(1500);f.after=await snap(v+'-after');if(OP==='timer')await free();await sleep(3500);f.end=await snap(v+'-end');const got=await pictures()-n;
     chk(`${NAMES[v]}, ${OP}: ${OP==='series'?'more than one picture':'one picture'}`,OP==='series'?got>1:got===1,got);
     for(const [k,w] of [['before','before'],['after','1.5 s after letting go'],['end','at the end']]){if(OP==='series'&&k==='after')continue;   // the camera may still show the last picture then, with any value
       if(!v){f0[k]=f[k];continue;}
-      const cd=OP==='timer'&&k==='after',s=q=>OP==='timer'&&k==='after'?blank(q,SECS):OP==='series'&&k==='end'?blank(q,LEFT):q,x=diff(s(f[k]),s(f0[k]));chk(`${NAMES[v]}, ${OP}: ${w} as Off${cd?', but for the seconds':''}`,!x,x);}
+      const cd=OP==='timer'&&k==='after',z=cd&&v===2?noBar(f0[k]):f0[k],s=q=>OP==='timer'&&k==='after'?blank(q,SECS):OP==='series'?blank(q,LEFT):q,x=diff(s(f[k]),s(z));chk(`${NAMES[v]}, ${OP}: ${w} as Off${cd?', but for the seconds':''}${cd&&v===2?' and the bar':''}`,!x,x);}
   }
 }
 // MENU does nothing while S1 is held, on the stock camera too (the lab); just after letting go it opens the menu
-if(OP==='menu')for(const v of [0,1]){
+if(OP==='menu')for(const v of [0,1,2]){
   await set(2317,v);await sleep(900);await press('s1','down');await sleep(500);await key('menu',900);const g=await gui();
   await press('s1','up');await key('menu',900);const m=await gui();await live();await sleep(5000);const b=await snap(v+'-back');
   chk(`${NAMES[v]}: MENU ignored while held, open after letting go`,g==='0x0108'&&m!=='0x0108',`${g} ${m}`);if(!v)f0.back=b;else chk(`${NAMES[v]}: back from the menu: as Off`,!diff(b,f0.back),diff(b,f0.back));
 }
 // the camera keeps the readout for 5 s after a half press on Image Only: INFO changes the screen in that time too
-if(OP==='info')for(const v of [0,1]){
+if(OP==='info')for(const v of [0,1,2]){
   await set(2317,v);await set(28,0);await sleep(1500);await press('s1','down');await sleep(500);await press('s1','up');await sleep(500);
   await key('info',1200);const n=await get(28),a=await snap(v+'-info');await sleep(6000);const b=await snap(v+'-late');await set(28,0);await sleep(1500);await press('s1','down');await sleep(500);await press('s1','up');await sleep(500);await set(28,1);await sleep(900);const c=await snap(v+'-set');   // and a change without the key
   if(!v){f0.info=a;f0.late=b;f0.n=n;f0.set=c;chk('Off: INFO leaves Image Only',n!==0,n);continue;}
@@ -59,7 +59,7 @@ if(OP==='info')for(const v of [0,1]){
 }
 if(OP==='lever'){
   await dbg({op:'call',fn:N(0x602a296d),frame:[0,4],regs:{d0:536,d1:1}});await sleep(1500);await set(537,1);
-  for(const v of [0,1]){await set(2317,v);await sleep(900);const a=await snap(v+'-before');await press('s1','down');await sleep(700);const h=await snap(v+'-held');await press('s1','up');await sleep(1000);
-    chk(`${NAMES[v]}, lever down, MF there: the bar before and while held`,bar(a)&&bar(h),`${bar(a)} ${bar(h)}`);}
+  for(const v of [0,1,2]){await set(2317,v);await sleep(900);const a=await snap(v+'-before');await press('s1','down');await sleep(700);const h=await snap(v+'-held');await press('s1','up');await sleep(1000);
+    chk(`${NAMES[v]}, lever down, MF there: the bar before, ${v===2?'not ':''}while held`,bar(a)&&bar(h)===(v!==2),`${bar(a)} ${bar(h)}`);}
 }
 console.log(bad?`${bad} FAILED`:'ALL PASS');process.exitCode=bad?1:0;

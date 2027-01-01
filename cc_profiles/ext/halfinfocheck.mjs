@@ -1,5 +1,5 @@
 // halfinfocheck.mjs T B [shots dir] [stock] : Custom Features > Hide Info on Half-Press (notes/62) in om-emu, whose S1 must post START_SHOOTING_PICTURE
-// (S1_PICTURE in its camapp.mjs). On keeps Image Only clear; the other screens, our bar too, are Off's. Off and On on each INFO screen: the frame before, with S1 held, 1 s after and, on Image Only, 7 s after.
+// (S1_PICTURE in its camapp.mjs). Image Only keeps that screen clear; the others, our bar too, are Off's. All Screens makes every one a clean Image Only. Each value on each INFO screen: the frame before, with S1 held, 1 s after and, on Image Only, 7 s after.
 // With stock: the current settings alone and no checks, to compare a build without the feature by its printed lines.
 import fs from 'node:fs';
 import zlib from 'node:zlib';
@@ -29,7 +29,7 @@ const md=f=>crypto.createHash('md5').update(f.p).digest('hex').slice(0,8);
 await s1('down');await s1('up');await sleep(7000);          // the blocks are loaded by then
 const SCREENS=[[0,'image'],[1,'basic'],[17,'histogram'],[18,'level']];
 let clean;const normal={},heldOff={};   // Off's frame 1 s after: stock redraws the histogram's background over our bar, so "before" is no measure there
-for(const [v,name] of STOCK?[[0,'Off']]:[[0,'Off'],[1,'On']]){
+for(const [v,name] of STOCK?[[0,'Off']]:[[0,'Off'],[1,'Image Only'],[2,'All Screens']]){
   if(!STOCK)await set(2317,v);
   for(const [info,scr] of SCREENS){
     await set(28,info);await sleep(900);
@@ -43,17 +43,17 @@ for(const [v,name] of STOCK?[[0,'Off']]:[[0,'Off'],[1,'On']]){
     const n=`${name}, ${scr}`;
     if(v===0){if(info===0){chk(`${n}: the readout while held, and 1 s after`,h.v==='111'&&r.v.startsWith('11'),`${h.v} ${r.v}`);chk(`${n}: gone 7 s after`,!diff(l,a),diff(l,a));}continue;}
     if(info)chk(`${n}: the screen has information before`,!!diff(a,clean));
-    const want=info?heldOff[scr]:clean;
-    chk(`${n}: held as ${info?'with Off':'an untouched Image Only'}`,!diff(h,want)&&h.v===(info?want.v:'000'),`${h.v} ${diff(h,want)}`);
+    const stock=info&&v===1,want=stock?heldOff[scr]:noBar(clean);
+    chk(`${n}: held as ${stock?'with Off':'an untouched Image Only'}`,!diff(stock?h:noBar(h),want)&&(stock||!bar(h))&&h.v===(stock?want.v:'000'),`${h.v} ${diff(h,want)}`);
     const back=info?normal[scr]:a;chk(`${n}: 1 s after as ${info?'with Off':'before'}`,!diff(r,back),diff(r,back));
     if(info===0)chk(`${n}: 7 s after as before`,!diff(l,a),diff(l,a));
   }
 }
 if(!STOCK){
-  // On and the bar on the standard screen: there while held in every AF mode, MF and Preset MF (2001) too
-  await set(2317,1);await set(28,1);
-  for(const [n,raw,pmf] of [['S-AF',0,0],['MF',1,0],['C-AF',2,0],['P-MF',0,1]]){
-    await set(290,raw);await set(2001,pmf);const mode=[await get(536),await get(290),await get(2001)].join();await sleep(900);const a=await snap('bar-'+n+'-before');await s1('down');await sleep(700);const h=await snap('bar-'+n+'-held');await s1('up');await sleep(1000);const r=await snap('bar-'+n+'-after');
-    chk(`On, ${n}: the bar before, while held and after`,bar(a)&&bar(h)&&bar(r)&&mode===`0,${raw},${pmf}`,`${bar(a)} ${bar(h)} ${bar(r)}, lever, AF mode, P-MF ${mode}`);}
+  // the bar on the standard screen: while held, in every AF mode, MF and Preset MF (2001) too, there with Image Only and gone with All Screens
+  await set(28,1);   // P-MF last: in live view a write of 0 doesn't clear it (premf_set)
+  for(const [n,raw,pmf] of [['S-AF',0,0],['MF',1,0],['C-AF',2,0],['P-MF',0,1]])for(const v of [1,2]){const V=['','Image Only','All Screens'][v];await set(2317,v);
+    await set(290,raw);await set(2001,pmf);const mode=[await get(536),await get(290),await get(2001)].join();await sleep(900);const a=await snap(`bar-${v}-${n}-before`);await s1('down');await sleep(700);const h=await snap(`bar-${v}-${n}-held`);await s1('up');await sleep(1000);const r=await snap(`bar-${v}-${n}-after`);
+    chk(`${V}, ${n}: the bar before, ${v===1?'':'not '}while held, after`,bar(a)&&bar(h)===(v===1)&&bar(r)&&mode===`0,${raw},${pmf}`,`${bar(a)} ${bar(h)} ${bar(r)}, lever, AF mode, P-MF ${mode}`);}
   await set(290,0);await set(2001,0);await set(2317,0);await set(28,1);}
 console.log(STOCK?'done':bad?`${bad} FAILED`:'ALL PASS');process.exitCode=bad?1:0;

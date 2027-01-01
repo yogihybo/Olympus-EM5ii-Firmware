@@ -1,4 +1,4 @@
-// halfinfodial.mjs T B screens|rules [shots dir] : a command dial turned while the shutter is half-pressed, with Hide Info on Half-Press On (notes/62), on Image Only:
+// halfinfodial.mjs T B screens|rules [shots dir] : a command dial turned while the shutter is half-pressed, with Hide Info on Half-Press (notes/62), on Image Only, and with All Screens on every screen:
 // the camera's own exposure line for about a second, in om-emu, whose S1 must post START_SHOOTING_PICTURE (S1_PICTURE in its camapp.mjs).
 import fs from 'node:fs';
 import zlib from 'node:zlib';
@@ -25,23 +25,24 @@ function raw(png){let o=8,w,h,c,d=[];while(o<png.length){const n=png.readUInt32B
 const diff=(a,b)=>{let n=0,x0=1e9,y0=1e9,x1=-1,y1=-1;for(let i=0;i<a.w*a.h;i++){let e=0;for(let k=0;k<a.c;k++)e|=a.p[i*a.c+k]^b.p[i*b.c+k];if(e){n++;const x=i%a.w,y=i/a.w|0;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}}return n?`${n} px in ${x0},${y0}-${x1},${y1}`:'';};
 const snap=async n=>{const png=Buffer.from(await(await fetch(B+'/api/frame',{headers:H})).arrayBuffer());if(D)fs.writeFileSync(`${D}/${n}.png`,png);return {...raw(png),v:await widgets()};};
 const inp=q=>post('/api/input?sync=1',q),dial=(id,n=1)=>inp({type:'dial',id,detents:n});
-const name='On',SHOWN='111';
+let name='Image Only';const SHOWN='111';
 if(D)fs.mkdirSync(D,{recursive:true});
 await s1('down');await s1('up');await sleep(7000);          // the blocks are loaded by then
 await set(2317,1);
 const hold=async info=>{await set(28,info);await sleep(900);await s1('down');await sleep(700);};
 const free=async()=>{await s1('up');await sleep(400);};
-for(const [info,scr] of PART!=='screens'?[]:[[0,'image']]){
-  const n=`${name}, ${scr}`;
+for(const [val,info,scr] of PART!=='screens'?[]:[[1,0,'image'],[2,0,'image'],[2,1,'basic'],[2,17,'histogram'],[2,18,'level']]){
+  name=val===1?'Image Only':'All Screens';await set(2317,val);const n=`${name}, ${scr}`;
   await hold(info);const h=await snap(scr+'-held');chk(`${n}: nothing while held`,h.v==='000',h.v);
   await dial('sub');await sleep(400);const a=await snap(scr+'-click');chk(`${n}: the line after a click of the sub dial`,a.v===SHOWN,a.v);
   await sleep(1300);const g=await snap(scr+'-gone');chk(`${n}: gone 1.7 s after it`,g.v==='000'&&!diff(noBar(g),noBar(h)),`${g.v} ${diff(noBar(g),noBar(h))}`);
   await dial('main',-1);await sleep(400);const m=await widgets();chk(`${n}: the line after a click of the main dial`,m===SHOWN,m);
   await free();
-  if(info===0){   // as Off shows it, but for our bar
+  if(val===1){   // as Off shows it, but for our bar
     await hold(0);await dial('sub');await sleep(400);const x=await snap(scr+'-line');await free();await set(2317,0);await hold(0);const y=await snap(scr+'-normal');await free();await set(2317,1);
     chk(`${n}: the line is Off's`,x.v===SHOWN&&!diff(x,noBar(y)),diff(x,y));}
 }
+name='Image Only';
 // the other screens are as with Off, held and after a click
 if(PART==='screens')for(const [info,scr] of [[1,'basic'],[17,'histogram'],[18,'level']]){const f=[];
   await set(2317,0);await hold(info);await free();   // once before: stock draws the histogram's ground otherwise the first time, before any half-press

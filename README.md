@@ -180,7 +180,7 @@ All versions are in the [changelog](CHANGELOG.md).
     <sub>Film in the Picture Mode bar, with the ▲ above it: press UP to open the list.</sub>
   </p>
 - **Custom Features:** a sixth menu tab, after Setup, with this firmware's settings: the distance bar,
-  focus stacking with any lens, movies past 29 minutes, less AF hunting, extra look packs and a clean Image Only screen on a half-press, each Off or On. It also shows the firmware version
+  focus stacking with any lens, movies past 29 minutes, less AF hunting, extra look packs and a clean view on a half-press. It also shows the firmware version
   ([how to use it](#custom-features)).
 
   <p align="center">
@@ -462,26 +462,32 @@ Press **MENU** and go to the last tab, the SD card with a lightning bolt, after 
 | Unlock Movie Time Limit | Off | On lets a movie run past 29 minutes. The camera still splits files at 4 GB, stops after 5 files, and can stop when it gets hot |
 | Reduce AF Hunting | Off | *Test version 1.4.0-alpha.1.* On makes S-AF turn back sooner when the picture gets blurrier. With the Panasonic 20mm f/1.7 it also starts in a better direction, and a quick full press waits until the lens has stopped. Off is Olympus's own autofocus |
 | Extra Look Packs | Off | On adds slots 2 and 3 to the list of looks ([how to use it](#extra-look-packs)) |
-| Hide Info on Half-Press | Off | *Not in a release yet.* On keeps the Image Only screen clean on a half-press. Turn a dial to see the exposure ([below](#hide-info-on-half-press)) |
+| Hide Info on Half-Press | Off | *Not in a release yet.* Off, In Image Only or In All Screens: where a half-press hides the shooting info. Turn a dial to see the exposure ([below](#hide-info-on-half-press)) |
 | Firmware | | This firmware's version |
 
 Settings are kept when the camera is off. With everything at its default, the distance bar, focus stacking and movies work as in 1.1.2, and the list has slots B&W, 1 and My Looks.
 
 ### Hide Info on Half-Press
 
-*Not in a release yet.* INFO's *Image Only* screen is meant to be clean, but in stock firmware a half-press brings the exposure back, and it stays for about 5 seconds.
-With *Custom Features › Hide Info on Half-Press* On, Image Only stays clean, while you half-press and after you let go. Turn a dial, and the exposure appears for about a second:
+*Not in a release yet.* A clear view for composing while you half-press the shutter. *Custom Features › Hide Info on Half-Press* has three choices:
+
+| Choice | On a half-press |
+|---|---|
+| **Off** (default) | As in stock firmware. Even on INFO's *Image Only* screen the exposure comes back, and stays for about 5 seconds. |
+| **In Image Only** | *Image Only* stays clean, while you half-press and after you let go. The other INFO screens aren't changed. |
+| **In All Screens** | Every INFO screen turns into a clean picture while you half-press, the distance bar too. Let go, and the info is back. |
+
+Turn a dial while half-pressing, and the exposure appears for about a second:
 
 <p align="center">
   <img src="docs/img/hide_info_on_half_press.webp" width="840"
-       alt="The Image Only screen three times: with the setting Off a half-press shows ISO, shutter speed, aperture and exposure compensation; with On only the picture; with On and a dial turned, the exposure again">
+       alt="The Image Only screen three times: with the setting Off a half-press shows ISO, shutter speed, aperture and exposure compensation; with In Image Only just the picture; then with a dial turned, the exposure again">
   <br>
   <sub>Image Only, screens from the emulator laid over a photo. They don't show the focus frame.</sub>
 </p>
 
-- **Off,** the default, is as in stock firmware.
 - **Focus frame and focus mark** still appear.
-- **The other INFO screens** aren't changed: you chose those for their information.
+- **Movie and Photo Story** have screens of their own, which aren't changed.
 
 ## Make and share looks
 

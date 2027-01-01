@@ -1079,7 +1079,8 @@ Every step is built and checked by [`cc_profiles/flash_ladder.py`](../cc_profile
 | L17b | L17a (1.4.0-alpha.2: Film's icon in the Fn2 bar) plus [Hide Info on Half-Press](#hide-info-on-half-press-l17b); Looks Pack moved to the page Extra Look Packs. Test build, version text `1.4.0-half1` | om-emu and all pre-flash checks: **PASS**; flashed 2026-12-31 on an E-M5 Mark II (test build): seems to work; which steps were tried is not recorded. The setting itself was tested on the camera on 1.3.0 (L15g, 2026-12-29) |
 | L17c | L17b, with the distance bar hidden on a half-press in every focus mode, MF and Preset MF too. Test build, version text `1.4.0-half2` | om-emu and all pre-flash checks: **PASS**; not flashed yet |
 | L17d | L17c as version 1.4.0-alpha.3 (the version text only) | flashed 2027-01-01: generally ok; the distance bar doesn't follow INFO |
-| L17e | the distance bar on INFO's standard screen only, no longer over Image Only, the histogram or the level gauge ([`notes/29`](../notes/29-hud-focus-dof.md)). Still 1.4.0-alpha.3 | om-emu; not flashed yet |
+| L17e | the distance bar on INFO's standard screen only, no longer over Image Only, the histogram or the level gauge ([`notes/29`](../notes/29-hud-focus-dof.md)). Still 1.4.0-alpha.3 | flashed 2027-01-01: **works** |
+| L17f | Hide Info on Half-Press affects Image Only alone; the other INFO screens stay stock. Still 1.4.0-alpha.3 | om-emu; not flashed yet |
 | L7 | plugin layer | replaced by L6o's feature block |
 
 The SDRAM pool hook is gated: stock picks the pool at power-on, before `LOOKS.BIN` loads. Since L6e the first half-press in Color Creator makes the same call stock makes on a Picture Mode change, so grain / bloom get their 196 MB pool with no extra step (notes/24). Powering on in another mode and switching to Color Creator later uses the stock switch. Stock firmware is backed up locally under `firmware/STOCK_EM5II_4.1_DO_NOT_DELETE/` (gitignored).

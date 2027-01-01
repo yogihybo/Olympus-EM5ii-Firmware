@@ -737,9 +737,9 @@ ext_subitems:
 	mov	(4,sp),d0
 	mov	d0,mdr
 	jmp	SUBITEMS_RET
-/* 0x60ca0e41, where live view's builder (0x60ca0a39, a3 = its object) picks the layout (+1908, a0 = its address) from the INFO setting ((4,sp)).
-   (8,sp) = its own copy of the app's data, filled anew for each build: +24 = 3 while the shutter is half-pressed, 4 for 5 s after on Image Only.
-   On: not half-pressed, for all that is drawn, and layout 0, Image Only (notes/62). d3 = 1 there, d1 and d2 are free */
+/* 0x60ca0e41, where live view's builder (0x60ca0a39, a3 = its object) picks the layout (+1908, a0 = its address) from the INFO screen: (4,sp) = its
+   address, 3 = Image Only. (8,sp) = its own copy of the app's data, filled anew for each build: +24 = 3 while the shutter is half-pressed, 4 for 5 s after.
+   On, and Image Only: not half-pressed, for all that is drawn, so no exposure comes up (notes/62). The other screens stay stock. d1 and d2 are free */
 ext_half:
 	mov	(8,sp),a1
 	mov	(24,a1),d0
@@ -749,49 +749,32 @@ ext_half:
 	mov	d1,(half_left + 0x40000000)
 	cmp	4,d0
 	bne	1f
-3:	mov	a0,d2
+3:	mov	(4,sp),a1
+	mov	(a1),d0
+	cmp	3,d0
+	bne	1f
+	mov	a0,d2
 	mov	CF_HALF,d0
 	call	cf_get,[d2,d3],12
 	mov	d2,a0
 	cmp	0,d0
 	beq	1f
 	mov	(8,sp),a1
-	mov	(24,a1),a0
-	cmp	3,a0				/* a click may have come since the clear above */
+	mov	(24,a1),d0
+	cmp	3,d0				/* a click may have come since the clear above */
 	bne	6f
 	mov	(half_left + 0x40000000),d1
 	add	-1,d1
 	bcc	6f				/* no carry: it was 0 */
 	mov	d1,(half_left + 0x40000000)
-	bra	5f				/* stock's half-press on Image Only, its exposure line */
+	bra	1f				/* stock's half-press, its exposure line */
 6:	clr	d1
 	mov	d1,(24,a1)
 	mov	d1,(936,a3)			/* set from it further up */
-	cmp	3,a0				/* in the 5 s after a release the screen may be another by now: its own layout */
-	bne	4f
-5:	mov	d2,a0
-	clr	d0
-	jmp	HALF_SET
-4:	mov	d2,a0
 1:	mov	(4,sp),a1			/* the five bytes the jmp replaced */
 	mov	(a1),d0
 	cmp	3,d0
 	jmp	HALF_BACK
-/* half_bar -> d0 = 1: no distance bar now. Hide Info on Half-Press is On and the shutter half-pressed.
-   (0x615e78dc) = the app's data, 0 = not made yet; +48 as in ext_half. call [],4 */
-	.global	half_bar
-half_bar:
-	mov	(0x615e78dc),a0
-	cmp	0,a0
-	beq	8f
-	mov	(48,a0),d0
-	cmp	3,d0
-	bne	8f
-	mov	CF_HALF,d0
-	call	cf_get,[d2,d3],12
-	ret	[],4
-8:	clr	d0
-	ret	[],4
 /* an action, called by it with a2 = the entry found: the setting to its value. d0 = 0: the menu goes on as usual */
 cf_act:
 	add	-4,sp
@@ -1083,8 +1066,9 @@ cf_offon:	.long	0, 5, s_off, 1, 5, s_on
 cf_vals:	.hword	0, 1, 0, 0			/* the pickers' values; 16 B are copied, the rest is not looked at */
 cf_c4:		.long	0, 5, s_build
 s_title:	.asciz	"Custom Features"
-s_tabhelp:	.asciz	"Features of this firmware."
-cf_rows:	/* Custom Features' rows in the menu's order, {number, text}: the names, the helps; then what each choice does: value << 6 |
+s_tabhelp:	.asciz	"Settings for the features\nthis firmware adds."
+cf_rows:	/* Custom Features' rows in the menu's order, {number, text}: the names, the helps (three lines of some 30 letters, broken by us: the menu doesn't.
+		   The menu draws 70 of the sixth's letters and 33 of the seventh's, 83 or more of the others': notes/49); then what each choice does: value << 6 |
 		   row, the page's row (3) once for the tab and twice for the page */
 	.macro	ROW k, text
 	.byte	\k
@@ -1097,13 +1081,13 @@ cf_rows:	/* Custom Features' rows in the menu's order, {number, text}: the names
 	ROW	3, "Extra Look Packs"
 	ROW	CF_HALF - CF_FIRST, "Hide Info on Half-Press"
 	ROW	5, "Firmware"
-	ROW	0, "The focus distance bar in live view."
-	ROW	1, "Focus stacking with any lens."
-	ROW	2, "On: movies past 29 minutes."
-	ROW	CF_AF - CF_FIRST, "On: S-AF turns back sooner."
-	ROW	3, "On: adds slots 2 and 3."
-	ROW	CF_HALF - CF_FIRST, "On: hides all while half-pressed."
-	ROW	5, "This firmware's version."
+	ROW	0, "Shows focus distance and\ndepth of field on the\nstandard live view."
+	ROW	1, "Allows focus stacking in the\ncamera with any lens that\nhas Focus BKT."
+	ROW	2, "Lets movies run past\n29 minutes. The camera\nmay get warm."
+	ROW	CF_AF - CF_FIRST, "Makes S-AF turn back sooner\ninstead of hunting.\nHelps slow lenses."
+	ROW	3, "Adds slots 2 and 3, with\nlooks from LOOKS_2.BIN\nand LOOKS_3.BIN."
+	ROW	CF_HALF - CF_FIRST, "Keeps Image Only clear.\nTurn a dial to see\nthe exposure."
+	ROW	5, "Custom firmware version."
 	.byte	0x00, 0x40, 0x01, 0x41, 0x02, 0x42, 0x0b, 0x4b, 0x1e, 0x5e, 0x03, 0x03, 0x43
 s_off:		.asciz	"Off"
 s_on:		.asciz	"On"

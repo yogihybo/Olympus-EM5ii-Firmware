@@ -1,4 +1,4 @@
-// halfinfodial.mjs T B screens|rules [shots dir] : a command dial turned while the shutter is half-pressed, with Hide Info on Half-Press On (notes/62):
+// halfinfodial.mjs T B screens|rules [shots dir] : a command dial turned while the shutter is half-pressed, with Hide Info on Half-Press On (notes/62), on Image Only:
 // the camera's own exposure line for about a second, in om-emu, whose S1 must post START_SHOOTING_PICTURE (S1_PICTURE in its camapp.mjs).
 import fs from 'node:fs';
 import zlib from 'node:zlib';
@@ -31,7 +31,7 @@ await s1('down');await s1('up');await sleep(7000);          // the blocks are lo
 await set(2317,1);
 const hold=async info=>{await set(28,info);await sleep(900);await s1('down');await sleep(700);};
 const free=async()=>{await s1('up');await sleep(400);};
-for(const [info,scr] of PART!=='screens'?[]:[[0,'image'],[1,'basic'],[17,'histogram'],[18,'level']]){
+for(const [info,scr] of PART!=='screens'?[]:[[0,'image']]){
   const n=`${name}, ${scr}`;
   await hold(info);const h=await snap(scr+'-held');chk(`${n}: nothing while held`,h.v==='000',h.v);
   await dial('sub');await sleep(400);const a=await snap(scr+'-click');chk(`${n}: the line after a click of the sub dial`,a.v===SHOWN,a.v);
@@ -42,6 +42,12 @@ for(const [info,scr] of PART!=='screens'?[]:[[0,'image'],[1,'basic'],[17,'histog
     await hold(0);await dial('sub');await sleep(400);const x=await snap(scr+'-line');await free();await set(2317,0);await hold(0);const y=await snap(scr+'-normal');await free();await set(2317,1);
     chk(`${n}: the line is Off's`,x.v===SHOWN&&!diff(x,noBar(y)),diff(x,y));}
 }
+// the other screens are as with Off, held and after a click
+if(PART==='screens')for(const [info,scr] of [[1,'basic'],[17,'histogram'],[18,'level']]){const f=[];
+  await set(2317,0);await hold(info);await free();   // once before: stock draws the histogram's ground otherwise the first time, before any half-press
+  for(const v of [0,1]){await set(2317,v);await hold(info);f.push(await snap(`${scr}-held-${v}`));await dial('sub');await sleep(400);f.push(await snap(`${scr}-click-${v}`));await dial('sub',-1);await free();}
+  chk(`${name}, ${scr}: held as Off`,!diff(f[2],f[0]),diff(f[2],f[0]));chk(`${name}, ${scr}: after a click as Off`,!diff(f[3],f[1]),diff(f[3],f[1]));}
+await set(2317,1);
 if(PART==='rules'){
 // each click starts the second again; the release ends it; a turn before the half-press is none
 await hold(0);

@@ -4,6 +4,10 @@
 
 First built on 1.3.0 as *Info by half-pressing* with the values Normal, Off (now On) and No change (the INFO screen as it was; dropped): L15g, tested on an E-M5 Mark II, and L15n, with the exposure after a dial turn, not flashed. The bit for Off was the same; No change was `0x40`, which now reads as Off.
 
+> **Since L17f (2027-01-01) On affects Image Only alone.** The user, after testing L17e: the fault is that information comes back on a screen meant to be clean; the other screens were chosen for their information and stay stock.
+> `ext_half` leaves everything to stock unless the builder's own INFO value (`(4,sp)`, 3 = Image Only, which stock compares next) is Image Only. It no longer picks the layout itself. `half_bar` is gone: since L17e the bar isn't on Image Only (notes/29),
+> and on the standard screen it stays during a half-press, as with Off. The dial's second of exposure is kept, on Image Only. Where the text below says every INFO screen, or that our bar hides, it is about L17b to L17e.
+
 ## What changes for the user
 
 A new row in Custom Features, above Firmware: Off (default, stock) or On. With On every INFO screen looks like a clean Image Only while the shutter is half-pressed, without our distance bar, and the screen's own

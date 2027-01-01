@@ -97,3 +97,8 @@ Block (with 1.1.2 merged in): 13258 B stored + 2872 B tables, 200 B of 16384 lef
   whenever the row's value is read. om-emu: "Not loaded", then a half-press, then the menu again shows "32 looks".
 - **Third flash (`c129a55c…`).** The user reports that Looks Pack now updates after the first half-press.
 - **Stacking, Any Lens on the camera** (same build): the user checked that the row takes effect: with it On, focus stacking is offered with a lens not on Olympus's list. Lens: Panasonic 20mm.
+
+## The help box (L17f, 2027-01-01)
+
+INFO in the menu shows a row's help. The box has three lines of about 28 letters and doesn't wrap: a text needs its own line breaks (`\n`), as Olympus's have. A text that is too long is cut without notice. Measured in om-emu with an 83-letter text on every row:
+rows 1 to 5 show all of it, row 6 stops after 70 (line breaks counted), row 7 after 33. Where the limit comes from is not known. `verify_flash_ext.mjs` checks our texts against it, with some margin.

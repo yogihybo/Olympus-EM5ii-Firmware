@@ -22,9 +22,9 @@ chk('row 6 by getter: Off',await get(2317),0);
 chk('the other rows as before',await Promise.all([2287,2288,2289,2290,2291,2292,2298].map(get)),[1,0,0,0,0,0,0]);
 // the row's name and help, in the second heap block's copies (cf_names/cf_helps there; ext_init builds them)
 const B1=await u32(0xa1c18af4),B2=await u32(B1+S.big_ptr);
-const name=async n=>(await rd(n,40)).toString('latin1').replace(/\0.*$/,'');
+const name=async n=>(await rd(n,90)).toString('latin1').replace(/\0.*$/s,'');
 chk('name',await name(await u32(B2+S.cf_names+5*12+8)),'Hide Info on Half-Press');
-chk('help',await name(await u32(B2+S.cf_helps+5*12+8)),'On: hides all while half-pressed.');
+chk('help',await name(await u32(B2+S.cf_helps+5*12+8)),'Keeps Image Only clear.\nTurn a dial to see\nthe exposure.');
 // each value by the keys, the other bits kept: the picker opens at the current one
 const pick=async(way,n)=>{await key('right',600);await frame('picker');for(let i=0;i<n;i++)await key(way,400);await key('ok',700);};
 for(const [name,way,n,v,p] of [['On','down',1,1,0x5021],['Off','up',1,0,0x5001],['On again','down',1,1,0x5021],['Off again','up',1,0,0x5001]]){

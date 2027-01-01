@@ -357,4 +357,4 @@ The user, testing L17d: the bar stayed on over the histogram, the level gauge an
   setting for stills (844 when setting 44 = 1, movie). Movie mode is panel 11, where the bar never showed.
 - **The change:** `hud_update` (`hud_dof.s`) shows the bar in live view only while setting 28 is 1, after the Distance Bar switch. The Preset MF screen (panel 240) comes before both tests and keeps its scale.
 - **Checked in om-emu:** the whole set and `ext/infobar.mjs`. With the INFO key round twice, each of the other three screens is pixel for pixel the one with Distance Bar Off; the same in MF and P-MF; the Preset MF screen opened from Image Only keeps its scale.
-- **Not checked:** highlight & shadow and a second custom screen (LV-Info can add them), the EVF, the camera.
+- **Not checked:** highlight & shadow and a second custom screen (LV-Info can add them). **On the camera:** L17e flashed by the user 2027-01-01: the fix works.

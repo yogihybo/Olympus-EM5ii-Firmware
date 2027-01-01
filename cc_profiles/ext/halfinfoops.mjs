@@ -40,8 +40,7 @@ if(OP==='series'||OP==='timer'){
     chk(`${NAMES[v]}, ${OP}: ${OP==='series'?'more than one picture':'one picture'}`,OP==='series'?got>1:got===1,got);
     for(const [k,w] of [['before','before'],['after','1.5 s after letting go'],['end','at the end']]){if(OP==='series'&&k==='after')continue;   // the camera may still show the last picture then, with any value
       if(!v){f0[k]=f[k];continue;}
-      // the camera counts as half-pressed all through the countdown and hides its own information: On hides our bar with it
-      const cd=v===1&&OP==='timer'&&k==='after',s=q=>OP==='timer'&&k==='after'?blank(q,SECS):OP==='series'&&k==='end'?blank(q,LEFT):q,x=diff(s(f[k]),s(cd?noBar(f0[k]):f0[k]));chk(`${NAMES[v]}, ${OP}: ${w} as Off${cd?', without the bar, but for the seconds':''}`,!x,x);}
+      const cd=OP==='timer'&&k==='after',s=q=>OP==='timer'&&k==='after'?blank(q,SECS):OP==='series'&&k==='end'?blank(q,LEFT):q,x=diff(s(f[k]),s(f0[k]));chk(`${NAMES[v]}, ${OP}: ${w} as Off${cd?', but for the seconds':''}`,!x,x);}
   }
 }
 // MENU does nothing while S1 is held, on the stock camera too (the lab); just after letting go it opens the menu
@@ -61,6 +60,6 @@ if(OP==='info')for(const v of [0,1]){
 if(OP==='lever'){
   await dbg({op:'call',fn:N(0x602a296d),frame:[0,4],regs:{d0:536,d1:1}});await sleep(1500);await set(537,1);
   for(const v of [0,1]){await set(2317,v);await sleep(900);const a=await snap(v+'-before');await press('s1','down');await sleep(700);const h=await snap(v+'-held');await press('s1','up');await sleep(1000);
-    chk(`${NAMES[v]}, lever down, MF there: the bar before, ${v?'not':'and'} while held`,bar(a)&&bar(h)===!v,`${bar(a)} ${bar(h)}`);}
+    chk(`${NAMES[v]}, lever down, MF there: the bar before and while held`,bar(a)&&bar(h),`${bar(a)} ${bar(h)}`);}
 }
 console.log(bad?`${bad} FAILED`:'ALL PASS');process.exitCode=bad?1:0;

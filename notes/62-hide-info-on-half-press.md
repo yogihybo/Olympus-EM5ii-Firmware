@@ -87,8 +87,8 @@ kept after switching off and on.
 
 **L17d** (L17c as 1.4.0-alpha.3), flashed 2027-01-01 by the maintainer: "generally ok"; which steps and lenses were tried is not recorded. Found: the distance bar doesn't follow INFO, an old fault of the bar (notes/29), fixed in L17e.
 
-**L17g** (1.4.0-alpha.3), flashed 2027-01-02 by the maintainer, Panasonic 20 mm: In All Screens works with the histogram and the level gauge, Image Only is clean, the choice is kept after a power cycle.
+**L17g** (1.4.0-alpha.3), flashed 2027-01-02 by the maintainer, Panasonic 20 mm: In All Screens works with the histogram and the level gauge, Image Only is clean, a dial while half-pressed shows the exposure, the choice is kept after a power cycle.
 First reported as a bug, the information not coming back after the release: INFO was on Image Only, where there is none. While half-pressed all screens look alike with In All Screens, so the README says to press INFO.
-Not reported: the exposure line after a dial, the distance bar on the standard screen.
+Not reported: the distance bar on the standard screen.
 
 **Not recorded as tried:** a half-press with AF-ON; On together with Reduce AF Hunting.
